@@ -7,6 +7,14 @@ namespace Architecte.Core.Config
 
     public enum Density : byte { Low = 0, Medium = 1, High = 2 }
 
+    /// <summary>What the design generates: zoned growables (five level prefabs per matching zone) or one city service
+    /// building whose function is cloned from a vanilla template (see Generation/BuildingProfile).</summary>
+    public enum BuildingKind : byte { Growable = 0, Service = 1 }
+
+    /// <summary>City service of a <see cref="BuildingKind.Service"/> design. Never renumber (stored by name in JSON, but
+    /// numbers are accepted on read).</summary>
+    public enum ServiceKind : byte { None = 0, Police = 1, Fire = 2, Healthcare = 3, Power = 4 }
+
     public enum LayoutMode : byte
     {
         /// <summary>Cells are produced by the auto-layout generator from the seed.</summary>
@@ -49,7 +57,42 @@ namespace Architecte.Core.Config
         /// lower listed level, but still get their own prefab (CS2 needs one prefab per level). Default 1,3,5.</summary>
         public int[] GeometryLevels { get; set; } = { 1, 3, 5 };
 
+        /// <summary>Growable (default; old JSON) or Service. Service designs ignore <see cref="Zone"/>/<see cref="Density"/>/
+        /// <see cref="GeometryLevels"/> for generation: their profile decides (Generation/BuildingProfile).</summary>
+        public BuildingKind Kind { get; set; } = BuildingKind.Growable;
+        /// <summary>Service designs: which city service.</summary>
+        public ServiceKind Service { get; set; } = ServiceKind.None;
+        /// <summary>Service designs: variant of the service ("solar", "gas" for Power; "" = the service's default).</summary>
+        public string ServiceVariant { get; set; } = "";
+        /// <summary>Service designs: explicit vanilla template prefab name ("" = the service type's default template).</summary>
+        public string Template { get; set; } = "";
+
+        public bool IsService => Kind == BuildingKind.Service;
+
         /// <summary>Free-form style parameters (e.g. "podium" = "true", "maxFloors" = "24"). Style-defined.</summary>
         public Dictionary<string, string> StyleOptions { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>Deep copy (cells, levels and style options are copied).</summary>
+        public BuildingConfig Clone() => new BuildingConfig
+        {
+            Id = Id,
+            Name = Name,
+            FormatVersion = FormatVersion,
+            GeneratorVersion = GeneratorVersion,
+            Width = Width,
+            Depth = Depth,
+            Zone = Zone,
+            Density = Density,
+            StyleId = StyleId,
+            Seed = Seed,
+            LayoutMode = LayoutMode,
+            Cells = Cells == null ? null : (CellFunction[])Cells.Clone(),
+            GeometryLevels = (int[])(GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
+            StyleOptions = new Dictionary<string, string>(StyleOptions ?? new Dictionary<string, string>()),
+            Kind = Kind,
+            Service = Service,
+            ServiceVariant = ServiceVariant ?? "",
+            Template = Template ?? "",
+        };
     }
 }

@@ -67,6 +67,13 @@ namespace Architecte.Core.Generation
         /// <summary>Stats for levels 1..5 (index = level - 1), households non-decreasing.</summary>
         public BuildingStats[] Stats { get; internal set; } = null!;
         public LevelEnvelope[] Envelopes { get; internal set; } = null!;
+        /// <summary>Service designs: their type (null for growables). <see cref="Config"/> is then the generation config
+        /// (appearance zone/density, one geometry level), not the stored one.</summary>
+        public ServiceType? Service { get; internal set; }
+        /// <summary>Gross floor area of the level-1 geometry without parking floors, m² (service capacity scaling).</summary>
+        public float FloorArea { get; internal set; }
+        /// <summary>Solar panel rows added to LOD0 (solar service designs).</summary>
+        public int SolarRows { get; internal set; }
 
         /// <summary>The geometry used by a CS2 level 1..5.</summary>
         public GeneratedGeometry ForLevel(int level) => Geometries[Envelopes[level - 1].GeometryLevel];
@@ -100,6 +107,9 @@ namespace Architecte.Core.Generation
             var opts = options ?? new GenerationOptions();
             var errors = BuildingConfigSerializer.Validate(config);
             if (errors.Count > 0) throw new ArgumentException("Invalid building config: " + string.Join("; ", errors), nameof(config));
+            var service = BuildingProfile.ServiceTypeOf(config);
+            config = BuildingProfile.ForGeneration(config); // growables: unchanged (same instance)
+            var solarRows = 0;
 
             var root = new DeterministicRandom(config.Seed);
             var layout = _layout.Generate(config, root.Fork(SaltLayout));
@@ -124,6 +134,7 @@ namespace Architecte.Core.Generation
                 if (opts.IncludeMeshes)
                 {
                     var lod0 = style.BuildMesh(massing, layout, atlas, root.Fork(SaltMesh + (ulong)env.GeometryLevel));
+                    if (service != null && service.SolarField) solarRows = SolarArray.Append(lod0, layout, atlas);
                     lod0.Validate();
                     g.Lod0 = lod0;
                     if (opts.IncludeLods) g.Lods = _lod.Generate(lod0, massing, layout, atlas);
@@ -147,6 +158,9 @@ namespace Architecte.Core.Generation
                 Geometries = geometries,
                 Stats = stats,
                 Envelopes = envelopes,
+                Service = service,
+                FloorArea = UsableFloorArea(geometries[envelopes[0].GeometryLevel].Massing),
+                SolarRows = solarRows,
             };
         }
 
@@ -155,7 +169,7 @@ namespace Architecte.Core.Generation
         public static LotLayout LayoutFor(BuildingConfig config)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
-            return new AutoLayoutGenerator().Generate(config, new DeterministicRandom(config.Seed).Fork(SaltLayout));
+            return new AutoLayoutGenerator().Generate(BuildingProfile.ForGeneration(config), new DeterministicRandom(config.Seed).Fork(SaltLayout));
         }
 
         /// <summary>Validator issues plus the Underground "Parking cells ignored" warning (the layout no longer has them).</summary>
@@ -165,6 +179,12 @@ namespace Architecte.Core.Generation
             var ignored = ParkingModes.IgnoredParkingIssue(config);
             if (ignored != null) issues.Add(ignored);
             return issues;
+        }
+
+        private static float UsableFloorArea(BuildingMassing m)
+        {
+            var a = FloorAreas.From(m);
+            return a.Total - a.Parking;
         }
 
         private static int MaxFloors(BuildingMassing m)

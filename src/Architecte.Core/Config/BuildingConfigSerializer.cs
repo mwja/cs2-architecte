@@ -27,7 +27,9 @@ namespace Architecte.Core.Config
     ///   "layoutMode": "Manual",
     ///   "cells": "1111/1441/1111",      // omitted when null
     ///   "geometryLevels": [1, 3, 5],
-    ///   "styleOptions": { "podium": "true" }   // keys written sorted (ordinal) for stable output
+    ///   "styleOptions": { "podium": "true" },  // keys written sorted (ordinal) for stable output
+    ///   "kind": "Service", "service": "Power", "serviceVariant": "solar", "template": "SolarPowerStation01"
+    ///                                   // service designs only; growables omit all four (old files unchanged)
     /// }
     /// </code>
     /// <para><b>cells</b>: one character per cell, row-major from the front row (z = 0) to the back; '/' separates
@@ -75,6 +77,14 @@ namespace Architecte.Core.Config
                 foreach (var k in keys) so.Set(k, JsonValue.Of(c.StyleOptions[k] ?? ""));
             }
             o.Set("styleOptions", so);
+            // Service designs only: growable JSON stays byte-for-byte what older versions wrote.
+            if (c.Kind == BuildingKind.Service)
+            {
+                o.Set("kind", JsonValue.Of(c.Kind.ToString()));
+                o.Set("service", JsonValue.Of(c.Service.ToString()));
+                if (!string.IsNullOrEmpty(c.ServiceVariant)) o.Set("serviceVariant", JsonValue.Of(c.ServiceVariant));
+                if (!string.IsNullOrEmpty(c.Template)) o.Set("template", JsonValue.Of(c.Template));
+            }
             return o;
         }
 
@@ -136,6 +146,10 @@ namespace Architecte.Core.Config
             c.StyleId = GetString(root, "styleId", c.StyleId);
             c.Seed = GetSeed(root, c.Seed);
             c.LayoutMode = GetEnum(root, "layoutMode", c.LayoutMode);
+            c.Kind = GetEnum(root, "kind", c.Kind);
+            c.Service = GetEnum(root, "service", c.Service);
+            c.ServiceVariant = GetString(root, "serviceVariant", c.ServiceVariant);
+            c.Template = GetString(root, "template", c.Template);
 
             var cells = root["cells"];
             if (cells != null && !cells.IsNull)
@@ -251,6 +265,13 @@ namespace Architecte.Core.Config
             if (!Enum.IsDefined(typeof(Density), c.Density)) e.Add($"Unknown density {(int)c.Density}");
             if (!Enum.IsDefined(typeof(LayoutMode), c.LayoutMode)) e.Add($"Unknown layout mode {(int)c.LayoutMode}");
             if (!IsSafeId(c.StyleId)) e.Add($"Style id '{c.StyleId}' is not a valid id");
+            if (!Enum.IsDefined(typeof(BuildingKind), c.Kind)) e.Add($"Unknown kind {(int)c.Kind}");
+            if (c.Kind == BuildingKind.Service)
+            {
+                if (Generation.ServiceTypes.Find(c.Service, c.ServiceVariant) == null)
+                    e.Add($"Unknown service type {c.Service}/{(string.IsNullOrEmpty(c.ServiceVariant) ? "default" : c.ServiceVariant)}");
+                if (c.Template != null && c.Template.Length > MaxNameLength) e.Add($"Template name must be at most {MaxNameLength} characters");
+            }
             if (c.LayoutMode == LayoutMode.Manual && c.Cells == null) e.Add("Manual layout requires cells");
             if (c.Cells != null && sizeOk)
             {

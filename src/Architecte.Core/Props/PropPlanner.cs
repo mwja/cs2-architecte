@@ -39,6 +39,19 @@ namespace Architecte.Core.Props
 
         internal PropPlan(PropPlacement[][] levels, BoundarySegment[] segments) { _levels = levels; _segments = segments; }
 
+        /// <summary>A copy without the placements <paramref name="drop"/> matches (boundaries kept).</summary>
+        public PropPlan Without(System.Func<PropPlacement, bool> drop)
+        {
+            var levels = new PropPlacement[_levels.Length][];
+            for (var i = 0; i < levels.Length; i++)
+            {
+                var keep = new System.Collections.Generic.List<PropPlacement>();
+                foreach (var p in _levels[i]) if (!drop(p)) keep.Add(p);
+                levels[i] = keep.ToArray();
+            }
+            return new PropPlan(levels, _segments);
+        }
+
         /// <summary>Hedge / fence runs shown at a building level 1..5 (see <see cref="BoundaryPlanner"/>).</summary>
         public IReadOnlyList<BoundarySegment> SegmentsForLevel(int level)
         {
