@@ -34,9 +34,12 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>Columns reserved by the harness per block (allocated lots + a 1-cell gap).</summary>
         public readonly Dictionary<Entity, HashSet<int>> Used = new Dictionary<Entity, HashSet<int>>();
         public int ZonedCells, VisibleCells;
+        /// <summary>Left unzoned on purpose (the "build without zoning" test road). ZonedCells then counts cells
+        /// that have ANY zone.</summary>
+        public bool Unzoned;
         public float3 Mid => (Start + End) * 0.5f;
         public float Length => Cells * 8f;
-        public override string ToString() => $"road#{Index} zone '{ZoneName}' {Cells} cells ({Length:0} m) ({Start.x:0},{Start.z:0})->({End.x:0},{End.z:0})";
+        public override string ToString() => $"road#{Index} zone '{(Unzoned ? "(none)" : ZoneName)}' {Cells} cells ({Length:0} m) ({Start.x:0},{Start.z:0})->({End.x:0},{End.z:0})";
     }
 
     /// <summary>Roads + zoning for the AutoTest city. Roads: a CreationDefinition(Permanent) + NetCourse entity per
@@ -310,7 +313,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     if ((cells[i].m_State & CellFlags.Visible) == 0) continue;
                     p.VisibleCells++;
-                    if (cells[i].m_Zone.Equals(p.ZoneType)) p.ZonedCells++;
+                    if (p.Unzoned ? !cells[i].m_Zone.Equals(ZoneType.None) : cells[i].m_Zone.Equals(p.ZoneType)) p.ZonedCells++;
                 }
             }
         }
@@ -343,6 +346,55 @@ namespace Architecte.Mod.Systems.AutoTest
             block = Entity.Null;
             x0 = -1;
             return false;
+        }
+
+        /// <summary>A free, fully unzoned w x d site lot on a south block of an unzoned road (EvaluateSite Ok and
+        /// every lot cell zone 0). Reserves it plus a one-cell gap on each side.</summary>
+        public static bool TryAllocateUnzoned(EntityManager em, RoadPlan p, int w, int d, out Entity block, out int x0)
+        {
+            foreach (var b in p.SouthBlocks)
+            {
+                if (!LotAnalyzer.TryReadGrid(em, b, out _, out var grid)) continue;
+                if (!p.Used.TryGetValue(b, out var used)) p.Used[b] = used = new HashSet<int>();
+                for (var x = 1; x + w < grid.Width; x++) // keep off the block ends (road ends / junction cells)
+                {
+                    var clash = false;
+                    for (var i = x; i < x + w && !clash; i++) clash = used.Contains(i);
+                    if (clash) continue;
+                    var sel = LotPicker.EvaluateSite(grid, x, w, d, false);
+                    if (sel.Status != LotStatus.Ok) continue;
+                    var anyZone = false;
+                    for (var i = x; i < x + w && !anyZone; i++)
+                        for (var y = 0; y < d && !anyZone; y++) anyZone = grid[i, y].Zone != 0;
+                    if (anyZone) continue;
+                    for (var i = x - 1; i <= x + w; i++) used.Add(i);
+                    block = b;
+                    x0 = x;
+                    return true;
+                }
+            }
+            block = Entity.Null;
+            x0 = -1;
+            return false;
+        }
+
+        /// <summary>Lot cells x0..x0+w-1, rows 0..d-1: visible ones, and how many have the zone. Plus cells right
+        /// behind the lot (row d) that have any zone (should be none: only the lot is zoned).</summary>
+        public static void CountLotZone(EntityManager em, Entity block, int x0, int w, int d, ZoneType zone, out int visible, out int zoned, out int behindZoned)
+        {
+            visible = zoned = behindZoned = 0;
+            if (!em.Exists(block) || !em.HasBuffer<Cell>(block) || !em.HasComponent<Block>(block)) return;
+            var size = em.GetComponentData<Block>(block).m_Size;
+            var cells = em.GetBuffer<Cell>(block, true);
+            for (var y = 0; y <= d && y < size.y; y++)
+                for (var x = x0; x < x0 + w && x < size.x; x++)
+                {
+                    var c = cells[y * size.x + x];
+                    if ((c.m_State & CellFlags.Visible) == 0) continue;
+                    if (y == d) { if (!c.m_Zone.Equals(ZoneType.None)) behindZoned++; continue; }
+                    visible++;
+                    if (c.m_Zone.Equals(zone)) zoned++;
+                }
         }
 
         public static string DescribeBlock(EntityManager em, Entity block)

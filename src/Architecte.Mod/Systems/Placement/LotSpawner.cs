@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Architecte.Core.Placement;
+using Architecte.Mod.Prefabs;
 using Game;
 using Game.Buildings;
 using Game.Common;
@@ -32,6 +34,30 @@ namespace Architecte.Mod.Systems.Placement
         public float3 Position;
         public quaternion Rotation;
         public Action<LotOrder> OnSpawned;
+
+        // ---- design orders (build-in-city): Prefab is resolved from the registry once the design is registered
+
+        /// <summary>Library design to build. With <see cref="Prefab"/> = Null, LotSpawnSystem waits until the
+        /// design's L1 prefab for this lot size exists and is initialised (a design saved this frame is registered
+        /// a frame or more later), then picks the zone variant (<see cref="BuildPlan.ChooseZone"/>).</summary>
+        public string ConfigId;
+        /// <summary>Display name for messages and logs.</summary>
+        public string Name;
+        /// <summary>Zone the lot cells already have (preferred variant), or null.</summary>
+        public string PreferZoneName;
+        /// <summary>Give the lot cells the building's zone first (what ApplyZonesSystem does after the zone tool),
+        /// so ZoneCheckSystem accepts the building on an unzoned lot.</summary>
+        public bool ZoneLot;
+        /// <summary>Re-check the lot (and re-list the growables to replace) right before building.</summary>
+        public bool Recheck;
+        /// <summary>The zone the lot was given ("" when ZoneLot is off). Filled when the prefab is resolved.</summary>
+        public string ZoneName = "";
+        public ZoneType ZoneType;
+        /// <summary>Why the order was dropped (also passed to OnFailed).</summary>
+        public string Problem;
+        public Action<LotOrder, string> OnFailed;
+        /// <summary>Frames spent waiting for the registration.</summary>
+        public int WaitedFrames;
     }
 
     /// <summary>Spawns buildings exactly the way ZoneSpawnSystem.SpawnBuildingJob.Spawn does: an entity with
@@ -95,12 +121,19 @@ namespace Architecte.Mod.Systems.Placement
     }
 
     /// <summary>Runs the queued <see cref="LotOrder"/>s on the main thread, before ModificationSystem (like the
-    /// AutoTest harness), so it works whether or not the tool is still active. Step 1 demolishes replaced growables
-    /// (adds Deleted, like vanilla CondemnedBuildingSystem). Step 2, two frames later so their zone cells are free,
-    /// creates the definition.</summary>
+    /// AutoTest harness), so it works whether or not the tool is still active.
+    /// Step 0 (design orders only): wait until the design's prefab is registered and initialised, pick the zone variant.
+    /// Step 1: re-check the lot if asked, zone its cells (Cell.m_Zone + Updated on the block, like ApplyZonesSystem)
+    /// and demolish replaced growables (adds Deleted, like vanilla CondemnedBuildingSystem).
+    /// Step 2, two frames later so the cells are re-checked and free: create the definition.</summary>
     public partial class LotSpawnSystem : GameSystemBase
     {
+        /// <summary>Registration of a design saved this frame takes a frame or two (one design per frame, then
+        /// PrefabInitializeSystem); a long queue or a slow generation more. Give up after ~30 s.</summary>
+        public const int RegistrationTimeoutFrames = 1800;
+
         private static readonly Queue<LotOrder> s_Queue = new Queue<LotOrder>();
+        private readonly List<LotOrder> m_Resolving = new List<LotOrder>();
         private readonly List<(LotOrder order, int wait)> m_Waiting = new List<(LotOrder, int)>();
         private TerrainSystem m_TerrainSystem;
         private PrefabSystem m_PrefabSystem;
@@ -120,15 +153,18 @@ namespace Architecte.Mod.Systems.Placement
             while (s_Queue.Count > 0)
             {
                 var o = s_Queue.Dequeue();
-                var demolished = 0;
-                foreach (var b in o.Replace)
-                {
-                    if (!LotSpawner.IsReplaceableGrowable(EntityManager, b)) continue;
-                    EntityManager.AddComponent<Deleted>(b);
-                    demolished++;
-                }
-                if (demolished > 0) Mod.Log.Info($"[Architecte] Build in city ({o.Source}): demolished {demolished} growable(s) to make room for '{o.PrefabName}'");
-                m_Waiting.Add((o, demolished > 0 ? 2 : 0));
+                if (o.Prefab == Entity.Null && !string.IsNullOrEmpty(o.ConfigId)) m_Resolving.Add(o);
+                else Prepare(o);
+            }
+            for (var i = 0; i < m_Resolving.Count; i++)
+            {
+                var o = m_Resolving[i];
+                bool done;
+                try { done = TryResolve(o); }
+                catch (Exception e) { Mod.Log.Error(e, $"[Architecte] Build in city ({o.Source}): resolving '{o.Name}' failed"); Fail(o, "error: " + e.Message); done = true; o.Prefab = Entity.Null; }
+                if (!done) continue;
+                m_Resolving.RemoveAt(i--);
+                if (o.Prefab != Entity.Null) Prepare(o);
             }
             for (var i = 0; i < m_Waiting.Count; i++)
             {
@@ -139,13 +175,120 @@ namespace Architecte.Mod.Systems.Placement
             }
         }
 
+        /// <summary>Design order: true when resolved (Prefab set) or failed (Prefab stays Null).</summary>
+        private bool TryResolve(LotOrder o)
+        {
+            o.WaitedFrames++;
+            if (ArchitectePrefabSystem.IsQueued(o.ConfigId)) return TimedOut(o, "still queued for registration");
+            var variants = new List<RegisteredDesign>();
+            foreach (var d in PrefabRegistry.ForConfig(o.ConfigId))
+                if (d.LotWidth == o.Width && d.LotDepth == o.Depth) variants.Add(d);
+            if (variants.Count == 0)
+            {
+                if (ArchitectePrefabSystem.TryGetOutcome(o.ConfigId, out var problem) && problem != null) { Fail(o, problem); return true; }
+                return TimedOut(o, $"no registered {o.Width}x{o.Depth} prefab");
+            }
+            variants.Sort((a, b) => string.CompareOrdinal(a.ZoneName, b.ZoneName));
+            var zv = new List<ZoneVariant>();
+            foreach (var v in variants)
+            {
+                var z = ZoneCatalog.Snapshot.Find(x => x.Name == v.ZoneName);
+                zv.Add(new ZoneVariant(v.ZoneName, z?.Theme));
+            }
+            var pick = variants[Math.Max(0, BuildPlan.ChooseZone(zv, o.PreferZoneName, LotAnalyzer.CityTheme(World, m_PrefabSystem)))];
+            var l1 = PrefabRegistry.GetLevelEntity(m_PrefabSystem, pick, 1);
+            if (l1 == Entity.Null || !EntityManager.HasComponent<BuildingData>(l1) || !EntityManager.HasComponent<ObjectGeometryData>(l1))
+                return TimedOut(o, "prefab entity not initialised");
+            var lot = EntityManager.GetComponentData<BuildingData>(l1).m_LotSize;
+            if (lot.x != o.Width || lot.y != o.Depth || EntityManager.GetComponentData<ObjectGeometryData>(l1).m_Size.y <= 0f)
+                return TimedOut(o, $"prefab data not ready (lot {lot.x}x{lot.y})");
+            if (o.ZoneLot)
+            {
+                var zone = ZoneCatalog.Snapshot.Find(x => x.Name == pick.ZoneName);
+                if (zone == null || zone.Entity == Entity.Null || !EntityManager.HasComponent<ZoneData>(zone.Entity)) { Fail(o, $"zone '{pick.ZoneName}' not found"); return true; }
+                o.ZoneType = EntityManager.GetComponentData<ZoneData>(zone.Entity).m_ZoneType;
+                o.ZoneName = pick.ZoneName;
+            }
+            o.Prefab = l1;
+            o.PrefabName = m_PrefabSystem.GetPrefabName(l1);
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): '{o.Name}' prefab ready after {o.WaitedFrames} frame(s): '{o.PrefabName}' zone '{pick.ZoneName}' (of {variants.Count} variant(s))");
+            return true;
+        }
+
+        private bool TimedOut(LotOrder o, string what)
+        {
+            if (o.WaitedFrames < RegistrationTimeoutFrames) return false;
+            Fail(o, $"timed out waiting for the design's prefab ({what})");
+            return true;
+        }
+
+        private void Fail(LotOrder o, string problem)
+        {
+            o.Problem = problem;
+            Mod.Log.Warn($"[Architecte] Build in city ({o.Source}): '{o.Name ?? o.PrefabName}' not built: {problem}");
+            try { o.OnFailed?.Invoke(o, problem); }
+            catch (Exception e) { Mod.Log.Error(e, "[Architecte] Build in city: OnFailed handler threw"); }
+        }
+
+        /// <summary>Step 1: re-check, zone, demolish; spawn two frames later when anything changed.</summary>
+        private void Prepare(LotOrder o)
+        {
+            if (o.Recheck)
+            {
+                var lot = LotAnalyzer.PickSite(EntityManager, o.Block, o.X0, o.Width, o.Depth);
+                if (lot == null || !lot.Selection.CanBuild) { Fail(o, "lot no longer free: " + (lot?.Selection.Status.ToString() ?? "block gone")); return; }
+                if (EntityManager.HasComponent<ObjectGeometryData>(o.Prefab))
+                {
+                    var h = EntityManager.GetComponentData<ObjectGeometryData>(o.Prefab).m_Size.y;
+                    if (LotPicker.Fits(lot.Grid, lot.Selection, o.Width, o.Depth, h) == LotFit.TooTall) { Fail(o, $"taller ({h:0} m) than the height limit here"); return; }
+                }
+                o.Replace = lot.Growables;
+            }
+            var zoned = o.ZoneLot ? ZoneCells(EntityManager, o.Block, o.X0, o.Width, o.Depth, o.ZoneType) : 0;
+            if (zoned > 0) Mod.Log.Info($"[Architecte] Build in city ({o.Source}): zoned {zoned} cell(s) of block {o.Block.Index}:{o.Block.Version} x{o.X0}+{o.Width} depth {o.Depth} as '{o.ZoneName}' (ZoneType {o.ZoneType.m_Index})");
+            var demolished = 0;
+            foreach (var b in o.Replace)
+            {
+                if (!LotSpawner.IsReplaceableGrowable(EntityManager, b)) continue;
+                EntityManager.AddComponent<Deleted>(b);
+                demolished++;
+            }
+            if (demolished > 0) Mod.Log.Info($"[Architecte] Build in city ({o.Source}): demolished {demolished} growable(s) to make room for '{o.PrefabName}'");
+            m_Waiting.Add((o, demolished > 0 || zoned > 0 ? 2 : 0));
+        }
+
+        /// <summary>ApplyZonesSystem's write for one lot: Cell.m_Zone on the visible cells x0..x0+w-1, rows
+        /// 0..d-1, Overridden cleared, Updated on the block (CellCheckSystem re-checks it). Returns the cells changed.</summary>
+        public static int ZoneCells(EntityManager em, Entity block, int x0, int w, int d, ZoneType zone)
+        {
+            if (!em.Exists(block) || !em.HasComponent<Block>(block) || !em.HasBuffer<Cell>(block)) return 0;
+            var size = em.GetComponentData<Block>(block).m_Size;
+            var cells = em.GetBuffer<Cell>(block);
+            var n = 0;
+            for (var y = 0; y < d && y < size.y; y++)
+                for (var x = x0; x < x0 + w && x < size.x; x++)
+                {
+                    var i = y * size.x + x;
+                    if (x < 0 || i >= cells.Length) continue;
+                    var c = cells[i];
+                    if ((c.m_State & CellFlags.Visible) == 0) continue;
+                    if (c.m_Zone.Equals(zone) && (c.m_State & CellFlags.Overridden) == 0) continue;
+                    c.m_Zone = zone;
+                    c.m_State &= ~CellFlags.Overridden;
+                    cells[i] = c;
+                    n++;
+                }
+            if (n > 0 && !em.HasComponent<Updated>(block)) em.AddComponent<Updated>(block);
+            return n;
+        }
+
         private void Spawn(LotOrder o)
         {
             try
             {
                 if (!EntityManager.Exists(o.Block) || !EntityManager.HasComponent<Block>(o.Block) || !EntityManager.Exists(o.Prefab))
                 {
-                    Mod.Log.Warn($"[Architecte] Build in city ({o.Source}): block or prefab vanished; '{o.PrefabName}' not built");
+                    Fail(o, "block or prefab vanished");
                     return;
                 }
                 var block = EntityManager.GetComponentData<Block>(o.Block);
@@ -166,6 +309,7 @@ namespace Architecte.Mod.Systems.Placement
             catch (Exception e)
             {
                 Mod.Log.Error(e, $"[Architecte] Build in city ({o.Source}): spawning '{o.PrefabName}' failed");
+                Fail(o, "spawn failed: " + e.Message);
             }
         }
     }

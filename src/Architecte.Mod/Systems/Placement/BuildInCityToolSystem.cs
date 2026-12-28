@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Architecte.Core.Config;
 using Architecte.Core.Placement;
 using Architecte.Mod.Library;
-using Architecte.Mod.Prefabs;
 using Colossal.Mathematics;
 using Game.Common;
 using Game.Prefabs;
@@ -20,27 +20,41 @@ namespace Architecte.Mod.Systems.Placement
     public enum BuildToolPhase
     {
         Off = 0,
-        /// <summary>Hovering / dragging along a zoned road frontage.</summary>
+        /// <summary>Hovering / dragging along a road frontage (zoned or not).</summary>
         Picking = 1,
-        /// <summary>A lot is chosen; the panel shows the design picker.</summary>
-        Choosing = 2,
+        /// <summary>New building: the lot is locked and the panel is the editor for it.</summary>
+        Editing = 2,
+        /// <summary>Build pressed: saving / registering / waiting for the prefab, then spawning.</summary>
+        Building = 3,
     }
 
-    /// <summary>"Build in city": pick a lot on a zone block, then build exactly one chosen design on it.
+    public enum BuildToolMode
+    {
+        /// <summary>Drag a lot, design a unique building for it, build.</summary>
+        New = 0,
+        /// <summary>Place copies of a saved design: the lot is the design's size, a click builds.</summary>
+        Place = 1,
+    }
+
+    /// <summary>Architecte's lot tool. No zoning needed: blocks exist along every zonable road even when unzoned,
+    /// and building zones the lot cells for the building (<see cref="LotSpawnSystem"/>).
     ///
-    /// Usage: hover a zoned cell. A lot of the last used width (2 at first) is shown from that column back to the
-    /// zoned depth, green when free, yellow when growables stand on it (they'll be replaced), red when it can't
-    /// be built on (unzoned / mixed zones, a zone Architecte doesn't build for, or a non-growable in the way).
-    /// Click to choose it, or press and drag along the road to set the width (1–8 cells). The panel then lists
-    /// the saved designs that fit (exact width, not deeper than the zoned depth, under the height limit). Picking
-    /// one spawns its L1 prefab through <see cref="LotSpawnSystem"/>. Right-click / cancel steps back
-    /// (drag → picking → tool off).
+    /// New building: hover a road frontage to see a lot of the last used width and <see cref="LotDepth"/> rows,
+    /// green when free, yellow when growables stand on it (they'll be replaced), red when it can't be built on
+    /// (blocked roadside cells – water, steep slope, a network –, the block is too shallow, or a non-growable is in
+    /// the way). Press and drag along the road for the width (1–8 cells); release locks the lot (Editing) and the
+    /// panel becomes its editor. <see cref="BuildNew"/> then saves, registers, zones and spawns (Building), and the
+    /// tool returns to Picking for the next one.
     ///
-    /// Snapping: the lot always starts at the road (row 0) and covers whole cells. Rotation is the block's
-    /// (facing the road), like ZoneSpawnSystem.</summary>
+    /// Place existing: the lot is fixed to the chosen design's size; a click builds a copy, the tool stays on.
+    ///
+    /// Right-click / cancel steps back: drag → Picking, Editing → Picking, Picking → tool off.
+    /// Snapping: lots start at the road (row 0) and cover whole 8 m cells; rotation is the block's (facing the
+    /// road), like ZoneSpawnSystem.</summary>
     public partial class BuildInCityToolSystem : ToolBaseSystem
     {
         public const string ToolId = "ArchitecteBuildInCity";
+        public const int DefaultLotDepth = 4;
         public override string toolID => ToolId;
         public override PrefabBase GetPrefab() => null;
         public override bool TrySetPrefab(PrefabBase prefab) => false;
@@ -48,20 +62,34 @@ namespace Architecte.Mod.Systems.Placement
         private OverlayRenderSystem m_Overlay;
 
         public BuildToolPhase Phase { get; private set; } = BuildToolPhase.Off;
-        /// <summary>Hovered lot while picking; the chosen lot while choosing. Null = nothing under the cursor.</summary>
+        public BuildToolMode Mode { get; private set; } = BuildToolMode.New;
+        /// <summary>Hovered lot while picking; the locked lot while editing / building. Null = nothing under the cursor.</summary>
         public PickedLot Lot { get; private set; }
-        /// <summary>Bumps whenever Phase or Lot changes (the UI system republishes then).</summary>
+        /// <summary>Bumps whenever anything the panel shows changes.</summary>
         public int Version { get; private set; }
-        /// <summary>Last result message for the panel (localization key suffix + detail).</summary>
+        /// <summary>Bumps every time a lot is locked for a new building (the UI presets a fresh draft for it).</summary>
+        public int LockSerial { get; private set; }
+        /// <summary>Last result message for the panel (localization key suffix + detail); Seq bumps per message.</summary>
         public string MessageKey { get; private set; } = "";
         public string MessageDetail { get; private set; } = "";
+        public int MessageSeq { get; private set; }
+        /// <summary>New building: lot depth in cells from the road (1–6).</summary>
+        public int LotDepth { get; private set; } = DefaultLotDepth;
+        /// <summary>Place mode: the design being placed.</summary>
+        public string PlaceConfigId { get; private set; } = "";
+        public string PlaceName { get; private set; } = "";
+        public int PlaceWidth { get; private set; }
+        public int PlaceDepth { get; private set; }
+        /// <summary>Name of the design being built (Building phase).</summary>
+        public string BuildingName { get; private set; } = "";
 
         private int m_PreferredWidth = 2;
         private bool m_Dragging;
         private Entity m_AnchorBlock;
         private int m_AnchorX;
-        private (Entity block, int anchor, int x0, int w) m_LastKey;
+        private (Entity block, int x0, int w, int d) m_LastKey;
         private int m_Frame;
+        private LotOrder m_PendingOrder;
 
         protected override void OnCreate()
         {
@@ -72,9 +100,34 @@ namespace Architecte.Mod.Systems.Placement
 
         // ------------------------------------------------------------------ activation (from the UI system)
 
+        /// <summary>Activates the tool in its current mode.</summary>
         public void Activate()
         {
             if (m_ToolSystem.activeTool != this) m_ToolSystem.activeTool = this;
+        }
+
+        /// <summary>"New building": activate, picking a lot for a unique design.</summary>
+        public void ActivateNew()
+        {
+            if (Mode != BuildToolMode.New) { Mode = BuildToolMode.New; ClearLot(); Version++; }
+            if (Phase == BuildToolPhase.Off) Activate();
+        }
+
+        /// <summary>"Place existing": activate with the lot fixed to this saved design's size.</summary>
+        public bool ActivatePlace(string configId)
+        {
+            var cfg = DesignLibrary.Instance?.Get(configId);
+            if (cfg == null) { SetMessage("Build.Msg.NotFound", configId); return false; }
+            Mode = BuildToolMode.Place;
+            PlaceConfigId = cfg.Id;
+            PlaceName = cfg.Name ?? "";
+            PlaceWidth = cfg.Width;
+            PlaceDepth = cfg.Depth;
+            ClearLot();
+            if (Phase == BuildToolPhase.Editing) SetPhase(BuildToolPhase.Picking);
+            Version++;
+            Activate();
+            return true;
         }
 
         public void Deactivate()
@@ -82,28 +135,38 @@ namespace Architecte.Mod.Systems.Placement
             if (m_ToolSystem.activeTool == this) m_ToolSystem.activeTool = m_DefaultToolSystem;
         }
 
+        /// <summary>"Change lot": Editing → Picking (the draft stays; it is resized to the next lot).</summary>
         public void BackToPicking()
         {
-            if (Phase == BuildToolPhase.Choosing) SetPhase(BuildToolPhase.Picking);
+            if (Phase == BuildToolPhase.Editing) { ClearLot(); SetPhase(BuildToolPhase.Picking); }
+        }
+
+        public void SetLotDepth(int depth)
+        {
+            depth = LotPicker.ClampDepth(depth);
+            if (depth == LotDepth) return;
+            LotDepth = depth;
+            m_LastKey = default;
+            Version++;
         }
 
         protected override void OnStartRunning()
         {
             base.OnStartRunning();
-            requireZones = true;
+            requireZones = true; // show the zone grid, as the zone tool does
             m_Dragging = false;
-            Lot = null;
-            m_LastKey = default;
+            ClearLot();
             SetMessage("", "");
-            SetPhase(BuildToolPhase.Picking);
-            Mod.Log.Info("[Architecte] Build-in-city tool active");
+            // A build still waiting for its prefab keeps its phase (the tool was switched away and back).
+            if (Phase != BuildToolPhase.Building) SetPhase(BuildToolPhase.Picking);
+            Mod.Log.Info($"[Architecte] Build-in-city tool active ({Mode})");
         }
 
         protected override void OnStopRunning()
         {
             m_Dragging = false;
-            Lot = null;
-            SetPhase(BuildToolPhase.Off);
+            ClearLot();
+            if (Phase != BuildToolPhase.Building) SetPhase(BuildToolPhase.Off);
             base.OnStopRunning();
         }
 
@@ -114,7 +177,16 @@ namespace Architecte.Mod.Systems.Placement
             m_ToolRaycastSystem.collisionMask = CollisionMask.OnGround | CollisionMask.Overground;
         }
 
+        private void ClearLot()
+        {
+            if (Lot != null) Version++;
+            Lot = null;
+            m_LastKey = default;
+        }
+
         // ------------------------------------------------------------------ update
+
+        private int TargetDepth => Mode == BuildToolMode.Place ? PlaceDepth : LotDepth;
 
         protected override JobHandle OnUpdate(JobHandle inputDeps)
         {
@@ -125,59 +197,54 @@ namespace Architecte.Mod.Systems.Placement
             if (cancelAction.WasPressedThisFrame())
             {
                 if (m_Dragging) { m_Dragging = false; m_LastKey = default; }
-                else if (Phase == BuildToolPhase.Choosing) SetPhase(BuildToolPhase.Picking);
-                else { Deactivate(); return inputDeps; }
+                else if (Phase == BuildToolPhase.Editing) BackToPicking();
+                else if (Phase == BuildToolPhase.Picking) { Deactivate(); return inputDeps; }
+            }
+
+            if (Phase == BuildToolPhase.Editing || Phase == BuildToolPhase.Building)
+            {
+                // The locked lot stays highlighted (re-checked now and then); world clicks don't move it.
+                if (Phase == BuildToolPhase.Editing && Lot != null && (m_Frame % 30) == 0) Refresh(Lot.Block, Lot.Selection.X0, Lot.Selection.Width, Lot.Selection.Depth, force: true);
+                Draw(inputDeps, locked: true);
+                return inputDeps;
             }
 
             var hit = GetCell(out var block, out var cellX);
-            if (Phase == BuildToolPhase.Choosing)
-            {
-                // A new press in the world starts a new pick; otherwise keep the chosen lot (re-checked now and then).
-                if (hit && applyAction.WasPressedThisFrame()) SetPhase(BuildToolPhase.Picking);
-                else
-                {
-                    if (Lot != null && (m_Frame % 30) == 0) Refresh(Lot.Block, m_LastKey.anchor, Lot.Selection.X0, Lot.Selection.Width, force: true);
-                    Draw(inputDeps);
-                    return inputDeps;
-                }
-            }
-
             if (m_Dragging && block != m_AnchorBlock) hit = false; // dragging stays on the anchor's block
             if (hit)
             {
-                if (!m_Dragging && applyAction.WasPressedThisFrame())
+                var bw = LotAnalyzer.TryReadGrid(EntityManager, block, out var b, out _) ? b.m_Size.x : 1;
+                (int x0, int width) span;
+                if (Mode == BuildToolMode.Place)
                 {
-                    m_Dragging = true;
-                    m_AnchorBlock = block;
-                    m_AnchorX = cellX;
+                    // Fixed size: the hovered cell is the lot's middle column (like placing an asset).
+                    span = LotPicker.HoverSpan(bw, cellX - (PlaceWidth - 1) / 2, PlaceWidth);
+                    if (applyAction.WasPressedThisFrame()) { Refresh(block, span.x0, span.width, PlaceDepth, force: true); Place(); }
                 }
-                var w = LotAnalyzer.TryReadGrid(EntityManager, block, out var b, out _) ? b.m_Size.x : 1;
-                var span = m_Dragging ? LotPicker.DragSpan(w, m_AnchorX, cellX) : LotPicker.HoverSpan(w, cellX, m_PreferredWidth);
-                // A plain click (no drag) keeps the hover width rather than collapsing to 1 cell.
-                if (m_Dragging && cellX == m_AnchorX) span = LotPicker.HoverSpan(w, m_AnchorX, m_PreferredWidth);
-                Refresh(block, m_Dragging ? m_AnchorX : cellX, span.x0, span.width, force: (m_Frame % 30) == 0);
+                else
+                {
+                    if (!m_Dragging && applyAction.WasPressedThisFrame())
+                    {
+                        m_Dragging = true;
+                        m_AnchorBlock = block;
+                        m_AnchorX = cellX;
+                    }
+                    span = m_Dragging ? LotPicker.DragSpan(bw, m_AnchorX, cellX) : LotPicker.HoverSpan(bw, cellX, m_PreferredWidth);
+                    // A plain click (no drag) keeps the hover width rather than collapsing to 1 cell.
+                    if (m_Dragging && cellX == m_AnchorX) span = LotPicker.HoverSpan(bw, m_AnchorX, m_PreferredWidth);
+                }
+                Refresh(block, span.x0, span.width, TargetDepth, force: (m_Frame % 30) == 0);
             }
-            else if (!m_Dragging && Lot != null)
-            {
-                Lot = null;
-                m_LastKey = default;
-                Version++;
-            }
+            else if (!m_Dragging && Lot != null) ClearLot();
 
             if (m_Dragging && applyAction.WasReleasedThisFrame())
             {
                 m_Dragging = false;
-                if (Lot != null && Lot.Selection.CanBuild)
-                {
-                    m_PreferredWidth = Lot.Selection.Width;
-                    SetMessage("", "");
-                    SetPhase(BuildToolPhase.Choosing);
-                    Mod.Log.Info($"[Architecte] Build in city: lot chosen {Describe(Lot)}");
-                }
+                if (Lot != null && Lot.Selection.CanBuild) Lock("");
                 else if (Lot != null) SetMessage("Build.Msg.CantBuild", Lot.Selection.Status.ToString());
             }
 
-            Draw(inputDeps);
+            Draw(inputDeps, locked: false);
             return inputDeps;
         }
 
@@ -192,16 +259,26 @@ namespace Architecte.Mod.Systems.Placement
             return true;
         }
 
-        private void Refresh(Entity block, int anchor, int x0, int w, bool force)
+        private void Refresh(Entity block, int x0, int w, int d, bool force)
         {
-            var key = (block, anchor, x0, w);
+            var key = (block, x0, w, d);
             if (!force && key.Equals(m_LastKey) && Lot != null) return;
             m_LastKey = key;
             var old = Lot;
-            Lot = LotAnalyzer.Pick(EntityManager, block, anchor, x0, w);
+            Lot = LotAnalyzer.PickSite(EntityManager, block, x0, w, d);
+            if (Lot != null && Mode == BuildToolMode.Place && w < PlaceWidth) Lot.Selection.Status = LotStatus.TooNarrow;
             // Periodic re-checks only republish when something visible changed.
             if (old == null || Lot == null || old.Block != Lot.Block || !old.Selection.Equals(Lot.Selection) || old.Growables.Count != Lot.Growables.Count || old.Others != Lot.Others || old.Zone != Lot.Zone)
                 Version++;
+        }
+
+        private void Lock(string how)
+        {
+            m_PreferredWidth = Lot.Selection.Width;
+            SetMessage("", "");
+            LockSerial++;
+            SetPhase(BuildToolPhase.Editing);
+            Mod.Log.Info($"[Architecte] Build in city: lot locked{how} {Describe(Lot)}");
         }
 
         private void SetPhase(BuildToolPhase p)
@@ -213,27 +290,27 @@ namespace Architecte.Mod.Systems.Placement
 
         private void SetMessage(string key, string detail)
         {
-            if (MessageKey == key && MessageDetail == detail) return;
             MessageKey = key;
             MessageDetail = detail ?? "";
+            MessageSeq++;
             Version++;
         }
 
-        /// <summary>Choose a lot without the mouse, exactly as a click/drag release on it would (AutoTest harness):
-        /// the same LotAnalyzer.Pick, then the Choosing phase. Returns false (lot stays unchosen) when it can't be built on.</summary>
-        public bool ChooseLot(Entity block, int anchorX, int x0, int width)
+        /// <summary>Choose a lot without the mouse, exactly as a drag release on it would (AutoTest harness): the
+        /// same PickSite, then the Editing phase. Depth: the tool's lot depth (or <paramref name="depth"/>).
+        /// Returns false (lot stays unchosen) when it can't be built on.</summary>
+        public bool ChooseLot(Entity block, int anchorX, int x0, int width, int depth = 0)
         {
             m_Dragging = false;
-            Refresh(block, anchorX, x0, width, force: true);
+            if (Mode != BuildToolMode.New) { Mode = BuildToolMode.New; Version++; }
+            if (depth > 0) SetLotDepth(depth);
+            Refresh(block, x0, width, LotDepth, force: true);
             if (Lot == null || !Lot.Selection.CanBuild)
             {
                 SetMessage("Build.Msg.CantBuild", Lot?.Selection.Status.ToString() ?? "gone");
                 return false;
             }
-            m_PreferredWidth = Lot.Selection.Width;
-            SetMessage("", "");
-            SetPhase(BuildToolPhase.Choosing);
-            Mod.Log.Info($"[Architecte] Build in city: lot chosen (scripted) {Describe(Lot)}");
+            Lock(" (scripted)");
             return true;
         }
 
@@ -242,45 +319,84 @@ namespace Architecte.Mod.Systems.Placement
 
         // ------------------------------------------------------------------ build
 
-        /// <summary>Called by the UI system when a design card is picked. Returns false (and sets a message) when
-        /// the lot or design no longer fits.</summary>
+        /// <summary>"Build" for a new unique building: <paramref name="stored"/> is the design just saved under a
+        /// new id (its size is the locked lot's). Waits for its registration, zones the lot, spawns it.</summary>
+        public bool BuildNew(BuildingConfig stored)
+        {
+            if (Phase != BuildToolPhase.Editing || Lot == null) { SetMessage("Build.Msg.NoLot", ""); return false; }
+            if (stored == null) { SetMessage("Build.Msg.NotFound", ""); return false; }
+            if (stored.Width != Lot.Selection.Width || stored.Depth != Lot.Selection.Depth)
+            {
+                SetMessage("Build.Msg.NoFit", $"{stored.Width}x{stored.Depth} ≠ {Lot.Selection.Width}x{Lot.Selection.Depth}");
+                return false;
+            }
+            return Order(stored, Lot.Block, Lot.Selection.X0, Lot.Selection.Width, Lot.Selection.Depth, Lot.Zone?.Name, "tool", toBuilding: true);
+        }
+
+        /// <summary>Builds a saved design on the locked lot (AutoTest harness and older callers). The lot is
+        /// re-checked at the design's depth; its width must match.</summary>
         public bool BuildDesign(string configId)
         {
-            if (Phase != BuildToolPhase.Choosing || Lot == null) { SetMessage("Build.Msg.NoLot", ""); return false; }
-            var lib = DesignLibrary.Instance;
-            var cfg = lib?.Get(configId);
+            if (Phase != BuildToolPhase.Editing || Lot == null) { SetMessage("Build.Msg.NoLot", ""); return false; }
+            var cfg = DesignLibrary.Instance?.Get(configId);
             if (cfg == null) { SetMessage("Build.Msg.NotFound", configId); return false; }
-            var lot = LotAnalyzer.Pick(EntityManager, Lot.Block, m_LastKey.anchor, Lot.Selection.X0, Lot.Selection.Width);
+            if (cfg.Width != Lot.Selection.Width) { SetMessage("Build.Msg.NoFit", LotFit.WrongWidth.ToString()); return false; }
+            var lot = LotAnalyzer.PickSite(EntityManager, Lot.Block, Lot.Selection.X0, cfg.Width, cfg.Depth);
             if (lot == null || !lot.Selection.CanBuild) { SetMessage("Build.Msg.CantBuild", lot?.Selection.Status.ToString() ?? "gone"); return false; }
-            var cand = LotAnalyzer.Candidates(EntityManager, m_PrefabSystem, lot, new[] { cfg }).FirstOrDefault();
-            if (cand == null) { SetMessage("Build.Msg.NotForZone", cfg.Name); return false; }
-            if (cand.Fit != LotFit.Fits) { SetMessage("Build.Msg.NoFit", cand.Fit.ToString()); return false; }
-            var b = EntityManager.GetComponentData<Block>(lot.Block);
-            var depth = cfg.Depth;
-            if (EntityManager.HasComponent<BuildingData>(cand.L1)) depth = EntityManager.GetComponentData<BuildingData>(cand.L1).m_LotSize.y;
-            var growables = new List<Entity>();
-            LotAnalyzer.FindBuildings(EntityManager, b, lot.Selection.X0, lot.Selection.Width, depth, growables, out var others);
-            if (others > 0) { SetMessage("Build.Msg.CantBuild", LotStatus.Occupied.ToString()); return false; }
+            return Order(cfg, lot.Block, lot.Selection.X0, cfg.Width, cfg.Depth, lot.Zone?.Name, "tool", toBuilding: true);
+        }
+
+        /// <summary>Place mode click: a copy of the chosen design on the hovered lot; the tool stays on.</summary>
+        private void Place()
+        {
+            if (Lot == null || !Lot.Selection.CanBuild) { if (Lot != null) SetMessage("Build.Msg.CantBuild", Lot.Selection.Status.ToString()); return; }
+            var cfg = DesignLibrary.Instance?.Get(PlaceConfigId);
+            if (cfg == null) { SetMessage("Build.Msg.NotFound", PlaceName); return; }
+            Order(cfg, Lot.Block, Lot.Selection.X0, Lot.Selection.Width, Lot.Selection.Depth, Lot.Zone?.Name, "place", toBuilding: false);
+        }
+
+        private bool Order(BuildingConfig cfg, Entity block, int x0, int w, int d, string currentZone, string source, bool toBuilding)
+        {
             var order = new LotOrder
             {
-                Prefab = cand.L1,
-                PrefabName = m_PrefabSystem.GetPrefabName(cand.L1),
-                Block = lot.Block,
-                X0 = lot.Selection.X0,
-                Width = lot.Selection.Width,
-                Depth = depth,
-                Replace = growables,
+                ConfigId = cfg.Id,
+                Name = cfg.Name ?? cfg.Id,
+                Block = block,
+                X0 = x0,
+                Width = w,
+                Depth = d,
+                PreferZoneName = currentZone,
+                ZoneLot = true,
+                Recheck = true,
                 Construction = true,
                 Seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue),
-                Source = "tool",
+                Source = source,
             };
+            order.OnSpawned = o => OnOrderDone(o, null);
+            order.OnFailed = (o, problem) => OnOrderDone(o, problem);
             LotSpawnSystem.Enqueue(order);
-            Mod.Log.Info($"[Architecte] Build in city: '{cfg.Name}' ({order.PrefabName}) ordered on {Describe(lot)}; replacing {growables.Count} growable(s)");
-            SetMessage("Build.Msg.Built", cfg.Name);
-            Lot = null;
-            m_LastKey = default;
-            SetPhase(BuildToolPhase.Picking);
+            Mod.Log.Info($"[Architecte] Build in city: '{order.Name}' ({cfg.Id}, {cfg.Zone}/{cfg.Density} {w}x{d}) ordered on block {block.Index}:{block.Version} x{x0}+{w} depth {d}; current zone '{currentZone ?? "-"}'");
+            if (toBuilding)
+            {
+                m_PendingOrder = order;
+                BuildingName = order.Name;
+                SetMessage("", "");
+                SetPhase(BuildToolPhase.Building);
+            }
+            else SetMessage("Build.Msg.Placing", order.Name);
             return true;
+        }
+
+        private void OnOrderDone(LotOrder o, string problem)
+        {
+            if (problem == null) SetMessage("Build.Msg.Built", o.Name);
+            else SetMessage("Build.Msg.Failed", $"{o.Name}: {problem}");
+            if (o != m_PendingOrder) return;
+            m_PendingOrder = null;
+            BuildingName = "";
+            ClearLot();
+            // Back to picking the next lot (or off, if the tool was closed while building).
+            SetPhase(m_ToolSystem.activeTool == this ? BuildToolPhase.Picking : BuildToolPhase.Off);
         }
 
         // ------------------------------------------------------------------ overlay
@@ -288,17 +404,20 @@ namespace Architecte.Mod.Systems.Placement
         private static readonly Color Green = new Color(0.25f, 0.95f, 0.4f, 1f);
         private static readonly Color Yellow = new Color(1f, 0.8f, 0.15f, 1f);
         private static readonly Color Red = new Color(1f, 0.25f, 0.2f, 1f);
+        private static readonly Color Locked = new Color(0.35f, 0.7f, 1f, 1f);
 
-        private void Draw(JobHandle inputDeps)
+        private void Draw(JobHandle inputDeps, bool locked)
         {
             var lot = Lot;
             if (lot == null || !EntityManager.Exists(lot.Block) || !EntityManager.HasComponent<Block>(lot.Block)) return;
             var block = EntityManager.GetComponentData<Block>(lot.Block);
             var s = lot.Selection;
-            var depth = math.max(1, s.AvailableDepth);
-            var color = s.Status == LotStatus.Ok ? Green : s.Status == LotStatus.Replace ? Yellow : Red;
+            // Red lots show what's available (the requested depth may not fit); others the lot itself.
+            var depth = math.max(1, s.CanBuild ? s.Depth : math.max(s.AvailableDepth, s.Depth));
+            var color = locked ? Locked : s.Status == LotStatus.Ok ? Green : s.Status == LotStatus.Replace ? Yellow : Red;
+            if (locked && s.Status == LotStatus.Replace) color = Yellow;
             var fill = color;
-            fill.a = Phase == BuildToolPhase.Choosing ? 0.35f : 0.22f;
+            fill.a = locked ? 0.35f : 0.22f;
 
             var buffer = m_Overlay.GetBuffer(out var deps);
             JobHandle.CombineDependencies(inputDeps, deps).Complete(); // drawing on the main thread

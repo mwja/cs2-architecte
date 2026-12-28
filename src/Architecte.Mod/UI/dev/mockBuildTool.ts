@@ -1,56 +1,88 @@
-// Fake "Build in city" backend for the harness (C#: Systems/Placement/BuildInCityUISystem.cs).
-// Open build-harness/index.html#build=picking | choosing | replace | red | none to start in that state.
+// Fake lot tool backend for the harness (C#: Systems/Placement/BuildInCityUISystem.cs + BuildInCityToolSystem.cs).
+// Open build-harness/index.html#build=<state>[&tab=new|place|library], state one of:
+//   off | picking | replace | red | shallow | editing | building | built | place | placing
 import { mockOnTrigger, mockSet } from "./mocks/api";
 import mod from "../mod.json";
-import { BuildCandidateDto, BuildPhase, BuildToolDto, EMPTY_BUILD_TOOL, LotFit, LotStatus } from "../src/buildTool";
+import { BuildMode, BuildPhase, BuildToolDto, EMPTY_BUILD_TOOL, LotStatus } from "../src/buildTool";
+import { presetDraftForLot, libraryName } from "./mockBackend";
 
 const G = mod.id;
 
-// Tiny inline card image (three massing boxes) so screenshots don't show broken images.
-const THUMB =
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='96'><rect width='240' height='96' fill='#2b3a4f'/><rect y='84' width='240' height='12' fill='#55606e'/>` +
-      `<rect x='20' y='50' width='50' height='34' fill='#c9b79c'/><rect x='95' y='34' width='50' height='50' fill='#b89f80'/><rect x='170' y='14' width='50' height='70' fill='#a98d6c'/></svg>`
-  );
+let state: BuildToolDto = EMPTY_BUILD_TOOL;
+let seq = 0;
+const publish = (s: BuildToolDto) => mockSet(G, "BuildTool", (state = s));
+const msg = (key: string, detail = ""): Partial<BuildToolDto> => ({ MessageKey: key, MessageDetail: detail, MessageSeq: ++seq });
 
-const candidates: BuildCandidateDto[] = [
-  { Id: "demo_terrace", Name: "Terrace flats", Width: 3, Depth: 4, StyleId: "metro-terrace", Thumb: THUMB, Height: 18, Fit: LotFit.Fits, GrowsNaturally: false },
-  { Id: "demo_brick", Name: "Brick walk-up", Width: 3, Depth: 3, StyleId: "vanilla", Thumb: THUMB, Height: 14, Fit: LotFit.Fits, GrowsNaturally: true },
-  { Id: "demo_deep", Name: "Courtyard block", Width: 3, Depth: 6, StyleId: "metro-podium", Thumb: "", Height: 22, Fit: LotFit.TooShallow, GrowsNaturally: false },
-];
-
-const lot = (status: LotStatus, replace = 0): BuildToolDto => ({
-  ...EMPTY_BUILD_TOOL,
+const hover = (status: LotStatus, extra: Partial<BuildToolDto> = {}): BuildToolDto => ({
+  ...state,
   Phase: BuildPhase.Picking,
+  Mode: BuildMode.New,
   HasLot: true,
   Width: 3,
-  Depth: 4,
+  Depth: state.LotDepth,
+  Available: 6,
   Status: status,
-  Replace: replace,
-  Zone: status === LotStatus.NotZoned ? -1 : 0,
-  Density: 1,
-  ZoneName: "EU_Residential_Medium",
+  Replace: status === LotStatus.Replace ? 1 : 0,
+  Zone: -1,
+  Density: -1,
+  ZoneName: "",
+  ...extra,
 });
 
-let state: BuildToolDto = EMPTY_BUILD_TOOL;
-const publish = (s: BuildToolDto) => mockSet(G, "BuildTool", (state = s));
+const lock = () => {
+  presetDraftForLot(3, state.LotDepth);
+  publish({ ...hover(LotStatus.Ok), Phase: BuildPhase.Editing });
+};
 
 export function startMockBuildTool() {
   const mode = /build=(\w+)/.exec(location.hash)?.[1];
-  if (mode === "none") publish({ ...EMPTY_BUILD_TOOL, Phase: BuildPhase.Picking });
-  else if (mode === "picking") publish(lot(LotStatus.Ok));
-  else if (mode === "replace") publish(lot(LotStatus.Replace, 1));
-  else if (mode === "red") publish({ ...lot(LotStatus.NotZoned), MessageKey: "Build.Msg.CantBuild", MessageDetail: "NotZoned" });
-  else if (mode === "choosing") publish({ ...lot(LotStatus.Ok), Phase: BuildPhase.Choosing, Candidates: candidates });
-  else if (mode === "nofit") publish({ ...lot(LotStatus.Ok), Phase: BuildPhase.Choosing, Width: 5, Candidates: [] });
-  else publish(EMPTY_BUILD_TOOL);
+  state = { ...EMPTY_BUILD_TOOL };
+  if (mode === "picking") publish(hover(LotStatus.Ok));
+  else if (mode === "replace") publish(hover(LotStatus.Replace, { Zone: 0, Density: 1, ZoneName: "EU Residential Medium" }));
+  else if (mode === "red") publish(hover(LotStatus.Blocked));
+  else if (mode === "shallow") publish(hover(LotStatus.TooShallow, { Available: 3 }));
+  else if (mode === "editing") lock();
+  else if (mode === "building") {
+    lock();
+    publish({ ...state, Phase: BuildPhase.Building, BuildingName: "Building 3" });
+  } else if (mode === "built") publish({ ...hover(LotStatus.None), HasLot: false, ...msg("Build.Msg.Built", "Building 3") });
+  else if (mode === "place") publish({ ...EMPTY_BUILD_TOOL });
+  else if (mode === "placing")
+    publish({
+      ...hover(LotStatus.Ok, { Width: 6, Depth: 4 }),
+      Mode: BuildMode.Place,
+      PlaceId: "demo_terrace",
+      PlaceName: "Terrace flats",
+      PlaceWidth: 6,
+      PlaceDepth: 4,
+      PlaceThumb: (window as any).ARCH_THUMB,
+      ...msg("Build.Msg.Placing", "Terrace flats"),
+    });
+  else publish({ ...EMPTY_BUILD_TOOL });
 
-  mockOnTrigger(G, "StartBuildTool", () => publish(lot(LotStatus.Ok)));
-  mockOnTrigger(G, "StopBuildTool", () => publish(EMPTY_BUILD_TOOL));
-  mockOnTrigger(G, "BuildBack", () => publish({ ...state, Phase: BuildPhase.Picking, Candidates: [] }));
-  mockOnTrigger(G, "BuildDesign", (id: string) =>
-    publish({ ...EMPTY_BUILD_TOOL, Phase: BuildPhase.Picking, MessageKey: "Build.Msg.Built", MessageDetail: candidates.find((c) => c.Id === id)?.Name ?? id })
+  mockOnTrigger(G, "StartNewBuilding", () => {
+    if (state.Phase === BuildPhase.Off || state.Mode !== BuildMode.New) publish(hover(LotStatus.Ok, { MessageKey: "" }));
+  });
+  mockOnTrigger(G, "StartPlace", (id: string) =>
+    publish({
+      ...hover(LotStatus.Ok),
+      Mode: BuildMode.Place,
+      PlaceId: id,
+      PlaceName: libraryName(id),
+      PlaceWidth: 6,
+      PlaceDepth: 4,
+      Width: 6,
+      Depth: 4,
+      PlaceThumb: (window as any).ARCH_THUMB,
+    })
   );
-  mockOnTrigger(G, "NewDesignForLot", () => publish(EMPTY_BUILD_TOOL));
+  mockOnTrigger(G, "StopBuildTool", () => publish({ ...state, Phase: BuildPhase.Off, HasLot: false }));
+  mockOnTrigger(G, "BuildBack", () => publish(hover(LotStatus.Ok)));
+  mockOnTrigger(G, "SetLotDepth", (d: number) => publish({ ...state, LotDepth: d, Depth: state.Mode === BuildMode.New ? d : state.Depth }));
+  mockOnTrigger(G, "BuildDraft", () => {
+    publish({ ...state, Phase: BuildPhase.Building, BuildingName: "Building 3" });
+    window.setTimeout(() => publish({ ...hover(LotStatus.None), HasLot: false, ...msg("Build.Msg.Built", "Building 3") }), 1200);
+  });
+  // Harness only: click in the "city" (the backdrop) to lock the hovered lot.
+  (window as any).archLock = lock;
 }

@@ -3,11 +3,19 @@ import mod from "mod.json";
 import { setRegistry } from "vanilla";
 import { ModButton } from "components/ModButton";
 import { ArchitectePanelHost } from "components/ArchitectePanel";
+import { ArchitecteToolOptions, TOOL_OPTIONS_PANEL } from "components/ToolOptions";
 
 const register: ModRegistrar = (moduleRegistry) => {
   setRegistry(moduleRegistry);
   moduleRegistry.append("GameTopLeft", ModButton);
   moduleRegistry.append("Game", ArchitectePanelHost);
+  // Lot depth etc. in the game's tool-options box while our tool is active. Optional: if the module moved in a
+  // game update, the panel still has the same controls.
+  try {
+    moduleRegistry.extend(TOOL_OPTIONS_PANEL, "ToolOptionsPanel", ArchitecteToolOptions);
+  } catch (e) {
+    console.warn(`${mod.id}: tool options not added`, e);
+  }
   console.log(`${mod.id} UI module registered`);
 };
 

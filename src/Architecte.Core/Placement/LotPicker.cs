@@ -56,6 +56,13 @@ namespace Architecte.Core.Placement
         NotZoned = 3,
         /// <summary>Something that isn't a growable (or can't be identified) occupies it: shown red.</summary>
         Occupied = 4,
+        /// <summary>Site lot (zone-agnostic): the block's usable cells don't reach the lot's depth.</summary>
+        TooShallow = 5,
+        /// <summary>Site lot: the roadside row isn't buildable (water, steep slope, a road or network over it, or
+        /// a cell shared with another block).</summary>
+        Blocked = 6,
+        /// <summary>Placing a saved design: the block is narrower than the design.</summary>
+        TooNarrow = 7,
     }
 
     public enum LotFit
@@ -73,14 +80,20 @@ namespace Architecte.Core.Placement
     {
         public int X0;
         public int Width;
-        /// <summary>Zoned depth common to every column, from the road (0..6).</summary>
+        /// <summary>Depth of the lot itself, from the road. Zoned lots (<see cref="LotPicker.Evaluate"/>): the
+        /// zoned depth. Site lots (<see cref="LotPicker.EvaluateSite"/>): the requested depth.</summary>
+        public int Depth;
+        /// <summary>Zoned lots: zoned depth common to every column. Site lots: usable depth common to every
+        /// column (zone ignored). From the road, 0..6.</summary>
         public int AvailableDepth;
+        /// <summary>Zoned lots: the zone evaluated. Site lots: the zone every lot cell already has, 0 when the
+        /// cells are unzoned or mixed.</summary>
         public int Zone;
         public int OccupiedCells;
         public LotStatus Status;
 
         public bool CanBuild => Status == LotStatus.Ok || Status == LotStatus.Replace;
-        public override string ToString() => $"x{X0}+{Width} depth {AvailableDepth} zone {Zone} {Status} occupied {OccupiedCells}";
+        public override string ToString() => $"x{X0}+{Width} depth {Depth}/{AvailableDepth} zone {Zone} {Status} occupied {OccupiedCells}";
     }
 
     /// <summary>Pure lot-selection rules for the "Build in city" tool. Lots always start at the road (row 0),
@@ -153,11 +166,57 @@ namespace Architecte.Core.Placement
             var depth = MaxLotDepth;
             for (var x = x0; x < x0 + width; x++) depth = System.Math.Min(depth, DepthAt(grid, x, zone));
             s.AvailableDepth = depth;
+            s.Depth = depth;
             if (depth == 0) return s;
             s.OccupiedCells = OccupiedCells(grid, x0, width, depth);
             s.Status = s.OccupiedCells == 0 ? LotStatus.Ok : occupantsReplaceable ? LotStatus.Replace : LotStatus.Occupied;
             return s;
         }
+
+        /// <summary>Contiguous usable cells from the road in column x, whatever their zone (capped at 6).</summary>
+        public static int UsableDepthAt(LotGrid grid, int x)
+        {
+            var d = 0;
+            while (d < grid.Depth && d < MaxLotDepth && grid[x, d].Usable) d++;
+            return d;
+        }
+
+        /// <summary>Zone shared by every cell of the span's first <paramref name="depth"/> rows; 0 when they are
+        /// unzoned or mixed.</summary>
+        public static int CommonZone(LotGrid grid, int x0, int width, int depth)
+        {
+            var zone = -1;
+            for (var x = x0; x < x0 + width; x++)
+                for (var y = 0; y < depth; y++)
+                {
+                    var z = grid[x, y].Zone;
+                    if (zone == -1) zone = z;
+                    else if (zone != z) return 0;
+                }
+            return zone < 0 ? 0 : zone;
+        }
+
+        /// <summary>Site lot for "build without zoning": <paramref name="width"/> x <paramref name="depth"/> cells
+        /// from the road, on any usable cells whatever their zone (the build zones them). Blocked when a column has
+        /// no usable roadside cell, TooShallow when the usable cells don't reach the depth, then Ok / Replace /
+        /// Occupied like <see cref="Evaluate"/>.</summary>
+        public static LotSelection EvaluateSite(LotGrid grid, int x0, int width, int depth, bool occupantsReplaceable)
+        {
+            var s = new LotSelection { X0 = x0, Width = width, Depth = depth, Status = LotStatus.Blocked };
+            if (grid == null || width < 1 || width > MaxLotWidth || depth < 1 || depth > MaxLotDepth || x0 < 0 || x0 + width > grid.Width) return s;
+            var avail = MaxLotDepth;
+            for (var x = x0; x < x0 + width; x++) avail = System.Math.Min(avail, UsableDepthAt(grid, x));
+            s.AvailableDepth = avail;
+            if (avail == 0) return s;
+            if (avail < depth) { s.Status = LotStatus.TooShallow; return s; }
+            s.Zone = CommonZone(grid, x0, width, depth);
+            s.OccupiedCells = OccupiedCells(grid, x0, width, depth);
+            s.Status = s.OccupiedCells == 0 ? LotStatus.Ok : occupantsReplaceable ? LotStatus.Replace : LotStatus.Occupied;
+            return s;
+        }
+
+        /// <summary>Lot depth setting clamped to 1..6.</summary>
+        public static int ClampDepth(int depth) => Clamp(depth, 1, MaxLotDepth);
 
         /// <summary>Does a design of the given lot size and L1 height fit the selection? Width must match exactly
         /// (lots are cut to the building like ZoneSpawnSystem does); a shallower design is fine.</summary>

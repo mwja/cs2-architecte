@@ -33,7 +33,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Off, WaitMenu, LoadingNewGame, Settle, Site,
             Roads, WaitRoads, Zone, WaitZone,
             Place, VerifyPlace,
-            BuildTool, BuildToolChoose, BuildToolRun, LotTest, LotTestWait,
+            BuildTool, BuildToolChoose, BuildToolRun, BuildNew, BuildNewChoose, BuildNewBuild, BuildNewRun, LotTest, LotTestWait,
             Shots,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
         }
@@ -191,6 +191,15 @@ namespace Architecte.Mod.Systems.AutoTest
                         SimWindow(false);
                         AfterVerify();
                         break;
+                    case Phase.BuildNew:
+                    case Phase.BuildNewChoose:
+                    case Phase.BuildNewBuild:
+                    case Phase.BuildNewRun:
+                        try { m_Tool?.Deactivate(); } catch { /* best effort */ }
+                        m_NewStage = 99;
+                        SimWindow(false);
+                        AfterVerify();
+                        break;
                     case Phase.LotTest:
                     case Phase.LotTestWait:
                         ToShots();
@@ -225,6 +234,10 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.BuildTool: TickBuildTool(); break;
                 case Phase.BuildToolChoose: TickBuildToolChoose(); break;
                 case Phase.BuildToolRun: TickBuildToolRun(); break;
+                case Phase.BuildNew: TickBuildNew(); break;
+                case Phase.BuildNewChoose: TickBuildNewChoose(); break;
+                case Phase.BuildNewBuild: TickBuildNewBuild(); break;
+                case Phase.BuildNewRun: TickBuildNewRun(); break;
                 case Phase.LotTest: TickLotTest(); break;
                 case Phase.LotTestWait: TickLotTestWait(); break;
                 case Phase.Place: TickPlace(); break;

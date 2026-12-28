@@ -4,6 +4,30 @@ import mod from "../mod.json";
 import { CellFunction, DesignSummaryDto, DraftDto, PreviewDto } from "../src/domain";
 
 const G = mod.id;
+
+// Inline images so screenshots don't show broken images: card (three massing boxes) and the editor preview.
+const svg = (w: number, h: number, body: string) =>
+  "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'>${body}</svg>`);
+export const THUMB = svg(
+  240,
+  96,
+  `<rect width='240' height='96' fill='#2b3a4f'/><rect y='84' width='240' height='12' fill='#55606e'/>` +
+    `<rect x='20' y='50' width='50' height='34' fill='#c9b79c'/><rect x='95' y='34' width='50' height='50' fill='#b89f80'/><rect x='170' y='14' width='50' height='70' fill='#a98d6c'/>`
+);
+const PREVIEW = svg(
+  450,
+  200,
+  `<rect width='450' height='200' fill='#26313f'/><rect y='176' width='450' height='24' fill='#4b5560'/>` +
+    [0, 1, 2]
+      .map((i) => {
+        const h = 60 + i * 45, x = 30 + i * 150;
+        return `<rect x='${x}' y='${176 - h}' width='90' height='${h}' fill='#c7b393'/><rect x='${x + 90}' y='${186 - h}' width='22' height='${h - 10}' fill='#9c8a6e'/>` +
+          Array.from({ length: Math.floor(h / 18) }, (_, k) => `<rect x='${x + 10}' y='${176 - h + 8 + k * 18}' width='70' height='6' fill='#5d6d80'/>`).join("");
+      })
+      .join("") +
+    `<text x='75' y='194' fill='#ddd' font-size='11' font-family='sans-serif'>L1</text><text x='225' y='194' fill='#ddd' font-size='11' font-family='sans-serif'>L3</text><text x='375' y='194' fill='#ddd' font-size='11' font-family='sans-serif'>L5</text>`
+);
+(window as any).ARCH_THUMB = THUMB;
 let revision = 1;
 let seq = 0;
 let draft: DraftDto = blank();
@@ -23,7 +47,7 @@ const publishLibrary = () =>
   mockSet(
     G,
     "Designs",
-    [...library.values()].map<DesignSummaryDto>((d) => ({ Id: d.Id, Name: d.Name, Width: d.Width, Depth: d.Depth, Zone: d.Zone, Density: d.Density, StyleId: d.StyleId, Thumb: "mock-thumb.png" }))
+    [...library.values()].map<DesignSummaryDto>((d) => ({ Id: d.Id, Name: d.Name, Width: d.Width, Depth: d.Depth, Zone: d.Zone, Density: d.Density, StyleId: d.StyleId, Thumb: THUMB }))
   );
 
 function preview(d: DraftDto): PreviewDto {
@@ -43,8 +67,14 @@ function preview(d: DraftDto): PreviewDto {
   });
   if (cells.includes(CellFunction.Parking) && !cells.includes(CellFunction.Road))
     warnings.push("Warning: Parking without a road is just paving: paint Road cells from the street to it to get parking spots.");
-  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, Image: "mock-preview.png" };
+  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, Image: PREVIEW };
 }
+
+/** The C# PresetDraftForLot: fresh unsaved draft of the lot's size, zone/style carried over. */
+export function presetDraftForLot(w: number, d: number) {
+  publishDraft({ ...draft, Id: "", Name: `Building ${library.size + 1}`, Width: w, Depth: d, Cells: new Array(w * d).fill(0) }, true);
+}
+export const libraryName = (id: string) => library.get(id)?.Name ?? id;
 
 export function startMockBackend() {
   mockSet(G, "Active", true);
@@ -58,6 +88,8 @@ export function startMockBackend() {
   publishDraft(blank(), false);
   library.set("demo_podium", { ...blank(), Id: "demo_podium", Name: "Downtown offices", Width: 6, Depth: 4, Zone: 3, Density: 2, StyleId: "metro-podium" });
   library.set("demo_terrace", { ...blank(), Id: "demo_terrace", Name: "Terrace flats", Width: 6, Depth: 4, Zone: 0, Density: 2, StyleId: "metro-terrace" });
+  library.set("demo_corner", { ...blank(), Id: "demo_corner", Name: "Corner shop", Width: 2, Depth: 2, Zone: 1, Density: 0, StyleId: "vanilla" });
+  library.set("demo_brick", { ...blank(), Id: "demo_brick", Name: "Brick walk-up", Width: 3, Depth: 3, Zone: 0, Density: 1, StyleId: "vanilla" });
   publishLibrary();
   mockOnTrigger(G, "TogglePanel", () => mockSet(G, "PanelOpen", true));
   mockOnTrigger(G, "SetPanelOpen", (o: boolean) => mockSet(G, "PanelOpen", o));

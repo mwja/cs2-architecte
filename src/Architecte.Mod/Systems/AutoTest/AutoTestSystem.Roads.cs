@@ -115,6 +115,8 @@ namespace Architecte.Mod.Systems.AutoTest
             foreach (var k in cols.Keys.ToList()) cols[k] += 4; // spare
             var notes = new List<string>();
             m_Roads.AddRange(AutoTestRoads.Plan(EntityManager, cols, notes));
+            if (m_Options.BuildNew)
+                m_Roads.Add(new RoadPlan { Index = m_Roads.Count, ZoneName = null, Unzoned = true, Cells = math.max(16, m_Options.BuildNewWidth + 12) });
             foreach (var n in notes) m_Result.Step("roads.plan", false, n);
             AutoTestResult.Info($"road plan: {m_Roads.Count} road(s): " + string.Join("; ", m_Roads.Select(r => r.ToString())));
         }
@@ -181,6 +183,7 @@ namespace Architecte.Mod.Systems.AutoTest
             foreach (var r in m_Roads)
             {
                 AutoTestRoads.ReadBlocks(EntityManager, r);
+                if (r.Unzoned) { AutoTestResult.Info($"zoning road#{r.Index}: left unzoned (build-without-zoning test road)"); continue; }
                 var n = AutoTestRoads.Zone(EntityManager, r);
                 total += n;
                 AutoTestResult.Info($"zoning road#{r.Index}: {n} visible cell(s) of {r.Blocks.Count} block(s) set to '{r.ZoneName}' (ZoneType {r.ZoneType.m_Index}) + Updated");
@@ -198,10 +201,15 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 AutoTestRoads.ReadBlocks(EntityManager, r);
                 AutoTestRoads.CountZoned(EntityManager, r);
+                var southCols = r.SouthBlocks.Sum(b => EntityManager.GetComponentData<Block>(b).m_Size.x);
+                if (r.Unzoned)
+                {
+                    m_Result.Step($"zoning road#{r.Index}", r.ZonedCells == 0 && r.VisibleCells > 0, $"unzoned test road: {r.ZonedCells}/{r.VisibleCells} visible cell(s) have a zone (want 0); south side {r.SouthBlocks.Count} block(s), {southCols} column(s)");
+                    continue;
+                }
                 zoned += r.ZonedCells;
                 var good = r.ZonedCells > 0;
                 ok &= good;
-                var southCols = r.SouthBlocks.Sum(b => EntityManager.GetComponentData<Block>(b).m_Size.x);
                 m_Result.Step($"zoning road#{r.Index}", good, $"'{r.ZoneName}': {r.ZonedCells}/{r.VisibleCells} visible cell(s) zoned; south side {r.SouthBlocks.Count} block(s), {southCols} column(s)");
             }
             m_Result.Fact("zonedCells", zoned);
@@ -255,6 +263,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private void AfterVerify()
         {
             if (m_Options.BuildTool && m_BuildVariant != null && m_BuildStage == 0) { Enter(Phase.BuildTool); return; }
+            if (m_Options.BuildNew && m_NewStage == 0) { Enter(Phase.BuildNew); return; }
             if (m_Options.LotTest && m_LotDesign != null && m_LotTest == null) { Enter(Phase.LotTest); return; }
             ToShots();
         }
@@ -297,7 +306,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Step("buildTool.activate", active && m_Tool.Phase == BuildToolPhase.Picking, $"active={active} phase={m_Tool.Phase} after {m_PhaseFrames} frames");
             var chosen = m_Tool.ChooseLot(m_BuildBlock, m_BuildX0, m_BuildX0, m_BuildW);
             var lot = m_Tool.Lot;
-            m_Result.Step("buildTool.chooseLot", chosen && m_Tool.Phase == BuildToolPhase.Choosing, $"{BuildInCityToolSystem.Describe(lot)}; phase={m_Tool.Phase} message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
+            m_Result.Step("buildTool.chooseLot", chosen && m_Tool.Phase == BuildToolPhase.Editing, $"{BuildInCityToolSystem.Describe(lot)}; phase={m_Tool.Phase} message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
             var cfg = DesignLibrary.Instance?.Get(m_BuildVariant.ConfigId);
             if (chosen && lot != null && cfg != null)
             {
@@ -467,6 +476,7 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             if (prefix.Length > 0) return;
             AddBuildingShots("buildtool", m_BuildBuilding);
+            AddBuildingShots("buildnew", m_NewBuilding);
             AddBuildingShots("lottest", m_LotBuilding);
         }
 

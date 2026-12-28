@@ -81,6 +81,37 @@ namespace Architecte.Mod.Systems.Placement
             return lot;
         }
 
+        /// <summary>Site lot for building without zoning: x0..x0+width-1, rows 0..depth-1, any usable cells
+        /// whatever their zone (the build zones them). Zone = the zone all those cells already share, if any.</summary>
+        public static PickedLot PickSite(EntityManager em, Entity block, int x0, int width, int depth)
+        {
+            if (!TryReadGrid(em, block, out var b, out var grid)) return null;
+            var lot = new PickedLot { Block = block, Grid = grid };
+            depth = LotPicker.ClampDepth(depth);
+            var probe = LotPicker.EvaluateSite(grid, x0, width, depth, true);
+            if (probe.CanBuild) FindBuildings(em, b, x0, width, depth, lot.Growables, out lot.Others);
+            lot.Selection = LotPicker.EvaluateSite(grid, x0, width, depth, lot.Others == 0);
+            // Occupied cells with no building found (a prop, or a building we failed to see): refuse rather than overlap.
+            if (lot.Selection.Status == LotStatus.Replace && lot.Growables.Count == 0) lot.Selection.Status = LotStatus.Occupied;
+            // A non-growable building stands on the lot even though its cells aren't flagged: refuse.
+            if (lot.Selection.CanBuild && lot.Others > 0) lot.Selection.Status = LotStatus.Occupied;
+            lot.Zone = FindZone(em, lot.Selection.Zone);
+            return lot;
+        }
+
+        /// <summary>Name of the city's theme prefab ("" when unknown), to give an unzoned lot the zone variant of the
+        /// city's theme.</summary>
+        public static string CityTheme(World world, PrefabSystem ps)
+        {
+            try
+            {
+                var city = world.GetExistingSystemManaged<Game.City.CityConfigurationSystem>();
+                var theme = city != null ? city.defaultTheme : Entity.Null;
+                return theme != Entity.Null ? ps.GetPrefabName(theme) ?? "" : "";
+            }
+            catch { return ""; }
+        }
+
         /// <summary>ZoneInfo whose zone prefab currently has this ZoneType index (ECS data is initialised by now).</summary>
         public static ZoneInfo FindZone(EntityManager em, int zoneIndex)
         {

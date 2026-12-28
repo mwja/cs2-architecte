@@ -46,7 +46,19 @@ namespace Architecte.Mod.Systems
             if (!Done) return; // boot registration reads the whole library
             s_Queue.RemoveAll(c => c.Id == cfg.Id);
             s_Queue.Add(cfg);
+            s_Outcome.Remove(cfg.Id);
         }
+
+        // Outcome of the last runtime registration per config id: null = ok, else the reason it isn't usable
+        // (the build-in-city flow waits on this before spawning).
+        private static readonly Dictionary<string, string> s_Outcome = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>True while a runtime registration of this config is queued.</summary>
+        public static bool IsQueued(string configId) => s_Queue.Exists(c => c.Id == configId);
+
+        /// <summary>After a runtime registration: true + null when it registered, true + reason when it was skipped,
+        /// needs a restart or failed. False when this session hasn't registered it at runtime.</summary>
+        public static bool TryGetOutcome(string configId, out string problem) => s_Outcome.TryGetValue(configId ?? "", out problem);
 
         protected override void OnCreate()
         {
@@ -114,9 +126,11 @@ namespace Architecte.Mod.Systems
                 Mod.SetStatus(r.Skipped != null ? $"Design '{cfg.Name}' saved but not registered: {r.Skipped}."
                     : r.RestartRequired ? $"Design '{cfg.Name}' saved. Its lot size changed: restart the game to apply it."
                     : $"Design '{cfg.Name}' registered in {r.Zones} zone(s).");
+                s_Outcome[cfg.Id] = r.Skipped ?? (r.RestartRequired ? "lot size changed; restart needed" : null);
             }
             catch (Exception e)
             {
+                s_Outcome[cfg.Id] = "registration failed: " + e.Message;
                 Mod.SetStatus($"Design '{cfg.Name}' could not be registered: {e.Message}");
                 Mod.Log.Error(e, $"[Architecte] Registering design '{cfg.Id}' failed");
             }

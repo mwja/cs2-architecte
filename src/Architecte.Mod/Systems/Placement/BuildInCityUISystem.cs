@@ -1,99 +1,150 @@
 #nullable enable
 using System;
-using System.Linq;
 using Architecte.Core.Placement;
-using Architecte.Mod.Library;
 using Architecte.Mod.Systems.UI;
 using Game.Prefabs;
 
 namespace Architecte.Mod.Systems.Placement
 {
-    /// <summary>One card in the "Build in city" picker.</summary>
-    public sealed class BuildCandidateDto
-    {
-        public string Id { get; set; } = "";
-        public string Name { get; set; } = "";
-        public int Width { get; set; }
-        public int Depth { get; set; }
-        public string StyleId { get; set; } = "";
-        public string Thumb { get; set; } = "";
-        public float Height { get; set; }
-        /// <summary>LotFit as int: 0 fits, 1 wrong width, 2 too deep for the lot, 3 too tall, 4 wrong zone.</summary>
-        public int Fit { get; set; }
-        public bool GrowsNaturally { get; set; }
-    }
-
-    /// <summary>State of the "Build in city" tool for the panel (TS: UI/src/buildTool.ts).</summary>
+    /// <summary>State of the lot tool for the panel and the tool-options box (TS: UI/src/buildTool.ts).</summary>
     public sealed class BuildToolDto
     {
-        /// <summary>BuildToolPhase: 0 off, 1 picking, 2 choosing.</summary>
+        /// <summary>BuildToolPhase: 0 off, 1 picking, 2 editing (lot locked), 3 building.</summary>
         public int Phase { get; set; }
+        /// <summary>BuildToolMode: 0 new building, 1 place existing.</summary>
+        public int Mode { get; set; }
         public bool HasLot { get; set; }
         public int Width { get; set; }
-        /// <summary>Zoned depth available from the road.</summary>
+        /// <summary>Depth of the lot (new: the lot depth setting; place: the design's).</summary>
         public int Depth { get; set; }
-        /// <summary>LotStatus: 0 none, 1 ok, 2 replace, 3 not zoned, 4 occupied.</summary>
+        /// <summary>Usable depth of the block from the road.</summary>
+        public int Available { get; set; }
+        /// <summary>LotStatus: 0 none, 1 ok, 2 replace, 3 not zoned, 4 occupied, 5 too shallow, 6 blocked, 7 too narrow.</summary>
         public int Status { get; set; }
         public int Replace { get; set; }
-        /// <summary>ZoneKind of the lot, -1 when none.</summary>
+        /// <summary>ZoneKind the lot cells already have, -1 when unzoned / mixed / not ours.</summary>
         public int Zone { get; set; } = -1;
         public int Density { get; set; } = -1;
         public string ZoneName { get; set; } = "";
+        /// <summary>New-building lot depth setting (1–6).</summary>
+        public int LotDepth { get; set; }
+        public string PlaceId { get; set; } = "";
+        public string PlaceName { get; set; } = "";
+        public int PlaceWidth { get; set; }
+        public int PlaceDepth { get; set; }
+        public string PlaceThumb { get; set; } = "";
+        /// <summary>Design being built (phase 3).</summary>
+        public string BuildingName { get; set; } = "";
         public string MessageKey { get; set; } = "";
         public string MessageDetail { get; set; } = "";
-        public BuildCandidateDto[] Candidates { get; set; } = new BuildCandidateDto[0];
+        /// <summary>Bumps per message so the panel can show a toast for each.</summary>
+        public int MessageSeq { get; set; }
     }
 
-    /// <summary>Bindings for the tool (group "Architecte"): BuildTool value; StartBuildTool, StopBuildTool,
-    /// BuildBack, BuildDesign(id), NewDesignForLot triggers.</summary>
+    /// <summary>Bindings for the lot tool (group "Architecte"): BuildTool value; StartNewBuilding,
+    /// StartPlace(id), StopBuildTool, BuildBack, SetLotDepth(n), BuildDraft, BuildDesign(id) triggers.</summary>
     public partial class BuildInCityUISystem : ExtendedUISystemBase
     {
 #nullable disable
         private ValueBindingHelper<BuildToolDto> _state;
         private BuildInCityToolSystem _tool;
         private ArchitecteUISystem _main;
-        private PrefabSystem _prefabSystem;
 #nullable enable
         private int _seenVersion = -1;
         private int _seenThumbs = -1;
-        private int _seenPolicy = -1;
+        private int _seenLock;
 
         protected override void OnCreate()
         {
             base.OnCreate();
             _tool = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
             _main = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
-            _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             _state = CreateBinding("BuildTool", new BuildToolDto());
-            CreateTrigger("StartBuildTool", () => Guard(_tool.Activate));
+            CreateTrigger("StartNewBuilding", () => Guard(_tool.ActivateNew));
+            CreateTrigger("StartBuildTool", () => Guard(_tool.ActivateNew)); // older UI builds
+            CreateTrigger<string>("StartPlace", id => Guard(() => _tool.ActivatePlace(id)));
             CreateTrigger("StopBuildTool", () => Guard(_tool.Deactivate));
             CreateTrigger("BuildBack", () => Guard(_tool.BackToPicking));
+            CreateTrigger<int>("SetLotDepth", d => Guard(() => _tool.SetLotDepth(d)));
+            CreateTrigger("BuildDraft", () => Guard(() => BuildDraft()));
             CreateTrigger<string>("BuildDesign", id => Guard(() => _tool.BuildDesign(id)));
-            CreateTrigger("NewDesignForLot", () => Guard(NewDesignForLot));
         }
 
         protected override void OnUpdate()
         {
             // Closing the panel (X or the toolbar button) also ends the tool: it has no UI without the panel.
             if (_tool.Phase != BuildToolPhase.Off && !_main.IsPanelOpen) _tool.Deactivate();
-            if (_tool.Version != _seenVersion || Assets.DesignThumbnails.Generation != _seenThumbs || SpawnPolicy.Version != _seenPolicy)
+            // A lot was just locked for a new building: the editor gets a fresh draft of exactly that size.
+            if (_tool.LockSerial != _seenLock)
+            {
+                _seenLock = _tool.LockSerial;
+                PresetDraft();
+            }
+            if (_tool.Version != _seenVersion || Assets.DesignThumbnails.Generation != _seenThumbs)
             {
                 _seenVersion = _tool.Version;
                 _seenThumbs = Assets.DesignThumbnails.Generation;
-                _seenPolicy = SpawnPolicy.Version;
                 _state.Value = Build();
             }
             base.OnUpdate();
         }
 
+        /// <summary>Applies a pending lot lock now (normally done in OnUpdate; the harness calls it to not depend on
+        /// the update order).</summary>
+        public void SyncDraftWithLot()
+        {
+            if (_tool.LockSerial == _seenLock) return;
+            _seenLock = _tool.LockSerial;
+            PresetDraft();
+        }
+
+        private void PresetDraft()
+        {
+            var lot = _tool.Lot;
+            if (lot == null || _tool.Phase != BuildToolPhase.Editing) return;
+            var zone = lot.Zone?.Kind;
+            _main.PresetDraftForLot(lot.Selection.Width, lot.Selection.Depth, zone, zone.HasValue ? LotAnalyzer.DensityFor(lot.Zone!) : (Architecte.Core.Config.Density?)null);
+        }
+
+        /// <summary>"Build": save the draft as a new design, then order it on the locked lot (the tool waits for
+        /// the registration, zones the lot and spawns).</summary>
+        /// <summary>Config id of the design the last Build saved ("" = none yet).</summary>
+        public string LastBuiltConfigId { get; private set; } = "";
+
+        /// <summary>The Build button (public for the AutoTest harness). False when nothing was ordered.</summary>
+        public bool BuildDraft()
+        {
+            if (_tool.Phase != BuildToolPhase.Editing || _tool.Lot == null) { Mod.Log.Warn("[Architecte] Build pressed without a locked lot"); return false; }
+            var stored = _main.SaveDraftForBuild();
+            if (stored == null) return false;
+            LastBuiltConfigId = stored.Id;
+            Mod.Log.Info($"[Architecte] Build: saved '{stored.Name}' as {stored.Id} ({stored.Width}x{stored.Depth} {stored.Zone}/{stored.Density} {stored.StyleId})");
+            return _tool.BuildNew(stored);
+        }
+
         private BuildToolDto Build()
         {
-            var dto = new BuildToolDto { Phase = (int)_tool.Phase, MessageKey = _tool.MessageKey, MessageDetail = _tool.MessageDetail };
+            var dto = new BuildToolDto
+            {
+                Phase = (int)_tool.Phase,
+                Mode = (int)_tool.Mode,
+                LotDepth = _tool.LotDepth,
+                PlaceId = _tool.PlaceConfigId,
+                PlaceName = _tool.PlaceName,
+                PlaceWidth = _tool.PlaceWidth,
+                PlaceDepth = _tool.PlaceDepth,
+                PlaceThumb = string.IsNullOrEmpty(_tool.PlaceConfigId) ? "" : Assets.DesignThumbnails.CardUrl(_tool.PlaceConfigId),
+                BuildingName = _tool.BuildingName,
+                MessageKey = _tool.MessageKey,
+                MessageDetail = _tool.MessageDetail,
+                MessageSeq = _tool.MessageSeq,
+            };
             var lot = _tool.Lot;
             if (lot == null) return dto;
             dto.HasLot = true;
             dto.Width = lot.Selection.Width;
-            dto.Depth = lot.Selection.AvailableDepth;
+            dto.Depth = lot.Selection.Depth;
+            dto.Available = lot.Selection.AvailableDepth;
             dto.Status = (int)lot.Selection.Status;
             dto.Replace = lot.Growables.Count;
             if (lot.Zone != null)
@@ -102,34 +153,7 @@ namespace Architecte.Mod.Systems.Placement
                 dto.Density = (int)LotAnalyzer.DensityFor(lot.Zone);
                 dto.ZoneName = lot.Zone.Name;
             }
-            if (_tool.Phase == BuildToolPhase.Choosing && DesignLibrary.Instance != null)
-            {
-                dto.Candidates = LotAnalyzer.Candidates(EntityManager, _prefabSystem, lot, DesignLibrary.Instance.StoredConfigs)
-                    .Where(c => c.Fit == LotFit.Fits || c.Fit == LotFit.TooTall || c.Fit == LotFit.TooShallow)
-                    .Select(c => new BuildCandidateDto
-                    {
-                        Id = c.Config.Id,
-                        Name = c.Config.Name ?? "",
-                        Width = c.Config.Width,
-                        Depth = c.Config.Depth,
-                        StyleId = c.Config.StyleId ?? "",
-                        Thumb = Assets.DesignThumbnails.CardUrl(c.Config.Id),
-                        Height = c.L1Height,
-                        Fit = (int)c.Fit,
-                        GrowsNaturally = GrowthPolicy.IsNatural(c.Config),
-                    })
-                    .ToArray();
-            }
             return dto;
-        }
-
-        private void NewDesignForLot()
-        {
-            var lot = _tool.Lot;
-            if (lot?.Zone?.Kind == null) return;
-            var depth = Math.Max(1, Math.Min(lot.Selection.AvailableDepth, LotPicker.MaxLotDepth));
-            _main.PresetDraftForLot(lot.Selection.Width, depth, lot.Zone.Kind.Value, LotAnalyzer.DensityFor(lot.Zone));
-            _tool.Deactivate();
         }
 
         private static void Guard(Action a)

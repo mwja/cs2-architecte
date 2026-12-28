@@ -16,11 +16,13 @@ export interface GridPainterProps {
   brush: CellFunction;
   onBrushChange: (fn: CellFunction) => void;
   onPaint: (index: number, fn: CellFunction) => void;
+  /** Smaller cells, the paint hint as a tooltip on the palette instead of a line of text. */
+  compact?: boolean;
 }
 
 /** W x D clickable grid. Row z = 0 (the road side) is drawn at the bottom. Left click/drag paints the brush,
  * right click/drag clears to auto. */
-export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChange, onPaint }: GridPainterProps) => {
+export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChange, onPaint, compact }: GridPainterProps) => {
   const t = useT();
   const painting = useRef<CellFunction | null>(null);
 
@@ -58,7 +60,7 @@ export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChang
       row.push(
         <div
           key={i}
-          className={classNames(styles.cell, isAuto && styles.cellAuto)}
+          className={classNames(styles.cell, compact && styles.cellCompact, isAuto && styles.cellAuto)}
           style={{ backgroundColor: st.color }}
           onMouseDown={onDown(i)}
           onMouseEnter={onEnter(i)}
@@ -79,9 +81,9 @@ export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChang
     <div className={styles.painter}>
       <div className={styles.palette}>
         {CELL_STYLES.map((s) => (
-          <Tooltip key={s.fn} tooltip={t(`Cell.${s.fn}`)}>
+          <Tooltip key={s.fn} tooltip={compact ? `${t(`Cell.${s.fn}`)}. ${t("PaintHint")}` : t(`Cell.${s.fn}`)}>
             <div
-              className={classNames(styles.brush, brush === s.fn && styles.brushSelected)}
+              className={classNames(styles.brush, compact && styles.brushCompact, brush === s.fn && styles.brushSelected)}
               style={{ backgroundColor: s.color }}
               onClick={() => onBrushChange(s.fn)}
             >
@@ -89,15 +91,15 @@ export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChang
             </div>
           </Tooltip>
         ))}
-        <div className={styles.brushName}>{t(`Cell.${brush}`)}</div>
+        {!compact && <div className={styles.brushName}>{t(`Cell.${brush}`)}</div>}
       </div>
       <div className={styles.gridWrap} onMouseLeave={() => (painting.current = null)}>
         <div className={styles.grid}>{rows}</div>
-        <div className={styles.road} style={{ width: `${width * 40}rem` }}>
+        <div className={styles.road} style={{ width: `${width * (compact ? 36 : 40)}rem` }}>
           {t("Road")}
         </div>
       </div>
-      <div className={styles.hint}>{t("PaintHint")}</div>
+      {!compact && <div className={styles.hint}>{t("PaintHint")}</div>}
     </div>
   );
 };

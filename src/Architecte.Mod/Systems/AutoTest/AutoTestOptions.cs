@@ -58,7 +58,18 @@ namespace Architecte.Mod.Systems.AutoTest
         /// random growables). Default false: ZoneSpawnSystem is disabled during the harness's simulation windows.</summary>
         public bool ZoneSpawns;
 
-        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool;
+        /// <summary>The "New building" flow end to end on an UNZONED road: lock a lot with the tool, preset + edit
+        /// the draft, Build (save as new design → runtime registration → wait for the prefab → zone the lot cells
+        /// → spawn), then check zoned cells, the building and that it isn't condemned. Implies roads.</summary>
+        public bool BuildNew;
+        public int BuildNewWidth = 3;
+        public int BuildNewDepth = 4;
+        /// <summary>ZoneKind / Density names for the new design.</summary>
+        public string BuildNewZone = "Residential";
+        public string BuildNewDensity = "Medium";
+        public string BuildNewStyle = "vanilla";
+
+        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
         public static bool WantsSiteLanes()
@@ -125,6 +136,12 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildDesign = Str(root, "buildDesign");
                 o.BuildToolLevel = Math.Max(1, Math.Min(5, (int)(Num(root, "buildToolLevel", o.BuildToolLevel) ?? o.BuildToolLevel)));
                 o.ZoneSpawns = Bool(root, "zoneSpawns", o.ZoneSpawns);
+                o.BuildNew = Bool(root, "buildNew", o.BuildNew);
+                o.BuildNewWidth = Math.Max(1, Math.Min(8, (int)(Num(root, "buildNewWidth", o.BuildNewWidth) ?? o.BuildNewWidth)));
+                o.BuildNewDepth = Math.Max(1, Math.Min(6, (int)(Num(root, "buildNewDepth", o.BuildNewDepth) ?? o.BuildNewDepth)));
+                o.BuildNewZone = Str(root, "buildNewZone") ?? o.BuildNewZone;
+                o.BuildNewDensity = Str(root, "buildNewDensity") ?? o.BuildNewDensity;
+                o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
             }
             catch (Exception e) { error = "option error (partially applied): " + e.Message; }
             return o;
@@ -135,7 +152,8 @@ namespace Architecte.Mod.Systems.AutoTest
             $"levels=[{string.Join(",", Levels)}] quitWhenDone={QuitWhenDone} saveLoadTest={SaveLoadTest} timeOfDay={(TimeOfDay?.ToString() ?? "-")} " +
             $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
-            $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns}";
+            $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
+            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle})";
 
         private static bool Bool(JsonValue o, string key, bool def)
         {

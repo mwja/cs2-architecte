@@ -1,37 +1,31 @@
 import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Panel, Scrollable, Tooltip } from "cs2/ui";
-import { useMemo, useState } from "react";
-import { deleteDesign, designs$, newDesign, panelOpen$, preview$, ready$, saveDraft, setPanelOpen, styles$ } from "bindings";
-import {
-  CellFunction,
-  Density,
-  DraftDto,
-  MAX_DEPTH,
-  MAX_WIDTH,
-  MIN_DEPTH,
-  MIN_WIDTH,
-  ZoneKind,
-  randomSeed,
-  resizeCells,
-} from "domain";
-import { hasEnglish, useT } from "l10n";
+import { useEffect, useState } from "react";
+import { deleteDesign, designs$, editDesign, newDesign, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
+import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } from "buildTool";
+import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH } from "domain";
+import { useT } from "l10n";
+import { NewBuildingTab, PlaceTab } from "./BuildInCity";
+import { Collapsible, GrowthPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
 import { LevelsStrip } from "./LevelsStrip";
 import { LibraryList } from "./LibraryList";
 import { Section } from "./Section";
-import { Select, SelectOption } from "./Select";
 import { SharePanel } from "./SharePanel";
 import { StatusLine } from "./StatusLine";
 import { Stepper } from "./Stepper";
 import { TextField } from "./TextField";
-import { useDraft } from "./useDraft";
-import { BuildInCityLauncher, BuildInCityView } from "./BuildInCity";
-import { BuildPhase, buildTool$ } from "buildTool";
 import styles from "../Architecte.module.scss";
 
-const ZONES = [ZoneKind.Residential, ZoneKind.Commercial, ZoneKind.Office, ZoneKind.Industrial, ZoneKind.MixedUse];
-const DENSITIES = [Density.Low, Density.Medium, Density.High];
+type Tab = "new" | "place" | "library";
+const TABS: Tab[] = ["new", "place", "library"];
+// Reopening the panel returns to the last tab.
+let lastTab: Tab = "new";
+/** Dev harness: open the panel on this tab. */
+export const setInitialTab = (tab: string) => {
+  if ((TABS as string[]).includes(tab)) lastTab = tab as Tab;
+};
 
 /** Mounted in "Game"; renders nothing while closed. */
 export const ArchitectePanelHost = () => {
@@ -56,177 +50,141 @@ const ArchitectePanel = () => {
   );
 };
 
-/** The editor, or the "Build in city" view while that tool is active. */
 const Body = () => {
-  const buildTool = useValue(buildTool$);
-  return buildTool && buildTool.Phase !== BuildPhase.Off ? <BuildInCityView state={buildTool} /> : <Editor />;
-};
-
-const Editor = () => {
   const t = useT();
-  const { draft, update, flush } = useDraft();
-  const preview = useValue(preview$);
-  const designs = useValue(designs$);
-  const styleList = useValue(styles$);
-  const [brush, setBrush] = useState<CellFunction>(CellFunction.Building);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const state = useValue(buildTool$);
+  const [tab, setTabState] = useState<Tab>(lastTab);
 
-  const styleName = useMemo(() => {
-    const names = new Map(styleList.map((s) => [s.Id, s.Name]));
-    return (id: string) => (hasEnglish(`Style.${id}`) ? t(`Style.${id}`) : names.get(id) || id);
-  }, [styleList, t]);
-
-  if (!draft) return <div className={styles.notReady}>…</div>;
-
-  const set = (patch: Partial<DraftDto>) => update((d) => ({ ...d, ...patch }));
-  const resize = (w: number, dp: number) =>
-    update((d) => (d.Width === w && d.Depth === dp ? d : { ...d, Width: w, Depth: dp, Cells: resizeCells(d.Cells, d.Width, d.Depth, w, dp) }));
-  const paint = (i: number, fn: CellFunction) =>
-    update((d) => {
-      if (d.Cells[i] === fn) return d;
-      const cells = d.Cells.slice();
-      cells[i] = fn;
-      return { ...d, Cells: cells };
-    });
-  const toggleGeometry = (level: number) =>
-    update((d) => {
-      const has = d.GeometryLevels.includes(level);
-      const next = has ? d.GeometryLevels.filter((l) => l !== level) : [...d.GeometryLevels, level];
-      if (!next.includes(1)) next.push(1);
-      return { ...d, GeometryLevels: next.sort((a, b) => a - b) };
-    });
-  const save = (asNew: boolean) => {
-    flush(); // triggers are processed in order: C# has the latest draft before it saves.
-    saveDraft(asNew);
+  const setTab = (next: Tab) => {
+    lastTab = next;
+    setTabState(next);
+    // The lot tool belongs to the first two tabs; the library doesn't use it.
+    if (next === "new") startNewBuilding();
+    else if (next === "library" && state.Phase !== BuildPhase.Off) stopBuildTool();
+    else if (next === "place" && state.Mode === BuildMode.New && state.Phase !== BuildPhase.Off) stopBuildTool();
   };
 
-  const previewMatches = preview && preview.Width === draft.Width && preview.Depth === draft.Depth;
-  const styleOptions: SelectOption<string>[] = styleList.map((s) => ({ value: s.Id, label: styleName(s.Id) }));
-  if (!styleOptions.some((o) => o.value === draft.StyleId)) styleOptions.push({ value: draft.StyleId, label: styleName(draft.StyleId) });
-  const warnings = preview?.Warnings ?? [];
+  // Opening the panel on "New building" starts picking straight away.
+  useEffect(() => {
+    if (tab === "new" && state.Phase === BuildPhase.Off) startNewBuilding();
+  }, []);
 
   return (
+    <>
+      <div className={styles.tabs}>
+        {TABS.map((k) => (
+          <div key={k} className={classNames(styles.tab, tab === k && styles.tabActive)} onClick={() => tab !== k && setTab(k)}>
+            {t(`Tab.${k}`)}
+          </div>
+        ))}
+      </div>
+      {tab === "new" && <NewBuildingTab state={state} />}
+      {tab === "place" && <PlaceTab state={state} />}
+      {tab === "library" && <LibraryTab />}
+    </>
+  );
+};
+
+// ------------------------------------------------------------------ Library
+
+const LibraryTab = () => {
+  const t = useT();
+  const designs = useValue(designs$);
+  const [editing, setEditing] = useState(false);
+  const m = useEditorModel();
+  if (editing) return <DesignEditor onBack={() => setEditing(false)} />;
+  return (
     <Scrollable className={styles.scroll} vertical>
-      <BuildInCityLauncher />
-      <Section
-        title={t("Section.Design")}
-        right={
-          <Button variant="flat" className={styles.smallButton} onSelect={newDesign}>
-            {t("New")}
+      <div className={styles.libraryHeader}>
+        <div className={classNames(styles.hint, styles.grow)}>{t("Library.Intro")}</div>
+        <Tooltip tooltip={t("Library.NewTooltip")}>
+          <Button
+            variant="flat"
+            className={styles.smallButton}
+            onSelect={() => {
+              newDesign();
+              setEditing(true);
+            }}
+          >
+            {t("Library.New")}
           </Button>
-        }
-      >
+        </Tooltip>
+      </div>
+      <LibraryList
+        designs={designs}
+        currentId={m.draft?.Id ?? ""}
+        styleName={m.styleName}
+        onEdit={(id) => {
+          editDesign(id);
+          setEditing(true);
+        }}
+      />
+      <Collapsible title={t("Section.Share")}>
+        <SharePanel designId={m.draft?.Id ?? ""} />
+      </Collapsible>
+      <StatusLine />
+    </Scrollable>
+  );
+};
+
+/** Full editor for a saved design (or a new template without a lot): any size, Save / Save as new / Delete. */
+const DesignEditor = ({ onBack }: { onBack: () => void }) => {
+  const m = useEditorModel();
+  const { t, draft, preview, previewMatches, set, resize, paint, toggleGeometry, flush } = m;
+  const [brush, setBrush] = useState<CellFunction>(CellFunction.Building);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  if (!draft) return <div className={styles.notReady}>…</div>;
+  const save = (asNew: boolean) => {
+    flush();
+    saveDraft(asNew);
+  };
+  return (
+    <div className={styles.editorHost}>
+      <Scrollable className={styles.scroll} vertical>
+        <div className={styles.libraryHeader}>
+          <Button variant="flat" className={styles.backButton} onSelect={onBack}>
+            ‹ {t("Library.Back")}
+          </Button>
+          <div className={classNames(styles.hint, styles.grow)}>{draft.Id ? t("Library.EditingHint") : t("Unsaved")}</div>
+        </div>
         <div className={styles.field}>
           <div className={styles.fieldLabel}>{t("Name")}</div>
           <TextField value={draft.Name} placeholder={t("NamePlaceholder")} className={styles.grow} onChange={(v) => set({ Name: v })} />
         </div>
-        {!draft.Id && <div className={styles.hint}>{t("Unsaved")}</div>}
-      </Section>
-
-      <Section title={t("Section.Lot")}>
         <div className={styles.row}>
           <Stepper label={t("Width")} value={draft.Width} min={MIN_WIDTH} max={MAX_WIDTH} suffix={t("Cells")} onChange={(w) => resize(w, draft.Depth)} />
           <Stepper label={t("Depth")} value={draft.Depth} min={MIN_DEPTH} max={MAX_DEPTH} suffix={t("Cells")} onChange={(dp) => resize(draft.Width, dp)} />
         </div>
-      </Section>
-
-      <Section
-        title={t("Section.Layout")}
-        right={
-          <Tooltip tooltip={t("AutoLayoutTooltip")}>
-            <Button variant="flat" className={styles.smallButton} onSelect={() => set({ Cells: draft.Cells.map(() => CellFunction.Empty) })}>
-              {t("AutoLayout")}
-            </Button>
-          </Tooltip>
-        }
-      >
-        <GridPainter
-          width={draft.Width}
-          depth={draft.Depth}
-          cells={draft.Cells}
-          resolved={previewMatches ? preview!.Cells : undefined}
-          brush={brush}
-          onBrushChange={setBrush}
-          onPaint={paint}
-        />
-        <div className={styles.field}>
-          <div className={styles.fieldLabel}>{t("Seed")}</div>
-          <div className={classNames(styles.seed, styles.grow)}>{draft.Seed}</div>
-          <Tooltip tooltip={t("ReseedTooltip")}>
-            <Button variant="flat" className={styles.smallButton} onSelect={() => set({ Seed: randomSeed() })}>
-              {t("Reseed")}
-            </Button>
-          </Tooltip>
-        </div>
-      </Section>
-
-      <Section title={t("Section.Zoning")}>
-        <Select<number> label={t("Zone")} value={draft.Zone} options={ZONES.map((z) => ({ value: z, label: t(`Zone.${z}`) }))} onChange={(v) => set({ Zone: v })} />
-        <Select<number>
-          label={t("Density")}
-          value={draft.Density}
-          options={DENSITIES.map((d) => ({ value: d, label: t(`Density.${d}`) }))}
-          onChange={(v) => set({ Density: v })}
-        />
-        <Select<string> label={t("Style")} value={draft.StyleId} options={styleOptions} onChange={(v) => set({ StyleId: v })} />
-        {styleList.find((st) => st.Id === draft.StyleId)?.MassingToggle && (
-          <Select<boolean>
-            label={t("Massing")}
-            value={draft.Stepped !== false}
-            options={[
-              { value: true, label: t(`Massing.Stepped.${draft.StyleId}`) },
-              { value: false, label: t("Massing.Vertical") },
-            ]}
-            onChange={(v) => set({ Stepped: v })}
-          />
-        )}
-        <Select<boolean>
-          label={t("Growth")}
-          value={draft.GrowNaturally === true}
-          options={[
-            { value: false, label: t("Growth.PlaceOnly") },
-            { value: true, label: t("Growth.Natural") },
-          ]}
-          onChange={(v) => set({ GrowNaturally: v })}
-        />
-        <div className={styles.hint}>{t(draft.GrowNaturally ? "Growth.NaturalHint" : "Growth.PlaceOnlyHint")}</div>
-      </Section>
-
-      <Section title={t("Section.Preview")}>
-        {preview?.Image ? (
-          <img className={styles.previewImage} src={preview.Image} />
-        ) : (
-          <div className={styles.dim}>{t("PreviewNone")}</div>
-        )}
-        {preview && (
-          <Tooltip tooltip={t("ParkingSpotsTooltip")}>
-            <div className={preview.ParkingSpots > 0 ? undefined : styles.dim}>
-              {preview.ParkingSpots > 0 ? `${t("ParkingSpots")}: ${preview.ParkingSpots}` : t("ParkingSpotsNone")}
-            </div>
-          </Tooltip>
-        )}
-      </Section>
-
-      <Section title={t("Section.Levels")}>
-        <LevelsStrip levels={preview?.Levels ?? []} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
-      </Section>
-
-      <Section title={t("Section.Warnings")}>
-        {preview?.Error ? (
-          <div className={styles.warningError}>
-            {t("PreviewError")}: {preview.Error}
+        {draft.Id && <div className={styles.hint}>{t("Library.LotSizeHint")}</div>}
+        <div className={styles.editorRow}>
+          <div className={styles.editorLeft}>
+            <GridPainter
+              width={draft.Width}
+              depth={draft.Depth}
+              cells={draft.Cells}
+              resolved={previewMatches ? preview!.Cells : undefined}
+              brush={brush}
+              onBrushChange={setBrush}
+              onPaint={paint}
+              compact
+            />
           </div>
-        ) : warnings.length === 0 ? (
-          <div className={styles.dim}>{t("NoWarnings")}</div>
-        ) : (
-          warnings.map((w, i) => (
-            <div key={i} className={styles.warning}>
-              {hasEnglish(w) ? t(w) : w}
-            </div>
-          ))
-        )}
-      </Section>
-
+          <div className={styles.editorRight}>
+            <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} />
+          </div>
+        </div>
+        <ZonePickers m={m} />
+        <Collapsible title={t("Build.MoreOptions")}>
+          <SeedRow m={m} />
+          <GrowthPicker m={m} />
+          <Section title={t("Section.Levels")}>
+            <LevelsStrip levels={preview?.Levels ?? []} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
+          </Section>
+          <Section title={t("Section.Warnings")}>
+            <WarningsList preview={preview} />
+          </Section>
+        </Collapsible>
+      </Scrollable>
       <div className={styles.actions}>
         <Tooltip tooltip={t("SaveTooltip")}>
           <Button variant="primary" className={styles.actionButton} onSelect={() => save(false)}>
@@ -244,6 +202,7 @@ const Editor = () => {
             if (!confirmDelete) return setConfirmDelete(true);
             setConfirmDelete(false);
             deleteDesign(draft.Id);
+            onBack();
           }}
           onMouseLeave={() => setConfirmDelete(false)}
         >
@@ -251,14 +210,6 @@ const Editor = () => {
         </Button>
         <StatusLine />
       </div>
-
-      <Section title={t("Section.Library")}>
-        <LibraryList designs={designs} currentId={draft.Id} styleName={styleName} />
-      </Section>
-
-      <Section title={t("Section.Share")}>
-        <SharePanel designId={draft.Id} />
-      </Section>
-    </Scrollable>
+    </div>
   );
 };

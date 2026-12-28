@@ -1,128 +1,277 @@
+// "New building" and "Place existing" tabs: the lot tool's panel side.
 import classNames from "classnames";
+import { useValue } from "cs2/api";
 import { Button, Scrollable, Tooltip } from "cs2/ui";
-import { BuildCandidateDto, BuildPhase, BuildToolDto, LotFit, LotStatus, buildBack, buildDesign, newDesignForLot, startBuildTool, stopBuildTool } from "buildTool";
+import { useEffect, useState } from "react";
+import { designs$ } from "bindings";
+import {
+  BuildMode,
+  BuildPhase,
+  BuildToolDto,
+  LotStatus,
+  MAX_LOT_DEPTH,
+  MIN_LOT_DEPTH,
+  buildBack,
+  buildDraft,
+  canBuild,
+  setLotDepth,
+  startNewBuilding,
+  startPlace,
+  stopBuildTool,
+} from "buildTool";
+import { CellFunction, DesignSummaryDto } from "domain";
 import { useT } from "l10n";
-import { Section } from "./Section";
+import { Collapsible, GrowthPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
+import { GridPainter } from "./GridPainter";
+import { LevelsStrip } from "./LevelsStrip";
+import { Stepper } from "./Stepper";
+import { TextField } from "./TextField";
 import base from "../Architecte.module.scss";
 import styles from "./BuildInCity.module.scss";
-
-/** "Build in city" entry point shown at the top of the editor. */
-export const BuildInCityLauncher = () => {
-  const t = useT();
-  return (
-    <div className={styles.launcher}>
-      <Tooltip tooltip={t("Build.LaunchTooltip")}>
-        <Button variant="primary" className={styles.launchButton} onSelect={startBuildTool}>
-          {t("Build.Launch")}
-        </Button>
-      </Tooltip>
-      <div className={classNames(base.hint, styles.launchHint)}>{t("Build.LaunchHint")}</div>
-    </div>
-  );
-};
 
 const statusClass = (s: number) =>
   s === LotStatus.Ok ? styles.ok : s === LotStatus.Replace ? styles.replace : s === LotStatus.None ? styles.none : styles.bad;
 
-/** Replaces the editor while the tool is active. */
-export const BuildInCityView = ({ state }: { state: BuildToolDto }) => {
+// ------------------------------------------------------------------ shared bits
+
+const Steps = ({ active }: { active: 1 | 2 | 3 }) => {
   const t = useT();
-  const choosing = state.Phase === BuildPhase.Choosing;
-  const fitting = state.Candidates.filter((c) => c.Fit === LotFit.Fits);
-  const others = state.Candidates.filter((c) => c.Fit !== LotFit.Fits);
+  return (
+    <div className={styles.steps}>
+      {[1, 2, 3].map((n) => (
+        <div key={n} className={classNames(styles.step, n === active && styles.stepActive, n < active && styles.stepDone)}>
+          <span className={styles.stepNumber}>{n}</span>
+          {t(`Build.Step.${n}`)}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** Hovered / locked lot: colour swatch, size, what's on it now. */
+const LotLine = ({ state, right }: { state: BuildToolDto; right?: JSX.Element }) => {
+  const t = useT();
+  if (!state.HasLot) return <div className={classNames(styles.lotRow, styles.lotRowEmpty)}>{t(state.Mode === BuildMode.Place ? "Place.NoLot" : "Build.NoLot")}</div>;
+  const locked = state.Phase === BuildPhase.Editing || state.Phase === BuildPhase.Building;
+  return (
+    <div className={styles.lotRow}>
+      <div className={classNames(styles.swatch, locked && canBuild(state.Status) ? styles.locked : statusClass(state.Status))} />
+      <div className={styles.lotMain}>
+        <div className={styles.lotSize}>
+          {t("Build.LotSize", state.Width, state.Depth)}
+          <span className={base.dim}>
+            {" · "}
+            {state.Zone >= 0 ? `${t(`Zone.${state.Zone}`)} · ${t(`Density.${state.Density}`)}` : t("Build.Unzoned")}
+          </span>
+        </div>
+        <div className={classNames(styles.lotStatus, statusClass(state.Status))}>{t(`Build.Status.${state.Status}`, state.Replace, state.Available)}</div>
+      </div>
+      {right}
+    </div>
+  );
+};
+
+/** Last tool message (built / failed / can't build) for a few seconds. */
+export const Toast = ({ state }: { state: BuildToolDto }) => {
+  const t = useT();
+  const [hidden, setHidden] = useState(-1);
+  const ok = state.MessageKey === "Build.Msg.Built" || state.MessageKey === "Build.Msg.Placing";
+  useEffect(() => {
+    if (!state.MessageKey) return;
+    const id = window.setTimeout(() => setHidden(state.MessageSeq), ok ? 5000 : 9000);
+    return () => window.clearTimeout(id);
+  }, [state.MessageSeq]);
+  if (!state.MessageKey || hidden === state.MessageSeq) return null;
+  return <div className={classNames(styles.toast, ok ? styles.toastOk : styles.toastBad)}>{t(state.MessageKey, state.MessageDetail)}</div>;
+};
+
+// ------------------------------------------------------------------ New building
+
+export const NewBuildingTab = ({ state }: { state: BuildToolDto }) => {
+  const t = useT();
+  const ours = state.Mode === BuildMode.New;
+  const phase = ours ? state.Phase : BuildPhase.Off;
+  if (phase === BuildPhase.Editing || phase === BuildPhase.Building) return <LotEditor state={state} />;
   return (
     <Scrollable className={base.scroll} vertical>
-      <div className={styles.header}>
-        <div className={styles.title}>{t("Build.Title")}</div>
-        <Button variant="flat" className={base.smallButton} onSelect={stopBuildTool}>
-          {t("Build.Done")}
-        </Button>
-      </div>
-
-      <div className={styles.steps}>
-        <div className={classNames(styles.step, !choosing && styles.stepActive)}>1 · {t("Build.Step.Pick")}</div>
-        <div className={classNames(styles.step, choosing && styles.stepActive)}>2 · {t("Build.Step.Choose")}</div>
-      </div>
-
-      <Section title={t("Build.Lot")}>
-        {state.HasLot ? (
-          <div className={styles.lotRow}>
-            <div className={classNames(styles.swatch, statusClass(state.Status))} />
-            <div className={styles.lotMain}>
-              <div className={styles.lotSize}>
-                {t("Build.LotSize", state.Width, state.Depth)}
-                {state.Zone >= 0 && (
-                  <span className={base.dim}>
-                    {" · "}
-                    {t(`Zone.${state.Zone}`)} · {t(`Density.${state.Density}`)}
-                  </span>
-                )}
-              </div>
-              <div className={classNames(styles.lotStatus, statusClass(state.Status))}>{t(`Build.Status.${state.Status}`, state.Replace)}</div>
-            </div>
-          </div>
-        ) : (
-          <div className={base.dim}>{t("Build.NoLot")}</div>
-        )}
-        {!choosing && <div className={base.hint}>{t("Build.PickHint")}</div>}
-      </Section>
-
-      {choosing && (
-        <Section
-          title={t("Build.Designs")}
-          right={
-            <Button variant="flat" className={base.smallButton} onSelect={buildBack}>
-              {t("Build.OtherLot")}
-            </Button>
-          }
-        >
-          <div className={styles.cards}>
-            {fitting.map((c) => (
-              <DesignCard key={c.Id} c={c} />
-            ))}
-            <div className={classNames(styles.card, styles.newCard)} onClick={newDesignForLot}>
-              <div className={styles.newPlus}>+</div>
-              <div className={styles.cardName}>{t("Build.NewForLot")}</div>
-              <div className={base.dim}>{t("Build.LotSize", state.Width, state.Depth)}</div>
-            </div>
-          </div>
-          {fitting.length === 0 && <div className={base.hint}>{t("Build.NoneFit", state.Width, state.Depth)}</div>}
-          {others.length > 0 && (
-            <>
-              <div className={styles.subTitle}>{t("Build.DontFit")}</div>
-              <div className={styles.cards}>
-                {others.map((c) => (
-                  <DesignCard key={c.Id} c={c} />
-                ))}
-              </div>
-            </>
-          )}
-        </Section>
-      )}
-
-      {state.MessageKey && (
-        <div className={classNames(styles.message, state.MessageKey === "Build.Msg.Built" ? styles.messageOk : styles.messageBad)}>
-          {t(state.MessageKey, state.MessageDetail)}
+      <Steps active={1} />
+      <Toast state={state} />
+      {phase === BuildPhase.Off ? (
+        <div className={styles.startCard}>
+          <div className={styles.startText}>{t("Build.StartText")}</div>
+          <Button variant="primary" className={styles.bigButton} onSelect={startNewBuilding}>
+            {t("Build.PickLot")}
+          </Button>
         </div>
+      ) : (
+        <>
+          <LotLine state={state} />
+          <div className={styles.depthRow}>
+            <Stepper label={t("Build.LotDepth")} value={state.LotDepth} min={MIN_LOT_DEPTH} max={MAX_LOT_DEPTH} suffix={t("Cells")} onChange={setLotDepth} />
+          </div>
+          <div className={styles.howTo}>
+            <div className={styles.howToLine}>
+              <span className={styles.key}>{t("Build.Key.Drag")}</span>
+              {t("Build.How.Drag")}
+            </div>
+            <div className={styles.howToLine}>
+              <span className={styles.key}>{t("Build.Key.Right")}</span>
+              {t("Build.How.Cancel")}
+            </div>
+            <div className={base.hint}>{t("Build.How.NoZoning")}</div>
+          </div>
+        </>
       )}
     </Scrollable>
   );
 };
 
-const DesignCard = ({ c }: { c: BuildCandidateDto }) => {
-  const t = useT();
-  const fits = c.Fit === LotFit.Fits;
+/** The editor for the locked lot: size fixed by the lot, one Build button. */
+const LotEditor = ({ state }: { state: BuildToolDto }) => {
+  const m = useEditorModel();
+  const { t, draft, preview, previewMatches, set, paint, toggleGeometry, flush } = m;
+  const [brush, setBrush] = useState<CellFunction>(CellFunction.Building);
+  const building = state.Phase === BuildPhase.Building;
+  // The draft is preset to the lot by C# right after the lock; until then (a frame) it may have another size.
+  const sized = !!draft && draft.Width === state.Width && draft.Depth === state.Depth;
+  const warnings = preview?.Warnings?.length ?? 0;
+
+  const build = () => {
+    flush(); // triggers run in order: C# has the latest draft before it saves
+    buildDraft();
+  };
+
   return (
-    <Tooltip tooltip={fits ? t("Build.CardTooltip") : t(`Build.Fit.${c.Fit}`)}>
-      <div className={classNames(styles.card, !fits && styles.cardDisabled)} onClick={() => fits && buildDesign(c.Id)}>
-        <div className={styles.thumb}>{c.Thumb ? <img src={c.Thumb} /> : <div className={styles.thumbEmpty} />}</div>
-        <div className={styles.cardName}>{c.Name || t("NamePlaceholder")}</div>
-        <div className={base.dim}>
-          {c.Width}×{c.Depth} · L1 {Math.round(c.Height)} m
+    <div className={base.editorHost}>
+      <Scrollable className={classNames(base.scroll, styles.editorScroll)} vertical>
+        <Steps active={building ? 3 : 2} />
+        <LotLine
+          state={state}
+          right={
+            <Button variant="flat" className={base.smallButton} disabled={building} onSelect={buildBack}>
+              {t("Build.ChangeLot")}
+            </Button>
+          }
+        />
+        {draft && sized ? (
+          <>
+            <div className={base.field}>
+              <div className={base.fieldLabel}>{t("Name")}</div>
+              <TextField value={draft.Name} placeholder={t("NamePlaceholder")} className={base.grow} onChange={(v) => set({ Name: v })} />
+            </div>
+            <div className={base.editorRow}>
+              <div className={base.editorLeft}>
+                <GridPainter
+                  width={draft.Width}
+                  depth={draft.Depth}
+                  cells={draft.Cells}
+                  resolved={previewMatches ? preview!.Cells : undefined}
+                  brush={brush}
+                  onBrushChange={setBrush}
+                  onPaint={paint}
+                  compact
+                />
+                <Tooltip tooltip={t("AutoLayoutTooltip")}>
+                  <Button variant="flat" className={classNames(base.smallButton, styles.autoButton)} onSelect={() => set({ Cells: draft.Cells.map(() => CellFunction.Empty) })}>
+                    {t("AutoLayout")}
+                  </Button>
+                </Tooltip>
+              </div>
+              <div className={base.editorRight}>
+                <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} />
+              </div>
+            </div>
+            <ZonePickers m={m} />
+            <Collapsible
+              title={t("Build.MoreOptions")}
+              badge={warnings > 0 ? <div className={styles.badge}>{t("Build.WarningsN", warnings)}</div> : undefined}
+            >
+              <SeedRow m={m} />
+              <GrowthPicker m={m} />
+              <div className={styles.subTitle}>{t("Section.Levels")}</div>
+              <LevelsStrip levels={preview?.Levels ?? []} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
+              <div className={styles.subTitle}>{t("Section.Warnings")}</div>
+              <WarningsList preview={preview} />
+            </Collapsible>
+          </>
+        ) : (
+          <div className={base.dim}>…</div>
+        )}
+      </Scrollable>
+      <div className={styles.buildBar}>
+        <Toast state={state} />
+        <div className={styles.buildRow}>
+          <div className={styles.buildHint}>{building ? t("Build.BuildingHint", state.BuildingName) : t("Build.BuildHint", state.Width, state.Depth)}</div>
+          <Tooltip tooltip={t("Build.BuildTooltip")}>
+            <Button variant="primary" className={styles.buildButton} disabled={building || !sized || !canBuild(state.Status)} onSelect={build}>
+              {building ? t("Build.Building") : t("Build.Build")}
+            </Button>
+          </Tooltip>
         </div>
-        {!fits && <div className={styles.fitBad}>{t(`Build.Fit.${c.Fit}`)}</div>}
-        {fits && c.GrowsNaturally && <div className={base.dim}>{t("Build.AlsoGrows")}</div>}
       </div>
-    </Tooltip>
+    </div>
+  );
+};
+
+// ------------------------------------------------------------------ Place existing
+
+export const PlaceTab = ({ state }: { state: BuildToolDto }) => {
+  const t = useT();
+  const designs = useValue(designs$);
+  const placing = state.Mode === BuildMode.Place && state.Phase !== BuildPhase.Off;
+  return (
+    <Scrollable className={base.scroll} vertical>
+      <Toast state={state} />
+      {placing ? (
+        <>
+          <div className={styles.placingCard}>
+            <div className={styles.placingThumb}>{state.PlaceThumb ? <img src={state.PlaceThumb} /> : <div className={styles.thumbEmpty} />}</div>
+            <div className={styles.lotMain}>
+              <div className={styles.placingLabel}>{t("Place.Placing")}</div>
+              <div className={styles.cardName}>{state.PlaceName || t("NamePlaceholder")}</div>
+              <div className={base.dim}>{t("Build.LotSize", state.PlaceWidth, state.PlaceDepth)}</div>
+            </div>
+            <Button variant="flat" className={base.smallButton} onSelect={stopBuildTool}>
+              {t("Place.Other")}
+            </Button>
+          </div>
+          <LotLine state={state} />
+          <div className={styles.howTo}>
+            <div className={styles.howToLine}>
+              <span className={styles.key}>{t("Build.Key.Click")}</span>
+              {t("Place.How.Click")}
+            </div>
+            <div className={styles.howToLine}>
+              <span className={styles.key}>{t("Build.Key.Right")}</span>
+              {t("Place.How.Stop")}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={classNames(base.hint, styles.placeIntro)}>{t("Place.Intro")}</div>
+          {designs.length === 0 ? <div className={base.dim}>{t("LibraryEmpty")}</div> : <DesignCards designs={designs} />}
+        </>
+      )}
+    </Scrollable>
+  );
+};
+
+const DesignCards = ({ designs }: { designs: DesignSummaryDto[] }) => {
+  const t = useT();
+  return (
+    <div className={styles.cards}>
+      {designs.map((d) => (
+        <Tooltip key={d.Id} tooltip={t("Place.CardTooltip")}>
+          <div className={styles.card} onClick={() => startPlace(d.Id)}>
+            <div className={styles.thumb}>{d.Thumb ? <img src={d.Thumb} /> : <div className={styles.thumbEmpty} />}</div>
+            <div className={styles.cardName}>{d.Name || t("NamePlaceholder")}</div>
+            <div className={base.dim}>
+              {d.Width}×{d.Depth} · {t(`Zone.${d.Zone}`)} · {t(`Density.${d.Density}`)}
+            </div>
+          </div>
+        </Tooltip>
+      ))}
+    </div>
   );
 };

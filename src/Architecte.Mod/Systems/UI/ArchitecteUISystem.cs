@@ -36,6 +36,8 @@ namespace Architecte.Mod.Systems.UI
         private bool _previewDirty = true;
         private Func<IEnumerable<KeyValuePair<string, string>>>? _styleProvider;
         private bool _stylesPublished;
+        /// <summary>The draft was preset for a locked lot and not saved yet (cells carry over on "Change lot").</summary>
+        private bool _lotDraft;
 
         protected override void OnCreate()
         {
@@ -143,23 +145,73 @@ namespace Architecte.Mod.Systems.UI
 
         public bool IsPanelOpen => _panelOpen.Value;
 
-        /// <summary>"New design for this lot" from the Build-in-city tool: a fresh draft sized and zoned for the
-        /// picked lot, and the panel opened on it.</summary>
-        public void PresetDraftForLot(int width, int depth, ZoneKind zone, Density density)
+        /// <summary>A lot was locked for a new building: the draft becomes a fresh, unsaved design of exactly that
+        /// size. Zone / density / style / massing / growth carry over from the previous draft (the player's last
+        /// choices) unless the lot is already zoned with a zone Architecte knows. Painted cells carry over too
+        /// (resized) when the previous draft was also an unsaved lot draft, so "Change lot" doesn't lose work.</summary>
+        public void PresetDraftForLot(int width, int depth, ZoneKind? zone, Density? density)
         {
+            var prev = _working;
             var c = NewConfig();
             c.Width = Clamp(width, MinWidth, MaxWidth);
             c.Depth = Clamp(depth, MinDepth, MaxDepth);
-            c.Zone = zone;
-            c.Density = density;
+            c.Zone = zone ?? prev.Zone;
+            c.Density = density ?? prev.Density;
+            c.StyleId = string.IsNullOrEmpty(prev.StyleId) ? c.StyleId : prev.StyleId;
+            c.StyleOptions = new Dictionary<string, string>(prev.StyleOptions ?? new Dictionary<string, string>());
+            c.GeometryLevels = (int[])(prev.GeometryLevels ?? c.GeometryLevels).Clone();
+            if (string.IsNullOrEmpty(prev.Id) && _lotDraft)
+            {
+                c.Name = prev.Name;
+                c.Seed = prev.Seed;
+                if (prev.LayoutMode == LayoutMode.Manual && prev.Cells != null)
+                {
+                    c.Cells = Architecte.Core.Placement.BuildPlan.ResizeCells(prev.Cells, prev.Width, prev.Depth, c.Width, c.Depth);
+                    c.LayoutMode = c.Cells != null && c.Cells.Any(f => f != CellFunction.Empty) ? LayoutMode.Manual : LayoutMode.Auto;
+                    if (c.LayoutMode == LayoutMode.Auto) c.Cells = null;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(c.Name))
+            {
+                var library = ArchitecteServices.Library;
+                c.Name = Architecte.Core.Placement.BuildPlan.DefaultName(library?.Designs.Select(d => d.Name) ?? Enumerable.Empty<string>());
+            }
+            _lotDraft = true;
             ReplaceDraft(c);
             _shareCode.Value = "";
-            _panelOpen.Value = true;
-            Status("Status.LotPreset", false, $"{c.Width}x{c.Depth}");
+        }
+
+        /// <summary>Copy of the draft being edited (AutoTest harness).</summary>
+        public BuildingConfig CurrentDraft => Copy(_working);
+
+        /// <summary>Replaces the draft content but keeps it the same draft (like the UI's SetDraft; AutoTest harness).</summary>
+        public void SetDraftConfig(BuildingConfig config)
+        {
+            _working = Copy(config);
+            _draft.Value = ToDto(_working, _revision);
+            _previewDirty = true;
+        }
+
+        /// <summary>Saves the current draft as a NEW design (always a fresh id, so a unique building never changes the
+        /// lot size of a registered prefab) and returns the stored copy, or null when the library isn't ready.</summary>
+        public BuildingConfig? SaveDraftForBuild()
+        {
+            var library = RequireLibrary();
+            if (library == null) return null;
+            var config = Copy(_working);
+            config.Id = "";
+            if (string.IsNullOrWhiteSpace(config.Name))
+                config.Name = Architecte.Core.Placement.BuildPlan.DefaultName(library.Designs.Select(d => d.Name));
+            var stored = library.Save(config);
+            _designsDirty = true;
+            // The next lot starts a new draft; this one is done.
+            _lotDraft = false;
+            return Copy(stored);
         }
 
         private void NewDesign()
         {
+            _lotDraft = false;
             ReplaceDraft(NewConfig());
             _shareCode.Value = "";
         }
@@ -179,6 +231,7 @@ namespace Architecte.Mod.Systems.UI
                 return;
             }
 
+            _lotDraft = false;
             ReplaceDraft(Copy(config));
             _shareCode.Value = "";
         }
@@ -288,6 +341,7 @@ namespace Architecte.Mod.Systems.UI
             try
             {
                 var config = library.ImportShareCode((code ?? "").Trim());
+                _lotDraft = false;
                 ReplaceDraft(Copy(config));
                 Status("Status.Imported", false, config.Name);
             }
