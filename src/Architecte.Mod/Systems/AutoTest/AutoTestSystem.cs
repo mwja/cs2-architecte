@@ -34,7 +34,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Roads, WaitRoads, Zone, WaitZone,
             Place, VerifyPlace,
             BuildTool, BuildToolChoose, BuildToolRun, BuildNew, BuildNewChoose, BuildNewBuild, BuildNewRun, LotTest, LotTestWait,
-            UiTour,
+            UiTour, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
@@ -218,6 +218,9 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.UiTour:
                         UiTourFailed("exception: " + e.Message);
                         break;
+                    case Phase.Dump:
+                        Enter(Phase.Finish);
+                        break;
                     case Phase.Saving:
                     case Phase.LoadingSave:
                         Enter(Phase.Finish);
@@ -260,6 +263,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.LotTest: TickLotTest(); break;
                 case Phase.LotTestWait: TickLotTestWait(); break;
                 case Phase.UiTour: TickUiTour(); break;
+                case Phase.Dump: TickDump(); break;
                 case Phase.Place: TickPlace(); break;
                 case Phase.VerifyPlace: TickVerify(false); break;
                 case Phase.Shots: TickShots(); break;
@@ -288,7 +292,12 @@ namespace Architecte.Mod.Systems.AutoTest
             // Let the deferred UpdatePrefab calls of ArchitectePrefabSystem and the menu settle.
             if (++m_MenuReadyFrames < 240) return;
             m_Result.Step("mainMenu", true, $"registered designs={PrefabRegistry.Count}; status='{Mod.Status}'");
-            if (PrefabRegistry.Count == 0) m_Result.Step("designs", false, "no Architecte prefabs registered; continuing so the vanilla path is still exercised");
+            if (m_Options.AnyDump && m_Options.DumpAtMenu)
+            {
+                RunPrefabDump("at the main menu");
+                if (!m_Options.DumpThenContinue) { Enter(Phase.Finish); return; }
+            }
+            if (PrefabRegistry.Count == 0 && !m_Options.AnyDump) m_Result.Step("designs", false, "no Architecte prefabs registered; continuing so the vanilla path is still exercised");
             if (ParkingMode) StartLoadUserSave(); // populated city: parking occupancy (AutoTestSystem.Parking.cs)
             else StartNewGame();
         }
@@ -384,6 +393,7 @@ namespace Architecte.Mod.Systems.AutoTest
             if (m_Options.UiTour) { AutoTestCapture.SetUIVisible(true); m_RenderingSystem.hideOverlay = false; } // the UI is the subject
             m_Result.Step(m_Reloaded ? "settleReload" : "settle", true,
                 $"paused (selectedSpeed={m_SimulationSystem.selectedSpeed}), UI hidden, timeOfDay={(m_Options.TimeOfDay?.ToString() ?? "game clock")}, camera={(GetCamera() != null ? "gameplay" : "NOT FOUND")}");
+            if (!m_Reloaded && m_Options.AnyDump && !m_Dumped) { Enter(Phase.Dump); return; }
             Enter(m_Reloaded ? Phase.VerifyReload : Phase.Site);
         }
 

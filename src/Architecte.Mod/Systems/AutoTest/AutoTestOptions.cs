@@ -93,6 +93,20 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>Seconds to wait for uitour_ack.txt before going on anyway.</summary>
         public float UiTourAckTimeout = 30f;
 
+        // ---- prefab dump (AutoTestPrefabDump / AutoTestSystem.Dump.cs)
+        /// <summary>"dumpPrefabsByComponent": true (default list) or ["PoliceStation", ...]: index of every prefab with
+        /// each ComponentBase type, written to autotest/prefab_dump.txt.</summary>
+        public List<string> DumpByComponent = new List<string>();
+        /// <summary>"dumpPrefabs": "auto" or ["auto", "PoliceStation01", "re:^Coal", ...]: full dumps.</summary>
+        public List<string> DumpPrefabs = new List<string>();
+        public int DumpAutoPerComponent = 2;
+        /// <summary>Dump at the main menu (no city load). Default false: dump in a new city, where every prefab is
+        /// surely initialized.</summary>
+        public bool DumpAtMenu;
+        /// <summary>After the dump, carry on with the normal run (default: finish right after the dump).</summary>
+        public bool DumpThenContinue;
+        public bool AnyDump => DumpByComponent.Count > 0 || DumpPrefabs.Count > 0;
+
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
@@ -174,6 +188,13 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ParkingMinutes = Math.Max(0f, Num(root, "parkingMinutes", o.ParkingMinutes) ?? o.ParkingMinutes);
                 o.ParkingSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "parkingSpeed", o.ParkingSpeed) ?? o.ParkingSpeed)));
                 o.ParkingMax = Math.Max(1, (int)(Num(root, "parkingMax", o.ParkingMax) ?? o.ParkingMax));
+                var dbc = root["dumpPrefabsByComponent"];
+                if (dbc != null && dbc.Kind == JsonKind.Bool && dbc.AsBool) o.DumpByComponent.AddRange(AutoTestPrefabDump.DefaultComponents);
+                else o.DumpByComponent.AddRange(StrList(dbc));
+                o.DumpPrefabs.AddRange(StrList(root["dumpPrefabs"]));
+                o.DumpAutoPerComponent = Math.Max(1, (int)(Num(root, "dumpAutoPerComponent", o.DumpAutoPerComponent) ?? o.DumpAutoPerComponent));
+                o.DumpAtMenu = Bool(root, "dumpAtMenu", o.DumpAtMenu);
+                o.DumpThenContinue = Bool(root, "dumpThenContinue", o.DumpThenContinue);
             }
             catch (Exception e) { error = "option error (partially applied): " + e.Message; }
             return o;
@@ -187,12 +208,24 @@ namespace Architecte.Mod.Systems.AutoTest
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
             $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
             $"uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
-            $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax}";
+            $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
+            $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 
         private static bool Bool(JsonValue o, string key, bool def)
         {
             var v = o[key];
             return v != null && v.Kind == JsonKind.Bool ? v.AsBool : def;
+        }
+
+        /// <summary>A string or an array of strings ("auto" or ["a", "b"]); anything else = empty.</summary>
+        private static List<string> StrList(JsonValue v)
+        {
+            var r = new List<string>();
+            if (v == null) return r;
+            if (v.Kind == JsonKind.String && !string.IsNullOrWhiteSpace(v.AsString)) r.Add(v.AsString.Trim());
+            else if (v.Kind == JsonKind.Array)
+                foreach (var it in v.Items) if (it.Kind == JsonKind.String && !string.IsNullOrWhiteSpace(it.AsString)) r.Add(it.AsString.Trim());
+            return r;
         }
 
         private static string Str(JsonValue o, string key)

@@ -1,0 +1,396 @@
+# Architecte: service buildings (design, phase A)
+
+Status: research and design. Nothing here is implemented yet except the prefab dump (autotest
+`dumpPrefabs` / `dumpPrefabsByComponent`, see the end). References like `Game.Prefabs/PoliceStation.cs` point
+into the game decompile. Prefab *names* marked "expected" are guesses. The dump confirms them.
+
+## 1. How vanilla service buildings are composed
+
+A vanilla service building is a `BuildingPrefab` (lot `m_LotWidth`/`m_LotDepth`, `m_AccessType`, `m_Meshes`).
+It has **no `SpawnableBuilding`**. Its function comes from `ComponentBase`s. Each one turns into ECS data in
+three steps:
+
+- `GetPrefabComponents` adds the *prefab-entity* data types.
+- `GetArchetypeComponents` adds the components every *instance* gets.
+- `Initialize` / `LateInitialize` fills the prefab data. LateInitialize resolves references to other prefabs
+  into entities.
+
+| ComponentBase | Prefab data (Initialize) | Instance components (archetype) | Notes |
+|---|---|---|---|
+| `PlaceableObject` | `PlaceableObjectData` (`m_ConstructionCost`, `m_XPReward`), `PlaceableInfoviewItem` | | Build cost. Read by `GenerateObjectsSystem` into `Temp.m_Value/m_Cost`. |
+| `ServiceObject` | `ServiceObjectData.m_Service` (LateInitialize → `ServicePrefab` entity) | | Budget/service category. |
+| `CityServiceBuilding` | `ServiceUpkeepData` buffer (from `m_Upkeeps`: resource + amount + `m_ScaleWithUsage`), `CollectedServiceBuildingBudgetData` | `CityServiceUpkeep`, `Resources`, `TripNeeded`, `GuestVehicle`, `OwnedVehicle` | Fuel for coal/gas plants comes in as upkeep *resources*, delivered by trucks. |
+| `ServiceConsumption` | `ConsumptionData` (`m_Upkeep`, `m_ElectricityConsumption`, `m_WaterConsumption`, `m_GarbageAccumulation`, `m_TelecomNeed`) | consumers (`ElectricityConsumer`, `WaterConsumer`, `GarbageProducer`…) via `ConsumptionData.AddArchetypeComponents` | Drives `BuildingInitializeSystem`'s `RequireRoad`. |
+| `Workplace` | `WorkplaceData` (`m_Workplaces`, `m_Complexity`, …) | workplace/employee buffers | Staffing is an `Efficiency` factor (`EfficiencyFactor.NotEnoughEmployees`). |
+| `ServiceCoverage` | `CoverageData` (`m_Service` picked from the other components, `m_Range`, `m_Capacity`, `m_Magnitude`) | `CoverageServiceType`, `CoverageElement` | `ServiceCoverageSystem` computes coverage along roads from the building's road edge. |
+| `PoliceStation` | `PoliceStationData` (`m_PatrolCarCapacity`, `m_PoliceHelicopterCapacity`, `m_JailCapacity`, `m_PurposeMask`), `UpdateFrameData(8)` | `Game.Buildings.PoliceStation`, `Efficiency`, `ServiceDispatch`, `OwnedVehicle`, `ServiceDistrict`, `Occupant` | `PoliceStationAISystem` |
+| `FireStation` | `FireStationData` (`m_FireEngineCapacity`, `m_FireHelicopterCapacity`, `m_DisasterResponseCapacity`, `m_VehicleEfficiency`) | `Game.Buildings.FireStation`, `Efficiency`, `ServiceDispatch`, `OwnedVehicle`, `ServiceDistrict` | `FireStationAISystem` |
+| `Hospital` | `HospitalData` (`m_AmbulanceCapacity`, `m_MedicalHelicopterCapacity`, `m_PatientCapacity`, `m_TreatmentBonus`, `m_HealthRange`, …) | `Game.Buildings.Hospital`, `ServiceUsage`, `Patient`, … | clinic and hospital |
+| `GarbageFacility` | `GarbageFacilityData` (`m_GarbageCapacity`, `m_VehicleCapacity`, `m_TransportCapacity`, `m_ProcessingSpeed`, `m_IndustrialWasteOnly`, `m_LongTermStorage`) | `Game.Buildings.GarbageFacility`, `Resources`, `GuestVehicle`, … | landfill and incinerator |
+| `PowerPlant` | `PowerPlantData.m_ElectricityProduction` | `ElectricityProducer` (`m_Capacity`, `m_LastProduction`), `ServiceUsage`, `Efficiency` | `PowerPlantAISystem` sets capacity = production × efficiency × resource availability, plus renewables. |
+| `SolarPowered` / `WindPowered` / `GroundWaterPowered` / `WaterPowered` / `GarbagePowered` | `*PoweredData` | `RenewableElectricityProduction` (+`PointOfInterest` for wind, `Game.Buildings.WaterPowered` for dams) | Added on top of `PowerPlant` (`PowerPlantAISystem` lines ~201-245). Solar follows sun intensity, wind follows the wind map, groundwater follows the groundwater map, dams follow water, garbage follows the garbage stored. |
+| `ResourceConsumer` | `ResourceConsumerData` | `Game.Buildings.ResourceConsumer` (`m_ResourceAvailability`) | Coal/gas: production scales with fuel availability. |
+| `Transformer`, `Battery` | `TransformerData`, `BatteryData` | `Game.Buildings.Transformer/Battery` | Grid pieces. Later phase. |
+| `WaterPumpingStation`, `SewageOutlet` | `*Data` | | Need a water source or outlet at the placement spot. Out of MVP scope. |
+| `School`, `Prison`, `DeathcareFacility`, `EmergencyShelter` | `*Data` | | Later. Same pattern. |
+| `Pollution` | `PollutionData` (ground/air/noise, `m_ScaleWithRenters`) | `PollutionEmitModifier` | |
+| `ServiceFeeCollector` | | `Game.City.ServiceFeeCollector` | Fee income (electricity, healthcare, …). |
+| `UIObject` | `UIObjectData` (`m_Group` entity, `m_Priority`) | | `m_Group` = the toolbar `UIAssetCategoryPrefab`. `m_Icon` = thumbnail URL. LateInitialize adds the prefab to the group's `UIGroupElement` buffer, which is what the toolbar lists. |
+| `ObjectSubObjects` | `Prefabs.SubObject` buffer | `Game.Objects.SubObject` | Props, **spawn-location markers**, decorations, positioned for the template's own footprint. |
+| `ObjectSubNets` | `Prefabs.SubNet` buffer | `Game.Net.SubNet` | **Electricity, water and sewage marker nets and nodes**, internal paths. |
+| `ObjectSubLanes` | `Prefabs.SubLane` buffer | `Game.Net.SubLane` | Parking, car and pedestrian lanes on the lot. |
+| `ObjectSubAreas` | `Prefabs.SubArea` buffer | | Lot or surface areas, some storage areas. |
+| `ServiceUpgrade` | `ServiceUpgradeData` + `ServiceUpgradeBuilding` buffer | `Game.Buildings.ServiceUpgrade` | On the *upgrade* prefab. `m_Buildings` lists the parents. LateInitialize calls `parent.AddUpgrade(em, this)`. |
+
+`BuildingInitializeSystem` (lines ~215-300) derives `BuildingData.m_Flags`:
+
+- `RequireRoad`: set when the consumption needs electricity, water or garbage, or there are workers, and no
+  sub-net provides that layer.
+- `HasLowVoltageNode` / `HasWaterNode` / `HasSewageNode`: set from the sub-net layers.
+
+`RoadConnectionSystem` (Game.Buildings) then gives every `Building` its `m_RoadEdge`, whatever its kind. Only
+`BuildingFlags.NoRoadConnection` opts out. So a service building on a road gets its road edge exactly the way
+our growables do.
+
+## 2. Placement
+
+### Vanilla
+
+`ObjectToolSystem.TrySetPrefab` accepts any `ObjectPrefab`. The tool writes `CreationDefinition` +
+`ObjectDefinition` *without* `CreationFlags.Permanent`, so `GenerateObjectsSystem` makes `Temp` objects:
+
+- `Temp.m_Value = PlaceableObjectData.m_ConstructionCost`.
+- `Temp.m_Cost = m_Value` for new objects (`GenerateObjectsSystem.cs:~1004-1103`).
+
+On click, `ToolApplySystem` sums `Temp.m_Cost` and calls `PlayerMoney.Subtract` on the city entity
+(`ToolApplySystem.cs:~43-73`). `ApplyObjectsSystem` turns the temps into real objects.
+
+The other pieces:
+
+- Road snapping comes from the tool's net-side snapping, using `BuildingData` lot and access flags.
+- Zone cells under the lot are blocked by the object's geometry, not by zoning.
+- `ZoneCheckSystem` (Game.Buildings) only validates `SpawnableBuildingData` buildings, so a service building
+  on zoned cells is never condemned.
+
+### Ours today
+
+`LotSpawner.CreateDefinition` uses `CreationFlags.Permanent` (the `ZoneSpawnSystem` way). That **skips `Temp`
+and therefore cost**. `LotSpawnSystem` also zones the lot cells (`ZoneLot`), which a service building must not
+do.
+
+### Service buildings: what must differ
+
+- No `SpawnableBuilding`, no `BuildingProperties`, no zoning (`ZoneLot = false`), one prefab per design instead
+  of five (no levels).
+- No `Lot`/`BuildingTerraform` setup is needed beyond what any `BuildingPrefab` gets: lot data and terraform
+  come from `BuildingData`/`ObjectGeometryData` like every building. Copy `BuildingTerraformOverride` only if
+  the template has one, and drop it in the MVP.
+- **Two placement paths, both kept:**
+  1. **Vanilla tool (default for "Place existing" and the toolbar).** Our prefab carries a `UIObject` in the
+     template's category. The player picks it from the Police / Electricity / … menu, or our panel calls
+     `ToolSystem.ActivatePrefabTool(prefab)`. Cost, snapping, zone blocking, relocation, demolish refunds and
+     upgrades then come for free.
+  2. **Our lot tool ("New building" → Build).** Keep `LotSpawner` but with `ZoneLot = false` and no
+     growable-replace. Two ways to charge the cost: subtract `PlaceableObjectData.m_ConstructionCost` from
+     `PlayerMoney` ourselves on the main thread, or skip `Permanent` and run a one-frame Temp-and-apply. The
+     first is simpler and enough; the panel shows the cost. Construction flag:
+     match whatever the vanilla tool does for service buildings (`GenerateObjectsSystem.cs:1451` handles
+     `CreationFlags.Construction`); I haven't checked this yet. Default: off.
+
+## 3. Vehicles, power, water
+
+### Service vehicles
+
+Example: `PoliceStationAISystem` creates the car with `m_PoliceCarSelectData.CreateVehicle(... m_TransformData[station] ...)`
+and pathfinds from the building. `PathfindTargetSeeker` (`Game.Pathfind/PathfindTargetSeeker.cs:436-510`)
+looks at the building's `SpawnLocationElement` buffer first, which holds the spawn-location sub-objects. If
+none matches the vehicle (`addFrontConnection` stays true), it **falls back to the road edge**:
+`AddEdgeTargets(m_RoadEdge, BuildingUtils.CalculateFrontPosition(...))`.
+
+So **a building with only a road connection already dispatches vehicles**. They appear at the lot front.
+Spawn locations add visuals: cars leave from garage doors and park in bays. The markers are
+`MarkerObjectPrefab` + `SpawnLocation` (`m_ConnectionType` Road / Parking, `m_RoadTypes` Car / Helicopter,
+`m_RequireAuthorization`). We already use this pattern for "Car Garage Location" in `BasementParkingBuilder`.
+
+### Power plants
+
+Consumers connect through their road edge (`ElectricityRoadConnectionGraphSystem`). **Producers do not.**
+`ElectricityBuildingGraphSystem.FindMarkerNodes` (lines ~140-215) looks for **sub-net nodes with
+`ElectricityConnectionData`** in `Game.Net.SubNet`. If there are none, the building gets no
+`ElectricityBuildingConnection` and its production never reaches the grid.
+
+So a power plant **must copy the template's electricity marker sub-nets** (`ObjectSubNets`, net prefabs with
+an `ElectricityConnection` of some `m_Voltage`), re-positioned onto our lot. The dump lists them with their
+bezier points and voltage. High voltage needs a player power line or transformer. A low-voltage marker
+connects to the road network.
+
+### Water pumps and sewage outlets
+
+These need water. The tools check for a surface-water or groundwater source. **Excluded from the MVP.**
+
+## 4. Toolbar, thumbnails, toolbar shortcut
+
+### Our prefab in a service menu
+
+Copy the template's `UIObject.m_Group` (the `UIAssetCategoryPrefab`, whose `m_Menu` is the
+`UIAssetMenuPrefab`, e.g. Police & Administration). Set `m_Priority` just after the template, and set
+`m_Icon = DesignThumbnails.IconUrl(id)` (already done for growables in `DesignRegistrar.SetIcon`). Use the
+localized name `Assets.NAME[<prefabName>]`. We already register those keys for our designs. The dump prints
+every category with its menu, icon and member count.
+
+### Shortcut tile (user request)
+
+Inside each vanilla service menu (Police, Fire & Rescue, Electricity, Healthcare, Garbage…), a tile that opens
+Architecte's **New building** tool with the panel open, Zone = Service and the matching kind preselected. This
+is like the shortcut tiles of the "Placemaker Parks" mod. I have not read that mod's code; this design comes
+from the decompile.
+
+**Recommended: a marker prefab that only our tool accepts.**
+
+1. Define `ArchitecteShortcutPrefab : PrefabBase` in Architecte.Mod, with a field `ServiceKind`. Register one
+   per service menu at boot, e.g. `Architecte_Shortcut_Police`. Each gets a `UIObject`:
+   - `m_Group` = that menu's category, resolved by name from the dump, or from the template's
+     `UIObject.m_Group`.
+   - `m_Priority` = very low, so the tile comes first.
+   - `m_Icon` = an Architecte icon from our `coui://` host, with a service badge.
+
+   `ToolbarUISystem` lists whatever is in the category's `UIGroupElement` buffer (`ToolbarUISystem.cs:272,
+   411`). `UIObject.LateInitialize` puts the prefab there. A prefab without unlock requirements is not
+   `Locked`, and without `ThemeObject` it matches every theme.
+2. Clicking the tile goes through `ToolbarUISystem.SelectAsset` → `ToolSystem.ActivatePrefabTool(prefab)`.
+   That loops over `ToolSystem.tools` and calls `TrySetPrefab` (`ToolSystem.cs:263-278`). Every vanilla tool
+   checks for its own prefab type and rejects a plain `PrefabBase` subclass:
+   - `ObjectToolSystem` wants `ObjectPrefab`, `NetToolSystem` wants `NetPrefab`, `AreaToolSystem` wants
+     `AreaPrefab`.
+   - `ZoneToolSystem`, `RouteToolSystem`, `TerrainToolSystem` and `BulldozeToolSystem` also check their own
+     types.
+   - `DefaultToolSystem`, `SelectionToolSystem` and `WaterToolSystem` return false.
+
+   `BuildInCityToolSystem.TrySetPrefab` (today `=> false`) returns true for `ArchitecteShortcutPrefab`. It
+   enters New/Picking with `PendingServiceKind`, opens the panel (UI binding `architecte.openNew(kind)`) and
+   presets the draft (Zone = Service, kind).
+3. Name and description come from localization keys `Assets.NAME[Architecte_Shortcut_Police]` /
+   `Assets.DESCRIPTION[...]` ("Design a new police station with Architecte").
+
+**Risks:**
+- The asset detail panel or `PrefabUISystem` may assume an `ObjectPrefab` (cost, upkeep rows). Check that
+  first in phase B.
+- **Fallback:** make the marker a `StaticObjectPrefab` subclass with no meshes. Then put our tool *before*
+  `ObjectToolSystem` in `ToolSystem.tools` (remove it and re-insert at index 0 in `OnCreate`), so our
+  `TrySetPrefab` sees it first.
+- A second fallback: listen to `ToolSystem.EventPrefabChanged`. If the active prefab is our marker, switch
+  `activeTool` to ours on the next frame.
+
+**Alternative (b), not recommended:** extend the asset grid through the UI module registry
+(`game-ui/game/components/asset-menu/asset-grid/asset-grid.tsx`, `asset-menu.tsx`; paths in the game's
+`index.js`) to append a fake tile. It is purely visual, breaks with game UI updates, and needs our own
+selection handling and gamepad support. The prefab approach gets the vanilla tile, tooltip, keyboard and
+gamepad navigation for free.
+
+## 5. Upgrades (later phase)
+
+Vanilla upgrades are `ServiceUpgrade` prefabs: either `BuildingExtensionPrefab` parts placed at fixed offsets,
+or `BuildingPrefab` sub-buildings. `m_Buildings` lists their parents. To offer the template's upgrades on our
+building, after our prefab entity exists, for each upgrade that lists the template:
+
+- add `new ServiceUpgradeBuilding(ourEntity)` to the upgrade entity's buffer;
+- call `ourPrefab.AddUpgrade(em, upgrade)`.
+
+Positions of extension parts are in the template's lot space, so they need the same remapping as sub-nets, or
+our own generated volumes ("upgrades map to optional extra volumes", PLAN.md). The dump lists "upgrades
+listing this building" for every template.
+
+## 6. Recommended approach: clone function from a vanilla template
+
+Build our `BuildingPrefab` exactly like a growable (mesh/LOD/lot ours, `RuntimeAssetFactory`), **without**
+`SpawnableBuilding` and `BuildingProperties`. Then, for the chosen template, copy components with the official
+`PrefabBase.AddComponentFrom(ComponentBase)`. It copies through `JsonUtility` and keeps prefab references.
+Scale afterwards.
+
+| Template component | Action |
+|---|---|
+| `ServiceObject`, `CityServiceBuilding`, `ServiceConsumption`, `Workplace`, `ServiceCoverage`, `Pollution`, `ServiceFeeCollector`, `ResourceConsumer`, `PoliceStation`, `FireStation`, `Hospital`, `GarbageFacility`, `PowerPlant`, `*Powered`, `School`, `Prison`, `DeathcareFacility`, `EmergencyShelter`, `Transformer`, `Battery` | **Copy**, then scale. |
+| `PlaceableObject` | Copy, scale `m_ConstructionCost`. |
+| `UIObject` | Copy `m_Group`, `m_Priority`+1. Own `m_Icon`. |
+| `ObjectSubNets` | **Rewrite**: keep only marker / utility nets (prefabs with `ElectricityConnection`, water/sewage pipes, low/high voltage). Remap each bezier from the template lot to ours, keeping the offset from the front edge centre and clamping x to ±(W·4−1) and z into our depth (use `BuildingSpace` like `SiteLaneBuilder`). Drop internal paths and roads; our site lanes replace them. |
+| `ObjectSubObjects` | **Rewrite**: drop all template props and decorations. Keep nothing positional. Generate spawn markers on our lot (Road cells → vehicle bays with `SpawnLocation` Road/Car; helipad later), and our own props (`PropAttacher`). |
+| `ObjectSubLanes` | **Drop.** `SiteLaneBuilder` provides ours. |
+| `ObjectSubAreas` | **Drop** in the MVP. Storage or landfill areas come later, re-generated on Parking/yard cells. |
+| `BuildingTerraformOverride`, `ObjectMeshes`/`m_Meshes`, LODs, `SpawnableBuilding`, `BuildingProperties`, `ThemeObject`, `ContentPrerequisite`, `UniqueObject`, `ObsoleteIdentifiers`, `ServiceUpgrade` (on the template itself), `EditorAssetCategoryOverride`, `ObjectAnimation`/`Effect*` sources tied to template meshes | **Omit.** |
+
+**Scaling:** r = our building floor area / the template's. Approximate the template's floor area as lot area ×
+a per-kind default, or use the lot-area ratio for the MVP. Clamp r to [0.5, 2].
+
+- Multiply by r and round, keeping at least 1 where the template's value was > 0: vehicle capacities, jail,
+  patient and garbage capacities, `ElectricityProduction`/`*Powered.m_Production`, `Workplace.m_Workplaces`,
+  `ServiceConsumption` (upkeep, electricity, water, garbage), `ServiceCoverage.m_Capacity`, pollution,
+  `PlaceableObject.m_ConstructionCost`, upkeep resource amounts.
+- **Do not scale** `ServiceCoverage.m_Range`/`m_Magnitude`, purposes and flags.
+
+Value per cost stays equal to vanilla, so balance stays sane.
+
+### MVP templates
+
+Expected names; the dump's `auto` mode finds the real ones.
+
+| Service | Template | Why |
+|---|---|---|
+| Police | the base police station (expected `PoliceStation01`) | patrol cars and jail, no special placement |
+| Fire | the base fire station (expected `FireStation01`) | fire engines |
+| Electricity | the **solar plant** first (no fuel, no terrain; production follows the sun, so the autotest forces noon), then **gas** or **coal** (fuel delivered by trucks through upkeep resources and `ResourceConsumer`; works anywhere with a road and an outside connection) | wind depends on the wind map, geothermal/groundwater on maps, hydro on water, nuclear is large: later |
+| Healthcare | clinic (expected `MedicalClinic01`) | optional for MVP+ |
+| Garbage | landfill or incinerator | optional. The landfill has storage areas (sub-areas), so the incinerator is easier |
+| Water / sewage | excluded | needs water sources |
+
+## 7. Core changes: a profile, not a zone
+
+Additive and backward compatible. Old JSON loads as growable, and `GeneratorVersion` stays unchanged.
+
+### `BuildingConfig`
+
+- `Kind` (`Growable` | `Service`), default Growable.
+- `Service` (`ServiceKind`: Police, Fire, Power, Healthcare, Garbage, Education, …).
+- `ServiceVariant` (string, e.g. "solar", "gas"; empty = default).
+- `Template` (string, optional explicit vanilla prefab name).
+
+The serializer writes these only when `Kind == Service`.
+
+### `BuildingProfile` (new, `Generation/`)
+
+Resolved from the config. For growables it is today's behaviour. For services:
+
+- `AppearanceZone`/`AppearanceDensity`: what styles and massing read instead of `cfg.Zone`/`cfg.Density`.
+  Police, Fire and Healthcare → Commercial/Low…Medium (civic low-rise). Power and Garbage → Industrial.
+- `GeometryLevels = {1}`, a single level, no growth. `LevelEnvelope` for level 1 only. The 5-level loop in
+  `DesignRegistrar` becomes `profile.Levels`.
+- `Stats` = none. The capacity scaling above lives in the game layer, but the core reports `FloorArea` so
+  scaling is testable.
+- Site semantics:
+  - `Road` cells = vehicle bays and aprons, which become spawn locations.
+  - `Parking` = vehicle parking or garage. Parking for service vehicles comes later; staff parking now.
+- `Features`, per kind:
+  - Power/solar: roof and ground solar arrays on Garden/Plaza cells, as props or a mesh kit part.
+  - Gas/coal: chimneys or stacks on the tallest volume.
+  - Fire: a tall garage bay facade with roll-up doors.
+  - Police: an antenna.
+  - Helipad: later.
+
+Core code that today switches on `cfg.Zone`/`cfg.Density` (AutoLayoutGenerator, styles, PropPlanner,
+BasementParking, ParkingMode, LotPicker, BuildingStats, LevelProgression) reads `profile.AppearanceZone`/
+`AppearanceDensity`. That is mechanical.
+
+### Tests
+
+- Service configs round-trip through JSON.
+- A Police design generates one level with a non-empty mesh.
+- Old configs are unchanged byte for byte.
+
+## 8. DTO and UI flow
+
+- **New building → zone picker** gets a **Service** option. Picking it shows a service-kind picker (and a
+  variant picker for Power). Density and level previews are hidden.
+- **Stats panel:** cost, upkeep and capacities scaled from the template, computed by the game layer and sent
+  in the DTO (`serviceStats`).
+- **Shortcut tile:** opens this same flow preset.
+- **Place existing:** for service designs, the button calls `ToolSystem.ActivatePrefabTool(ourPrefab)` (the
+  vanilla tool). Our lot tool also stays available.
+- **Info panel section:** unchanged. "Edit design" works the same. Re-registration updates the single prefab.
+  A lot-size change still needs a restart, as for growables.
+- **DTO additions:** `kind`, `service`, `serviceVariant`, `template`, and a `serviceKinds` list (name, icon,
+  available variants, template found yes/no).
+
+## 9. Phases
+
+| Phase | Scope |
+|---|---|
+| **A (this)** | Design + prefab dump. |
+| **B (MVP)** | Profile in core + tests. `ServiceRegistrar` (clone + scale + UIObject). Police, fire and solar power. Electricity marker sub-nets remapped. Vanilla-tool placement + our lot tool with manual cost. Shortcut tiles. UI Service option. Autotest `services` mode. |
+| C | Spawn markers on Road cells (vehicles leave from bays), gas/coal plant (fuel trucks), clinic, incinerator, service roof features (solar panels, chimneys). |
+| D | Upgrades (template upgrades offered on ours; extensions as generated volumes), helipads, hospital, schools, landfill with storage areas. |
+| E | Water pumping / sewage (water-source placement rules), transformers / batteries. |
+
+### Autotest per service (phase B)
+
+New mode `"services": ["police", "fire", "power-solar"]`. Two parts.
+
+**On a new map with roads:**
+- Place each service design with the vanilla tool path (Temp + apply).
+- Check that `PlayerMoney` dropped by `m_ConstructionCost` (with `overrideUnlimitedMoney = false`).
+- Check `Building.m_RoadEdge != Null`.
+- Check that the prefab entity has the cloned data (`PoliceStationData`, `FireStationData`, `PowerPlantData`)
+  with the scaled values, and that `ServiceObjectData.m_Service` equals the template's.
+- Check the prefab is in the toolbar group's `UIGroupElement`, and the shortcut tile is too.
+- Power: `ElectricityBuildingConnection` exists. At timeOfDay 12, `ElectricityProducer.m_Capacity > 0`.
+
+**On a populated save (`loadSave`, like the parking test):** place our clone and the vanilla template side by
+side, run N minutes, compare.
+- Police: `OwnedVehicle` count > 0 and patrol dispatches (`ServiceDispatch`), coverage (`CoverageElement`)
+  non-empty.
+- Fire: engines out on a fire, or at least `OwnedVehicle` capacity matches.
+- Power: `m_LastProduction > 0`.
+- Efficiency > 0 once staffed.
+
+Empty maps have no workers (`EfficiencyFactor.NotEnoughEmployees`, `BuildingUtils.GetVehicleCapacity` → 0), so
+behaviour checks need the populated save.
+
+## 10. Risks
+
+- Prefab references copied by `AddComponentFrom` (JsonUtility) to prefabs added *after* boot. Mitigation:
+  register service designs after vanilla init (we already register in the first PrefabUpdate). Log any null
+  references.
+- `ObjectSubNets` remapping. A marker that lands outside our lot or off the front won't connect. The autotest
+  checks `ElectricityBuildingConnection`.
+- Several vanilla systems key off `UniqueObject` or `ServiceDistrict`. We omit `UniqueObject`, so instances
+  are repeatable.
+- Save compatibility: a service building saved with our prefab needs the design at load. The existing
+  embedding (`ArchitecteSerializeSystem`) covers it once `Kind` is serialized.
+- The shortcut prefab type in the asset detail panel (see §4; fallbacks listed there).
+- Balance: clamp r, and show the cost and upkeep in the panel before building.
+
+## 11. The prefab dump (phase A tool)
+
+`ModsData/Architecte/autotest.json`:
+
+```json
+{ "dumpPrefabsByComponent": true, "dumpPrefabs": "auto", "quitWhenDone": true }
+```
+
+It starts a new game on the first vanilla map, which needs no save. It writes
+`ModsData/Architecte/autotest/prefab_dump.txt`, then quits.
+
+### Options
+
+- `"dumpPrefabs"` is an array of names, `"re:<regex>"` or `"auto"`.
+- `"dumpAutoPerComponent"` (default 2). For PowerPlant, `auto` takes up to 14 non-upgrade buildings, to cover
+  every producer type.
+- `"dumpPrefabsByComponent"` is true for the default list, or an array of ComponentBase names.
+- `"dumpAtMenu": true` dumps at the main menu without loading a city. It is faster, but prefab data may be less
+  complete.
+- `"dumpThenContinue": true` goes on with the normal run afterwards.
+
+### What the file contains
+
+1. Index by component: every prefab with each component, with lot size, UI group and menu, service, cost,
+   upkeep/consumption, workers, upgrade marker and the component's fields.
+2. UI groups of service buildings, ServicePrefabs, and every `UIAssetCategoryPrefab` with its menu, icon and
+   priority (the shortcut targets).
+3. Full dumps of the selected prefabs: every ComponentBase with all public fields, including ObjectSubObjects
+   (prefab + position), SubNets/SubLanes (prefab + bezier), and SubAreas. Then the prefab entity's ECS
+   components with values (PoliceStationData, PowerPlantData, ServiceObjectData, ConsumptionData, CoverageData,
+   BuildingData flags, buffers like ServiceUpkeepData / SubObject / SubNet), and the upgrades that list the
+   prefab.
+4. The referenced sub-object, sub-net, lane and area prefabs (spawn locations, electricity connection nets),
+   shallow.
+
+### Questions the dump should answer
+
+- The real template names per service, their lot sizes, and their UI category and menu names.
+- Which `ObjectSubNets` the power plants use (net prefab names, `ElectricityConnection.m_Voltage`, where the
+  nodes sit relative to the lot front), and whether solar plants have low-voltage markers.
+- Which spawn-location sub-objects police and fire use (prefab names, `SpawnLocation` road types, positions).
+- `CityServiceBuilding.m_Upkeeps` of the gas and coal plants (fuel resource and amount), and whether solar,
+  police and fire have any.
+- `ServiceCoverage` range and capacity per service, and workplaces and complexity.
+- Whether templates carry `BuildingTerraformOverride`, `UniqueObject` or `ObjectSubAreas`.
+- `BuildingData.m_Flags` on the templates (RequireRoad, HasLowVoltageNode…).
+- Which upgrades exist per template.

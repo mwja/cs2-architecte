@@ -105,3 +105,5 @@ Design implications to respect now, so this stays possible:
 - **Game layer: clone function from a vanilla template.** A service building takes its functional components (e.g. PowerPlant / WaterPumpingStation / PoliceStation / FireStation data, service coverage, upkeep, pollution, vehicles) from a chosen vanilla prefab, scaled to our footprint. It is placed as a normal (non-spawnable) building through the toolbar or our tool, not grown from zones.
 - **Site elements become functional:** road and parking cells become vehicle bays and garages, plus spawn locations for service vehicles (fire engines, police cars). The SiteLanes and invisible-net work should be reusable for that.
 - **Upgrades/extensions** (vanilla service building upgrades) map to optional extra volumes.
+
+Detailed design, phases and the prefab-dump tool: `docs/SERVICES_DESIGN.md`.
