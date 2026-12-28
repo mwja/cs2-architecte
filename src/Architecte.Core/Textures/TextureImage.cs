@@ -72,10 +72,12 @@ namespace Architecte.Core.Textures
         Vec2 TileWorldSize(SurfaceKind kind);
     }
 
-    /// <summary>Full material texture set for one style. HDRP-style channel conventions:
-    /// Albedo RGB + alpha unused; Normal = tangent-space normal (RGB); Mask = R metallic, G ambient occlusion,
-    /// B detail/emissive mask (lit windows), A smoothness. (Exact channel use is confirmed by the game
-    /// integration research; the texture module documents what it outputs.)</summary>
+    /// <summary>Full material texture set for one theme. All images are top row first (flip on upload to Unity).
+    /// Albedo: sRGB RGB, A = 255.
+    /// Normal: tangent space, OpenGL convention (green = +V/up), not swizzled, flat = (128,128,255).
+    /// Mask: R = metallic, G = ambient occlusion (255 = unoccluded), B = window mask (255 on glass that may
+    /// light up at night, 0 elsewhere, partial at AA edges), A = smoothness. The game layer remaps these to
+    /// whatever channels the CS2 building shader expects (_MaskMap / _ControlMask).</summary>
     public sealed class TextureSet
     {
         public TextureImage Albedo { get; set; } = null!;

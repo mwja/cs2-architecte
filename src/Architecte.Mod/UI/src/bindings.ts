@@ -1,0 +1,29 @@
+// C# <-> TS binding names. C# side: src/Architecte.Mod/Systems/UI/ArchitecteUISystem.cs (group = mod id).
+import { bindValue, trigger } from "cs2/api";
+import mod from "mod.json";
+import { DesignSummaryDto, DraftDto, PreviewDto, StatusDto, StyleDto } from "domain";
+
+const G = mod.id;
+
+/** False until the integration layer has registered IDesignLibrary + IDesignPreviewer. */
+export const ready$ = bindValue<boolean>(G, "Ready", false);
+export const panelOpen$ = bindValue<boolean>(G, "PanelOpen", false);
+export const draft$ = bindValue<DraftDto | null>(G, "Draft", null);
+export const preview$ = bindValue<PreviewDto | null>(G, "Preview", null);
+export const designs$ = bindValue<DesignSummaryDto[]>(G, "Designs", []);
+export const styles$ = bindValue<StyleDto[]>(G, "Styles", []);
+export const shareCode$ = bindValue<string>(G, "ShareCode", "");
+export const status$ = bindValue<StatusDto | null>(G, "Status", null);
+
+export const setPanelOpen = (open: boolean) => trigger(G, "SetPanelOpen", open);
+export const togglePanel = () => trigger(G, "TogglePanel");
+/** Pushes the edited draft; C# stores it and recomputes the preview. Debounced by the caller. */
+export const setDraft = (draft: DraftDto) => trigger(G, "SetDraft", draft);
+export const newDesign = () => trigger(G, "NewDesign");
+export const editDesign = (id: string) => trigger(G, "EditDesign", id);
+export const duplicateDesign = (id: string) => trigger(G, "DuplicateDesign", id);
+export const deleteDesign = (id: string) => trigger(G, "DeleteDesign", id);
+/** Saves the current draft (asNew = save under a fresh id). */
+export const saveDraft = (asNew: boolean) => trigger(G, "SaveDraft", asNew);
+export const exportCode = (id: string) => trigger(G, "ExportCode", id);
+export const importCode = (code: string) => trigger(G, "ImportCode", code);

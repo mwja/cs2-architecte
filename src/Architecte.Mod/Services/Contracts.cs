@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+using Architecte.Core.Config;
+
+namespace Architecte.Mod.Services
+{
+    /// <summary>CONTRACT (lead-owned) between the game-integration layer (implements) and the UI systems
+    /// (consume). All members are main-thread only.</summary>
+    public interface IDesignLibrary
+    {
+        /// <summary>All designs known locally (ModsData/Architecte/designs/*.json + those embedded in the loaded save).</summary>
+        IReadOnlyList<BuildingConfig> Designs { get; }
+
+        /// <summary>Raised after any add/update/delete or after a save load changes the list.</summary>
+        event Action Changed;
+
+        BuildingConfig? Get(string id);
+
+        /// <summary>Validates, persists to JSON and (re)generates + (re)registers the L1..L5 prefabs.
+        /// Assigns a fresh Id if config.Id is empty. Returns the stored config (a copy).</summary>
+        BuildingConfig Save(BuildingConfig config);
+
+        /// <summary>Removes the design from the library. Buildings already placed keep working until the
+        /// next load (their prefabs stay registered this session).</summary>
+        void Delete(string id);
+
+        string ExportShareCode(string id);
+
+        /// <summary>Parses a share code into a NEW config (new Id), does not save it. Throws FormatException.</summary>
+        BuildingConfig ImportShareCode(string code);
+    }
+
+    /// <summary>Lightweight preview data for the UI, computed with the pure core (no prefabs touched).</summary>
+    public sealed class DesignPreview
+    {
+        public int Width { get; set; }
+        public int Depth { get; set; }
+        /// <summary>Row-major resolved cell functions (index = z * Width + x) as bytes of CellFunction.</summary>
+        public byte[] Cells { get; set; } = Array.Empty<byte>();
+        public List<LevelPreview> Levels { get; set; } = new List<LevelPreview>();
+        public List<string> Warnings { get; set; } = new List<string>();
+    }
+
+    public sealed class LevelPreview
+    {
+        public int Level { get; set; }
+        public float HeightMeters { get; set; }
+        public int Floors { get; set; }
+        public int Households { get; set; }
+        public int Jobs { get; set; }
+        public int Triangles { get; set; }
+    }
+
+    public interface IDesignPreviewer
+    {
+        /// <summary>Pure, fast (&lt; 50 ms typical). Safe to call on every UI edit.</summary>
+        DesignPreview Preview(BuildingConfig config);
+    }
+}

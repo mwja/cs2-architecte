@@ -1,0 +1,508 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Architecte.Core.Config;
+using Architecte.Core.Layout;
+using Architecte.Mod.Services;
+
+namespace Architecte.Mod.Systems.UI
+{
+    /// <summary>Bindings for the Architecte panel (group "Architecte"; TS side: UI/src/bindings.ts).
+    /// Holds the draft being edited and forwards library operations to <see cref="ArchitecteServices"/>.
+    /// Register with <c>updateSystem.UpdateAt&lt;ArchitecteUISystem&gt;(SystemUpdatePhase.UIUpdate)</c>.</summary>
+    public partial class ArchitecteUISystem : ExtendedUISystemBase
+    {
+        public const int MinWidth = 1, MaxWidth = 8, MinDepth = 1, MaxDepth = 6;
+
+#nullable disable
+        private ValueBindingHelper<bool> _ready;
+        private ValueBindingHelper<bool> _panelOpen;
+        private ValueBindingHelper<DraftDto> _draft;
+        private ValueBindingHelper<PreviewDto> _preview;
+        private ValueBindingHelper<DesignSummaryDto[]> _designs;
+        private ValueBindingHelper<StyleDto[]> _styles;
+        private ValueBindingHelper<string> _shareCode;
+        private ValueBindingHelper<StatusDto> _status;
+#nullable enable
+
+        /// <summary>The config being edited. Carries fields the UI does not edit (StyleOptions, versions).</summary>
+        private BuildingConfig _working = NewConfig();
+        private int _revision = 1;
+        private int _statusSeq;
+        private IDesignLibrary? _subscribedLibrary;
+        private bool _designsDirty = true;
+        private bool _previewDirty = true;
+        private Func<IEnumerable<KeyValuePair<string, string>>>? _styleProvider;
+        private bool _stylesPublished;
+
+        protected override void OnCreate()
+        {
+            base.OnCreate();
+
+            _ready = CreateBinding("Ready", false);
+            _panelOpen = CreateBinding("PanelOpen", false);
+            _draft = CreateBinding<DraftDto>("Draft", ToDto(_working, _revision));
+            _preview = CreateBinding<PreviewDto>("Preview", null!);
+            _designs = CreateBinding("Designs", new DesignSummaryDto[0]);
+            _styles = CreateBinding("Styles", new StyleDto[0]);
+            _shareCode = CreateBinding("ShareCode", "");
+            _status = CreateBinding<StatusDto>("Status", null!);
+
+            CreateTrigger<bool>("SetPanelOpen", open => _panelOpen.Value = open);
+            CreateTrigger("TogglePanel", () => _panelOpen.Value = !_panelOpen.Value);
+            CreateTrigger<DraftDto>("SetDraft", dto => Guard(() => SetDraft(dto)));
+            CreateTrigger("NewDesign", () => Guard(NewDesign));
+            CreateTrigger<string>("EditDesign", id => Guard(() => EditDesign(id)));
+            CreateTrigger<string>("DuplicateDesign", id => Guard(() => DuplicateDesign(id)));
+            CreateTrigger<string>("DeleteDesign", id => Guard(() => DeleteDesign(id)));
+            CreateTrigger<bool>("SaveDraft", asNew => Guard(() => SaveDraft(asNew)));
+            CreateTrigger<string>("ExportCode", id => Guard(() => ExportCode(id)));
+            CreateTrigger<string>("ImportCode", code => Guard(() => ImportCode(code)));
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_subscribedLibrary != null)
+            {
+                _subscribedLibrary.Changed -= OnLibraryChanged;
+            }
+
+            base.OnDestroy();
+        }
+
+        protected override void OnUpdate()
+        {
+            // Services may be registered (or replaced) after this system is created.
+            var library = ArchitecteServices.Library;
+            if (!ReferenceEquals(library, _subscribedLibrary))
+            {
+                if (_subscribedLibrary != null)
+                {
+                    _subscribedLibrary.Changed -= OnLibraryChanged;
+                }
+
+                _subscribedLibrary = library;
+                if (library != null)
+                {
+                    library.Changed += OnLibraryChanged;
+                }
+
+                _designsDirty = true;
+                _previewDirty = true;
+            }
+
+            var ready = ArchitecteServices.IsReady;
+            if (_ready.Value != ready)
+            {
+                _ready.Value = ready;
+                _previewDirty = true;
+            }
+
+            if (!_stylesPublished || !ReferenceEquals(_styleProvider, ArchitecteServices.StyleProvider))
+            {
+                PublishStyles();
+            }
+
+            if (_designsDirty)
+            {
+                _designsDirty = false;
+                PublishDesigns();
+            }
+
+            if (_previewDirty)
+            {
+                _previewDirty = false;
+                RecomputePreview();
+            }
+
+            base.OnUpdate();
+        }
+
+        private void OnLibraryChanged() => _designsDirty = true;
+
+        // ---- triggers
+
+        private void SetDraft(DraftDto dto)
+        {
+            _working = Apply(_working, dto);
+            // Same revision: the UI keeps its local copy; the stored value only matters when the panel reopens.
+            _draft.Value = ToDto(_working, _revision);
+            _previewDirty = true;
+        }
+
+        private void NewDesign()
+        {
+            ReplaceDraft(NewConfig());
+            _shareCode.Value = "";
+        }
+
+        private void EditDesign(string id)
+        {
+            var library = RequireLibrary();
+            var config = library?.Get(id);
+            if (library == null)
+            {
+                return;
+            }
+
+            if (config == null)
+            {
+                Status("Status.NotFound", true, id);
+                return;
+            }
+
+            ReplaceDraft(Copy(config));
+            _shareCode.Value = "";
+        }
+
+        private void DuplicateDesign(string id)
+        {
+            var library = RequireLibrary();
+            if (library == null)
+            {
+                return;
+            }
+
+            var source = library.Get(id);
+            if (source == null)
+            {
+                Status("Status.NotFound", true, id);
+                return;
+            }
+
+            var copy = Copy(source);
+            copy.Id = "";
+            copy.Name = string.IsNullOrEmpty(source.Name) ? "" : source.Name + " (2)";
+            var stored = library.Save(copy);
+            ReplaceDraft(Copy(stored));
+            _designsDirty = true;
+            Status("Status.Duplicated", false, stored.Name);
+        }
+
+        private void DeleteDesign(string id)
+        {
+            var library = RequireLibrary();
+            if (library == null || string.IsNullOrEmpty(id))
+            {
+                return;
+            }
+
+            library.Delete(id);
+            _designsDirty = true;
+            if (_working.Id == id)
+            {
+                // Keep the content so the player can save it again; it is no longer in the library.
+                var detached = Copy(_working);
+                detached.Id = "";
+                ReplaceDraft(detached);
+            }
+
+            Status("Status.Deleted");
+        }
+
+        private void SaveDraft(bool asNew)
+        {
+            var library = RequireLibrary();
+            if (library == null)
+            {
+                return;
+            }
+
+            var config = Copy(_working);
+            if (asNew)
+            {
+                config.Id = "";
+            }
+
+            if (string.IsNullOrWhiteSpace(config.Name))
+            {
+                config.Name = "Building " + (library.Designs.Count + 1).ToString(CultureInfo.InvariantCulture);
+            }
+
+            var stored = library.Save(config);
+            ReplaceDraft(Copy(stored));
+            _designsDirty = true;
+            Status("Status.Saved", false, stored.Name);
+        }
+
+        private void ExportCode(string id)
+        {
+            var library = RequireLibrary();
+            if (library == null)
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(id))
+            {
+                id = _working.Id;
+            }
+
+            if (string.IsNullOrEmpty(id) || library.Get(id) == null)
+            {
+                Status("Status.SaveFirst", true);
+                return;
+            }
+
+            _shareCode.Value = library.ExportShareCode(id);
+            Status("Status.Exported");
+        }
+
+        private void ImportCode(string code)
+        {
+            var library = RequireLibrary();
+            if (library == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var config = library.ImportShareCode((code ?? "").Trim());
+                ReplaceDraft(Copy(config));
+                Status("Status.Imported", false, config.Name);
+            }
+            catch (FormatException e)
+            {
+                Status("Status.InvalidCode", true, e.Message);
+            }
+        }
+
+        // ---- helpers
+
+        private IDesignLibrary? RequireLibrary()
+        {
+            var library = ArchitecteServices.Library;
+            if (library == null)
+            {
+                Status("Status.NotReady", true);
+            }
+
+            return library;
+        }
+
+        private void Guard(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                Mod.Log.Warn($"UI action failed: {e}");
+                Status("Status.Error", true, e.Message);
+            }
+        }
+
+        private void Status(string key, bool isError = false, string detail = "")
+        {
+            _status.Value = new StatusDto { Seq = ++_statusSeq, IsError = isError, Key = key, Detail = detail ?? "" };
+        }
+
+        /// <summary>Replaces the draft from the C# side: bumps the revision so the UI drops its local copy.</summary>
+        private void ReplaceDraft(BuildingConfig config)
+        {
+            _working = config;
+            _revision++;
+            _draft.Value = ToDto(_working, _revision);
+            _previewDirty = true;
+        }
+
+        private void RecomputePreview()
+        {
+            var previewer = ArchitecteServices.Previewer;
+            if (previewer == null)
+            {
+                _preview.Value = null!;
+                return;
+            }
+
+            try
+            {
+                _preview.Value = ToDto(previewer.Preview(Copy(_working)));
+            }
+            catch (Exception e)
+            {
+                Mod.Log.Warn($"Preview failed: {e}");
+                _preview.Value = new PreviewDto { Width = _working.Width, Depth = _working.Depth, Error = e.Message };
+            }
+        }
+
+        private void PublishDesigns()
+        {
+            var library = ArchitecteServices.Library;
+            if (library == null)
+            {
+                _designs.Value = new DesignSummaryDto[0];
+                return;
+            }
+
+            _designs.Value = library.Designs
+                .Select(d => new DesignSummaryDto
+                {
+                    Id = d.Id,
+                    Name = d.Name,
+                    Width = d.Width,
+                    Depth = d.Depth,
+                    Zone = (int)d.Zone,
+                    Density = (int)d.Density,
+                    StyleId = d.StyleId,
+                })
+                .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(d => d.Id, StringComparer.Ordinal)
+                .ToArray();
+        }
+
+        private void PublishStyles()
+        {
+            _styleProvider = ArchitecteServices.StyleProvider;
+            _stylesPublished = true;
+            IEnumerable<KeyValuePair<string, string>> styles = ArchitecteServices.DefaultStyles;
+            try
+            {
+                styles = _styleProvider?.Invoke() ?? styles;
+            }
+            catch (Exception e)
+            {
+                Mod.Log.Warn($"Style provider failed: {e}");
+            }
+
+            _styles.Value = styles.Select(s => new StyleDto { Id = s.Key, Name = s.Value }).ToArray();
+        }
+
+        private static BuildingConfig NewConfig()
+        {
+            return new BuildingConfig
+            {
+                Width = 2,
+                Depth = 3,
+                Zone = ZoneKind.Residential,
+                Density = Density.Medium,
+                StyleId = "vanilla",
+                Seed = RandomSeed(),
+                LayoutMode = LayoutMode.Auto,
+            };
+        }
+
+        /// <summary>UI-only randomness (choosing a seed), not part of generation.</summary>
+        private static ulong RandomSeed() => BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) & ((1UL << 53) - 1);
+
+        internal static BuildingConfig Copy(BuildingConfig c)
+        {
+            return new BuildingConfig
+            {
+                Id = c.Id,
+                Name = c.Name,
+                FormatVersion = c.FormatVersion,
+                GeneratorVersion = c.GeneratorVersion,
+                Width = c.Width,
+                Depth = c.Depth,
+                Zone = c.Zone,
+                Density = c.Density,
+                StyleId = c.StyleId,
+                Seed = c.Seed,
+                LayoutMode = c.LayoutMode,
+                Cells = c.Cells == null ? null : (CellFunction[])c.Cells.Clone(),
+                GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
+                StyleOptions = new Dictionary<string, string>(c.StyleOptions ?? new Dictionary<string, string>()),
+            };
+        }
+
+        internal static DraftDto ToDto(BuildingConfig c, int revision)
+        {
+            var count = c.Width * c.Depth;
+            var cells = new int[count];
+            if (c.LayoutMode == LayoutMode.Manual && c.Cells != null)
+            {
+                for (var i = 0; i < count && i < c.Cells.Length; i++)
+                {
+                    cells[i] = (int)c.Cells[i];
+                }
+            }
+
+            return new DraftDto
+            {
+                Revision = revision,
+                Id = c.Id ?? "",
+                Name = c.Name ?? "",
+                Width = c.Width,
+                Depth = c.Depth,
+                Zone = (int)c.Zone,
+                Density = (int)c.Density,
+                StyleId = c.StyleId ?? "vanilla",
+                Seed = c.Seed.ToString(CultureInfo.InvariantCulture),
+                Cells = cells,
+                GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
+            };
+        }
+
+        /// <summary>Applies UI-editable fields onto a copy of <paramref name="baseConfig"/> (keeps Id, StyleOptions,
+        /// versions). Values are clamped; a wrong-sized cell array is resized/ignored.</summary>
+        internal static BuildingConfig Apply(BuildingConfig baseConfig, DraftDto dto)
+        {
+            var c = Copy(baseConfig);
+            c.Name = dto.Name ?? "";
+            c.Width = Clamp(dto.Width, MinWidth, MaxWidth);
+            c.Depth = Clamp(dto.Depth, MinDepth, MaxDepth);
+            c.Zone = Enum.IsDefined(typeof(ZoneKind), (byte)Clamp(dto.Zone, 0, 255)) ? (ZoneKind)dto.Zone : c.Zone;
+            c.Density = Enum.IsDefined(typeof(Density), (byte)Clamp(dto.Density, 0, 255)) ? (Density)dto.Density : c.Density;
+            if (!string.IsNullOrEmpty(dto.StyleId))
+            {
+                c.StyleId = dto.StyleId;
+            }
+
+            if (ulong.TryParse(dto.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
+            {
+                c.Seed = seed;
+            }
+
+            var count = c.Width * c.Depth;
+            var cells = new CellFunction[count];
+            var any = false;
+            if (dto.Cells != null && dto.Cells.Length == count)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    var v = dto.Cells[i];
+                    var fn = Enum.IsDefined(typeof(CellFunction), (byte)Clamp(v, 0, 255)) ? (CellFunction)v : CellFunction.Empty;
+                    cells[i] = fn;
+                    any |= fn != CellFunction.Empty;
+                }
+            }
+
+            c.LayoutMode = any ? LayoutMode.Manual : LayoutMode.Auto;
+            c.Cells = any ? cells : null;
+
+            var levels = (dto.GeometryLevels ?? new int[0]).Where(l => l >= 1 && l <= 5).Append(1).Distinct().OrderBy(l => l).ToArray();
+            c.GeometryLevels = levels;
+            return c;
+        }
+
+        internal static PreviewDto ToDto(DesignPreview p)
+        {
+            return new PreviewDto
+            {
+                Width = p.Width,
+                Depth = p.Depth,
+                Cells = (p.Cells ?? new byte[0]).Select(b => (int)b).ToArray(),
+                Levels = (p.Levels ?? new List<LevelPreview>())
+                    .Select(l => new LevelPreviewDto
+                    {
+                        Level = l.Level,
+                        HeightMeters = l.HeightMeters,
+                        Floors = l.Floors,
+                        Households = l.Households,
+                        Jobs = l.Jobs,
+                        Triangles = l.Triangles,
+                    })
+                    .ToArray(),
+                Warnings = (p.Warnings ?? new List<string>()).ToArray(),
+                Error = "",
+            };
+        }
+
+        private static int Clamp(int v, int min, int max) => v < min ? min : v > max ? max : v;
+    }
+}

@@ -1,0 +1,72 @@
+using System;
+using Architecte.Mod.Systems;
+using Colossal.IO.AssetDatabase;
+using Colossal.Logging;
+using Game;
+using Game.Modding;
+using Game.Prefabs;
+using Game.SceneFlow;
+using Game.Simulation;
+
+namespace Architecte.Mod
+{
+    /// <summary>Entry point. Keep this thin: all generation logic lives in Architecte.Core.</summary>
+    public class Mod : IMod
+    {
+        public const string Id = "Architecte";
+        public static readonly ILog Log = LogManager.GetLogger(Id).SetShowsErrorsInUI(false);
+
+        public static Setting Settings { get; private set; }
+
+        /// <summary>Set by GameManager.onWorldReady: vanilla prefabs are loaded, no save is loaded yet.</summary>
+        public static bool WorldReady { get; private set; }
+
+        public static string Status { get; private set; } = "Starting (waiting for the game to finish loading prefabs)";
+
+        public static void SetStatus(string status)
+        {
+            Status = status;
+            Log.Info("[Architecte] Status: " + status);
+        }
+
+        public void OnLoad(UpdateSystem updateSystem)
+        {
+            Log.Info($"[Architecte] Loading {typeof(Mod).Assembly.GetName().Version} (core {typeof(Architecte.Core.Config.BuildingConfig).Assembly.GetName().Version})");
+            try
+            {
+                Settings = new Setting(this);
+                Settings.RegisterInOptionsUI();
+                GameManager.instance.localizationManager.AddSource("en-US", new LocaleEN(Settings));
+                AssetDatabase.global.LoadSettings(Id, Settings, new Setting(this));
+                Log.Info($"[Architecte] Settings: RegisterTestBuilding={Settings.RegisterTestBuilding}");
+            }
+            catch (Exception e)
+            {
+                Log.Error(e, "[Architecte] Settings setup failed (continuing with defaults)");
+            }
+
+            GameManager.instance.onWorldReady += OnWorldReady;
+
+            updateSystem.UpdateBefore<ArchitectePrefabSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
+            updateSystem.UpdateBefore<ArchitecteLevelupRemapSystem, BuildingConstructionSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAt<ArchitecteDiagnosticsSystem>(SystemUpdatePhase.MainLoop);
+        }
+
+        private static void OnWorldReady()
+        {
+            WorldReady = true;
+            Log.Info("[Architecte] onWorldReady: vanilla prefabs loaded, registering on the next PrefabSystem update");
+        }
+
+        public void OnDispose()
+        {
+            Log.Info("[Architecte] Disposing");
+            if (GameManager.instance != null) GameManager.instance.onWorldReady -= OnWorldReady;
+            if (Settings != null)
+            {
+                Settings.UnregisterInOptionsUI();
+                Settings = null;
+            }
+        }
+    }
+}

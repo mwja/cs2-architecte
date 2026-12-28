@@ -16,7 +16,8 @@ namespace Architecte.Core.Generation
         public int GeometryLevel { get; set; }         // which distinct geometry this level uses (e.g. 1,3,5)
         public int MinFloors { get; set; }
         public int MaxFloors { get; set; }
-        /// <summary>0..1: share of the Building cells' area the massing should cover at this level.</summary>
+        /// <summary>0..1: how much of the upper massing (above the base) is filled at this level. NOT used for the
+        /// base footprint, which must stay identical across levels of one design.</summary>
         public float Coverage { get; set; } = 1f;
         public bool AllowTower { get; set; }
         public bool AllowPodium { get; set; }
@@ -35,6 +36,8 @@ namespace Architecte.Core.Generation
     {
         string Id { get; }
         string DisplayName { get; }
+        /// <summary>One-line description for the UI.</summary>
+        string Description { get; }
         /// <summary>Id of the procedural texture theme this style is drawn with.</summary>
         string TextureThemeId { get; }
         BuildingMassing BuildMassing(BuildingConfig config, LotLayout layout, LevelEnvelope envelope, DeterministicRandom rng);
@@ -50,7 +53,8 @@ namespace Architecte.Core.Generation
         TextureSet Generate(string themeId, int tileSize);
     }
 
-    /// <summary>Produces lower LODs. lods[0] is the input LOD0; returns LOD1..LODn (fewer triangles each).</summary>
+    /// <summary>Produces lower LODs. lods[0] is the input LOD0; returns LOD1..LODn (fewer triangles each).
+    /// lod0 may be empty and layout may be null (then no ground is emitted); implementations must cope.</summary>
     public interface ILodGenerator
     {
         IReadOnlyList<MeshData> Generate(MeshData lod0, BuildingMassing massing, LotLayout layout, IAtlasLayout atlas);

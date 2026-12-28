@@ -1,0 +1,314 @@
+// Gameface (Coherent) supports flexbox but not CSS grid; `gap` is avoided too. Sizes in rem (the game scales rem).
+$cell: 40rem;
+$cellMargin: 2rem;
+
+.modButton {
+  background-color: var(--accentColorNormal);
+  transition: background-color 0.15s;
+  &:hover { background-color: var(--accentColorNormal-hover); }
+  &:active { background-color: var(--accentColorNormal-pressed); }
+  img {
+    width: 100%;
+    height: 100%;
+    background-color: white;
+    mask-size: contain;
+    mask-position: 50% 50%;
+    transition: background-color 0.15s;
+  }
+  &.modButtonSelected {
+    background-color: white;
+    img { background-color: var(--accentColorNormal); }
+  }
+}
+
+.panelHost {
+  position: absolute;
+  left: 10rem;
+  top: 110rem;
+  width: 600rem;
+  max-height: 80%;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+
+.panel {
+  width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.panelContent {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+}
+
+.panelTitle {
+  flex: 1;
+  text-align: center;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 760rem;
+  padding: 6rem 10rem 10rem 10rem;
+}
+
+.notReady {
+  padding: 16rem;
+  color: var(--normalTextColorLocked, rgba(255, 255, 255, 0.6));
+}
+
+.section {
+  margin-bottom: 10rem;
+  background-color: rgba(255, 255, 255, 0.04);
+  border-radius: 4rem;
+  padding: 6rem 8rem 8rem 8rem;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 6rem;
+}
+
+.sectionTitle {
+  flex: 1;
+  font-size: var(--fontSizeS, 14rem);
+  text-transform: uppercase;
+  color: var(--accentColorLighter, #b8d7ff);
+}
+
+.sectionRight { display: flex; flex-direction: row; }
+.sectionBody { display: flex; flex-direction: column; }
+
+.row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.grow { flex: 1 1 auto; }
+.dim { color: rgba(255, 255, 255, 0.55); }
+.hint { margin-top: 4rem; font-size: 12rem; color: rgba(255, 255, 255, 0.5); }
+.disabled { opacity: 0.5; }
+
+.field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 4rem;
+}
+
+.fieldLabel {
+  width: 110rem;
+  flex: 0 0 auto;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.fieldControl { flex: 1 1 auto; }
+.dropdownToggle { width: 100%; }
+.dropdownItem { padding: 2rem 8rem; }
+
+.textInput {
+  min-height: 30rem;
+  padding: 3rem 8rem;
+  background-color: rgba(0, 0, 0, 0.2);
+  border: 2rem solid rgba(255, 255, 255, 0.15);
+  border-radius: 4rem;
+  color: white;
+  &:focus { border-color: var(--accentColorLight, #7cb8ff); }
+}
+
+.smallButton {
+  padding: 3rem 10rem;
+  margin-left: 4rem;
+  min-height: 28rem;
+  font-size: 13rem;
+}
+
+.actionButton {
+  padding: 5rem 14rem;
+  margin-right: 6rem;
+  min-height: 34rem;
+}
+
+.danger {
+  background-color: rgba(200, 50, 50, 0.85) !important;
+  color: white;
+}
+
+// --- Lot steppers
+.stepper {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-right: 24rem;
+}
+.stepperLabel { width: 60rem; color: rgba(255, 255, 255, 0.75); }
+.stepperButton {
+  width: 30rem;
+  height: 30rem;
+  padding: 0;
+  justify-content: center;
+  align-items: center;
+  font-size: 18rem;
+}
+.stepperValue {
+  min-width: 70rem;
+  text-align: center;
+  font-weight: bold;
+}
+
+// --- Grid painter
+.painter { display: flex; flex-direction: column; align-items: flex-start; }
+
+.palette {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 8rem;
+}
+
+.brush {
+  width: 34rem;
+  height: 34rem;
+  margin-right: 4rem;
+  border-radius: 4rem;
+  border: 2rem solid transparent;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  &:hover { border-color: rgba(255, 255, 255, 0.5); }
+}
+.brushSelected { border-color: white !important; }
+.brushName { margin-left: 8rem; font-weight: bold; }
+
+.gridWrap { display: flex; flex-direction: column; align-items: flex-start; }
+.grid { display: flex; flex-direction: column; }
+.gridRow { display: flex; flex-direction: row; }
+
+.cell {
+  width: $cell;
+  height: $cell;
+  margin: $cellMargin;
+  border-radius: 3rem;
+  border: 2rem solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  &:hover { border-color: white; }
+}
+// Auto (unpainted) cells show the generator's resolved function, faded with a dashed border.
+.cellAuto {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.cellIcon {
+  width: 70%;
+  height: 70%;
+  background-color: rgba(255, 255, 255, 0.9);
+  mask-size: contain;
+  mask-position: 50% 50%;
+  mask-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.road {
+  margin: 2rem;
+  min-width: $cell;
+  height: 18rem;
+  background-color: #3a3f45;
+  border-top: 2rem dashed rgba(255, 255, 255, 0.6);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 11rem;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.seed {
+  font-family: monospace;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+// --- Levels
+.levels { display: flex; flex-direction: row; }
+
+.levelCard {
+  flex: 1 1 0;
+  margin-right: 4rem;
+  padding: 4rem 6rem;
+  border-radius: 4rem;
+  background-color: rgba(0, 0, 0, 0.2);
+  border: 2rem solid transparent;
+  font-size: 12rem;
+  &:last-child { margin-right: 0; }
+}
+.levelGeo { border-color: var(--accentColorNormal, #3d8dd6); }
+.levelTitle { font-weight: bold; font-size: 14rem; margin-bottom: 2rem; }
+.levelRow { display: flex; flex-direction: row; justify-content: space-between; }
+
+.checkRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-top: 4rem;
+}
+.checkbox {
+  width: 14rem;
+  height: 14rem;
+  margin-right: 4rem;
+  border: 2rem solid rgba(255, 255, 255, 0.6);
+  border-radius: 2rem;
+}
+.checked { background-color: var(--accentColorNormal, #3d8dd6); border-color: white; }
+
+// --- Warnings / status
+.warning { color: #ffd36b; margin-bottom: 2rem; }
+.warningError { color: #ff7a7a; }
+
+.actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 10rem;
+}
+
+.status { margin-left: 6rem; color: #8fe39a; flex: 1; }
+.statusError { color: #ff7a7a; }
+
+// --- Library
+.library { display: flex; flex-direction: column; }
+
+.libraryRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 4rem 6rem;
+  margin-bottom: 2rem;
+  border-radius: 3rem;
+  background-color: rgba(0, 0, 0, 0.15);
+  &:hover { background-color: rgba(255, 255, 255, 0.08); }
+}
+.libraryRowSelected { background-color: rgba(61, 141, 214, 0.35) !important; }
+.libraryMain { flex: 1 1 auto; display: flex; flex-direction: column; font-size: 12rem; }
+.libraryName { font-size: 14rem; font-weight: bold; }
+
+// --- Share
+.share { display: flex; flex-direction: column; }
+.shareRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 4rem;
+}

@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Build Architecte (Release) and stage a local-mod folder at ./artifacts/deploy/Architecte.
+#
+#   tools/deploy.sh             build + stage only (safe any time, touches nothing outside the repo)
+#   tools/deploy.sh --no-ui     stage without the Gameface UI files (Architecte.mjs/.css/images)
+#   tools/deploy.sh --install   also copy the staged folder into the game's local Mods folder.
+#                               Refuses while Cities: Skylines II is running. Ask the player first.
+#
+# Local mod layout (same as RemoveStartingRoads): <Mods>/Architecte/{Architecte.dll, Architecte.Core.dll,
+# [Architecte.mjs, Architecte.css, images/]}. The game loads every DLL in the folder (the core as a reference).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DOTNET="${DOTNET:-$HOME/.dotnet/dotnet}"
+BUILD_ART="$ROOT/artifacts/build"
+STAGE="$ROOT/artifacts/deploy/Architecte"
+MODS_DIR="${CS2_MODS_DIR:-$HOME/.local/share/Steam/steamapps/compatdata/949230/pfx/drive_c/users/steamuser/AppData/LocalLow/Colossal Order/Cities Skylines II/Mods}"
+
+INSTALL=0
+WITH_UI=1
+for arg in "$@"; do
+  case "$arg" in
+    --install) INSTALL=1 ;;
+    --no-ui) WITH_UI=0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    *) echo "Unknown argument: $arg" >&2; exit 2 ;;
+  esac
+done
+
+game_running() { pgrep -f -i 'Cities2' >/dev/null 2>&1; }
+
+# Check up front too, so an --install run fails before spending time on the build.
+if [[ $INSTALL -eq 1 ]] && game_running; then
+  echo "Cities: Skylines II is running: refusing to install. Close the game and run again." >&2
+  exit 1
+fi
+
+echo "== Building Release"
+"$DOTNET" build "$ROOT/src/Architecte.Mod" -c Release --artifacts-path "$BUILD_ART" -nologo -v quiet
+BIN="$BUILD_ART/bin/Architecte.Mod/release"
+[[ -f "$BIN/Architecte.dll" && -f "$BIN/Architecte.Core.dll" ]] || { echo "Build output missing in $BIN" >&2; exit 1; }
+
+echo "== Staging $STAGE"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+cp "$BIN/Architecte.dll" "$BIN/Architecte.Core.dll" "$STAGE/"
+
+UI_BUILD="$ROOT/src/Architecte.Mod/UI/build"
+if [[ $WITH_UI -eq 1 && -f "$UI_BUILD/Architecte.mjs" ]]; then
+  cp "$UI_BUILD/Architecte.mjs" "$STAGE/"
+  [[ -f "$UI_BUILD/Architecte.css" ]] && cp "$UI_BUILD/Architecte.css" "$STAGE/"
+  [[ -d "$UI_BUILD/images" ]] && cp -r "$UI_BUILD/images" "$STAGE/"
+  echo "   UI files included (from $UI_BUILD; rebuild them with 'npm run build' in src/Architecte.Mod/UI)"
+else
+  echo "   UI files not included"
+fi
+( cd "$STAGE" && find . -type f -printf '   %P  %s bytes\n' | sort )
+
+if [[ $INSTALL -eq 0 ]]; then
+  echo "Staged only. To install: tools/deploy.sh --install (game must be closed)."
+  exit 0
+fi
+
+# Check again right before touching the Mods folder.
+if game_running; then
+  echo "Cities: Skylines II is running: refusing to install. Close the game and run again." >&2
+  exit 1
+fi
+[[ -d "$MODS_DIR" ]] || { echo "Mods folder not found: $MODS_DIR" >&2; exit 1; }
+TARGET="$MODS_DIR/Architecte"
+echo "== Installing to $TARGET"
+rm -rf "$TARGET"
+mkdir -p "$TARGET"
+cp -r "$STAGE/." "$TARGET/"
+echo "Installed. Start the game and enable/check Architecte in Options > Architecte."

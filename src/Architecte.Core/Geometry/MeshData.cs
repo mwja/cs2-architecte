@@ -5,7 +5,10 @@ using Architecte.Core.Math;
 namespace Architecte.Core.Geometry
 {
     /// <summary>Engine-agnostic triangle mesh: plain vertex/index data the game layer copies into a
-    /// UnityEngine.Mesh. Triangles are clockwise when viewed from the front (Unity's convention), indices
+    /// UnityEngine.Mesh. Triangles are clockwise when viewed from the front (Unity's convention). Numerically:
+    /// for triangle (a,b,c), Vec3.Cross(b-a, c-a) points along the OUTWARD face normal (Unity is left-handed).
+    /// Tangent w = sign(dot(cross(normal, tangent.xyz), bitangent)); with U along the facade and V up this is
+    /// -1 on walls, as Unity's own meshes have it. Indices
     /// are into the shared vertex arrays. All per-vertex lists must have equal length.
     /// Keep buildings to ONE submesh/material (single texture atlas) wherever possible: one draw call.</summary>
     public sealed class MeshData

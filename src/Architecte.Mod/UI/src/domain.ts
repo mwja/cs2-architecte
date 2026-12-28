@@ -1,0 +1,115 @@
+// Mirrors the C# DTOs in src/Architecte.Mod/Systems/UI/UIDtos.cs. Keep the PascalCase names in sync: the
+// C# GenericUIReader matches JSON property names exactly.
+
+/** Same numbering as Architecte.Core.Layout.CellFunction (stored as bytes; never renumber). */
+export enum CellFunction {
+  Empty = 0,
+  Building = 1,
+  Walkway = 2,
+  Parking = 3,
+  Courtyard = 4,
+  Garden = 5,
+  Plaza = 6,
+}
+
+export enum ZoneKind {
+  Residential = 0,
+  Commercial = 1,
+  Office = 2,
+  Industrial = 3,
+  MixedUse = 4,
+}
+
+export enum Density {
+  Low = 0,
+  Medium = 1,
+  High = 2,
+}
+
+export const MIN_WIDTH = 1;
+export const MAX_WIDTH = 8;
+export const MIN_DEPTH = 1;
+export const MAX_DEPTH = 6;
+export const LEVELS = [1, 2, 3, 4, 5] as const;
+
+/** The design being edited. Cells: row-major (index = z * Width + x), z = 0 is the road side. 0 = auto-fill. */
+export interface DraftDto {
+  /** Bumped by C# only when it replaces the draft (load, new, import, save). The UI adopts a draft whose
+   * revision differs from the one it last adopted; otherwise its local copy wins. */
+  Revision: number;
+  Id: string;
+  Name: string;
+  Width: number;
+  Depth: number;
+  Zone: number;
+  Density: number;
+  StyleId: string;
+  /** ulong as a decimal string (JS numbers can't hold 64 bits). */
+  Seed: string;
+  Cells: number[];
+  GeometryLevels: number[];
+}
+
+export interface LevelPreviewDto {
+  Level: number;
+  HeightMeters: number;
+  Floors: number;
+  Households: number;
+  Jobs: number;
+  Triangles: number;
+}
+
+export interface PreviewDto {
+  Width: number;
+  Depth: number;
+  /** Resolved cell functions (auto-filled), row-major. */
+  Cells: number[];
+  Levels: LevelPreviewDto[];
+  Warnings: string[];
+  /** Non-empty when the previewer threw. */
+  Error: string;
+}
+
+export interface DesignSummaryDto {
+  Id: string;
+  Name: string;
+  Width: number;
+  Depth: number;
+  Zone: number;
+  Density: number;
+  StyleId: string;
+}
+
+export interface StyleDto {
+  Id: string;
+  Name: string;
+}
+
+export interface StatusDto {
+  /** Increments on every new message so repeated identical messages still show. */
+  Seq: number;
+  IsError: boolean;
+  /** Localization key suffix (Architecte.UI.<Key>), e.g. "Status.Saved". */
+  Key: string;
+  /** Extra text (exception message, design name). */
+  Detail: string;
+}
+
+export function cellIndex(width: number, x: number, z: number) {
+  return z * width + x;
+}
+
+/** Resizes a row-major grid keeping each cell at the same (x, z). New cells are Empty. */
+export function resizeCells(cells: number[], oldW: number, oldD: number, newW: number, newD: number): number[] {
+  const out = new Array<number>(newW * newD).fill(CellFunction.Empty);
+  for (let z = 0; z < Math.min(oldD, newD); z++)
+    for (let x = 0; x < Math.min(oldW, newW); x++) out[z * newW + x] = cells[z * oldW + x] ?? CellFunction.Empty;
+  return out;
+}
+
+/** Random 53-bit seed as a decimal string (the C# side parses it as ulong). */
+export function randomSeed(): string {
+  const hi = Math.floor(Math.random() * 0x200000); // 21 bits
+  const lo = Math.floor(Math.random() * 0x100000000); // 32 bits
+  return (hi * 0x100000000 + lo).toString();
+}

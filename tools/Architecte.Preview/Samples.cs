@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using Architecte.Core.Config;
+using Architecte.Core.Layout;
+
+namespace Architecte.Preview
+{
+    /// <summary>Representative designs covering every style, zone and density, and the lot sizes from the
+    /// brief (6x4, 5x3, ...). Also used by the generator regression tests.</summary>
+    public static class Samples
+    {
+        public static IEnumerable<(string name, BuildingConfig cfg)> All()
+        {
+            yield return ("vanilla_res_low_2x3", C("vanilla", ZoneKind.Residential, Density.Low, 2, 3, 7));
+            yield return ("vanilla_res_med_5x3", C("vanilla", ZoneKind.Residential, Density.Medium, 5, 3, 11));
+            yield return ("vanilla_mixed_med_3x4", C("vanilla", ZoneKind.MixedUse, Density.Medium, 3, 4, 42));
+            yield return ("vanilla_res_high_6x6", C("vanilla", ZoneKind.Residential, Density.High, 6, 6, 5));
+            yield return ("vanilla_com_low_4x3", C("vanilla", ZoneKind.Commercial, Density.Low, 4, 3, 9));
+            yield return ("vanilla_ind_6x4", C("vanilla", ZoneKind.Industrial, Density.Medium, 6, 4, 3));
+            yield return ("podium_office_high_6x4", C("metro-podium", ZoneKind.Office, Density.High, 6, 4, 42));
+            yield return ("podium_res_high_8x6", C("metro-podium", ZoneKind.Residential, Density.High, 8, 6, 17));
+            yield return ("podium_mixed_med_5x3", C("metro-podium", ZoneKind.MixedUse, Density.Medium, 5, 3, 23));
+            yield return ("terrace_mixed_med_4x6", C("metro-terrace", ZoneKind.MixedUse, Density.Medium, 4, 6, 42));
+            yield return ("terrace_res_high_6x4", C("metro-terrace", ZoneKind.Residential, Density.High, 6, 4, 31));
+            // A painted (manual) layout: building U around a courtyard, parking at the back.
+            var manual = C("vanilla", ZoneKind.Residential, Density.High, 5, 5, 77);
+            manual.LayoutMode = LayoutMode.Manual;
+            manual.Cells = Cells(5,
+                "BBBBB", // z = 0 (road)
+                "BCCCB",
+                "BCCCB",
+                "BWWWB",
+                "PPPPP");
+            yield return ("manual_courtyard_5x5", manual);
+        }
+
+        private static BuildingConfig C(string style, ZoneKind zone, Density density, int w, int d, ulong seed) => new BuildingConfig
+        {
+            Id = $"sample_{style}_{zone}_{density}_{w}x{d}".Replace("-", "_"),
+            Name = "Sample",
+            StyleId = style, Zone = zone, Density = density, Width = w, Depth = d, Seed = seed,
+        };
+
+        /// <summary>Rows listed front (z = 0) first; B building, W walkway, P parking, C courtyard, G garden, Z plaza, . empty.</summary>
+        private static CellFunction[] Cells(int width, params string[] rows)
+        {
+            var cells = new CellFunction[width * rows.Length];
+            for (var z = 0; z < rows.Length; z++)
+                for (var x = 0; x < width; x++)
+                    cells[z * width + x] = rows[z][x] switch
+                    {
+                        'B' => CellFunction.Building, 'W' => CellFunction.Walkway, 'P' => CellFunction.Parking,
+                        'C' => CellFunction.Courtyard, 'G' => CellFunction.Garden, 'Z' => CellFunction.Plaza,
+                        _ => CellFunction.Empty,
+                    };
+            return cells;
+        }
+    }
+}

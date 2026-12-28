@@ -1,0 +1,68 @@
+#nullable enable
+// Plain DTOs exchanged with the TS UI (src/Architecte.Mod/UI/src/domain.ts). Property names are the JSON
+// keys: keep both sides in sync. Only int/bool/float/string/arrays/nested DTOs: GenericUIWriter/Reader do not
+// handle byte, ulong or enums safely (enums are sent as ints, ulong as a decimal string).
+namespace Architecte.Mod.Systems.UI
+{
+    public sealed class DraftDto
+    {
+        public int Revision { get; set; }
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public int Width { get; set; }
+        public int Depth { get; set; }
+        public int Zone { get; set; }
+        public int Density { get; set; }
+        public string StyleId { get; set; } = "";
+        public string Seed { get; set; } = "0";
+        /// <summary>Row-major painted cells, 0 = Empty (auto-fill).</summary>
+        public int[] Cells { get; set; } = new int[0];
+        public int[] GeometryLevels { get; set; } = new int[0];
+    }
+
+    public sealed class LevelPreviewDto
+    {
+        public int Level { get; set; }
+        public float HeightMeters { get; set; }
+        public int Floors { get; set; }
+        public int Households { get; set; }
+        public int Jobs { get; set; }
+        public int Triangles { get; set; }
+    }
+
+    public sealed class PreviewDto
+    {
+        public int Width { get; set; }
+        public int Depth { get; set; }
+        public int[] Cells { get; set; } = new int[0];
+        public LevelPreviewDto[] Levels { get; set; } = new LevelPreviewDto[0];
+        public string[] Warnings { get; set; } = new string[0];
+        public string Error { get; set; } = "";
+    }
+
+    public sealed class DesignSummaryDto
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public int Width { get; set; }
+        public int Depth { get; set; }
+        public int Zone { get; set; }
+        public int Density { get; set; }
+        public string StyleId { get; set; } = "";
+    }
+
+    public sealed class StyleDto
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+    }
+
+    public sealed class StatusDto
+    {
+        public int Seq { get; set; }
+        public bool IsError { get; set; }
+        /// <summary>Localization key suffix: the UI shows "Architecte.UI.{Key}" (en-US fallback bundled).</summary>
+        public string Key { get; set; } = "";
+        public string Detail { get; set; } = "";
+    }
+}
