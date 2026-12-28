@@ -1,0 +1,93 @@
+// "Build in city" view. Same rules as Architecte.module.scss: flexbox only, no CSS grid / gap, sizes in rem.
+$ok: #5fe08a;
+$replace: #ffd34d;
+$bad: #ff6b5e;
+
+.launcher {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 10rem;
+  padding: 8rem;
+  border-radius: 4rem;
+  background-color: rgba(61, 141, 214, 0.18);
+}
+.launchButton { padding: 6rem 16rem; min-height: 34rem; margin-right: 10rem; flex: 0 0 auto; }
+.launchHint { margin-top: 0; flex: 1 1 auto; }
+
+.header { display: flex; flex-direction: row; align-items: center; margin-bottom: 8rem; }
+.title { flex: 1 1 auto; font-weight: bold; font-size: 16rem; text-transform: uppercase; }
+
+.steps { display: flex; flex-direction: row; margin-bottom: 8rem; }
+.step {
+  flex: 1 1 0;
+  padding: 4rem 8rem;
+  margin-right: 4rem;
+  border-radius: 3rem;
+  background-color: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.5);
+  &:last-child { margin-right: 0; }
+}
+.stepActive { background-color: var(--accentColorNormal, #3d8dd6); color: white; }
+
+.lotRow { display: flex; flex-direction: row; align-items: center; }
+.swatch {
+  width: 34rem;
+  height: 34rem;
+  border-radius: 3rem;
+  margin-right: 10rem;
+  border: 2rem solid currentColor;
+  flex: 0 0 auto;
+}
+.lotMain { display: flex; flex-direction: column; flex: 1 1 auto; }
+.lotSize { font-weight: bold; font-size: 14rem; }
+.lotStatus { font-size: 13rem; }
+.ok { color: $ok; &.swatch { background-color: rgba(95, 224, 138, 0.3); } }
+.replace { color: $replace; &.swatch { background-color: rgba(255, 211, 77, 0.3); } }
+.bad { color: $bad; &.swatch { background-color: rgba(255, 107, 94, 0.3); } }
+.none { color: rgba(255, 255, 255, 0.4); }
+
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; }
+.card {
+  width: 160rem;
+  margin: 0 8rem 8rem 0;
+  padding: 6rem;
+  border-radius: 4rem;
+  border: 2rem solid transparent;
+  background-color: rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  font-size: 12rem;
+  cursor: pointer;
+  &:hover { border-color: var(--accentColorNormal, #3d8dd6); background-color: rgba(61, 141, 214, 0.2); }
+}
+.cardDisabled {
+  opacity: 0.55;
+  cursor: default;
+  &:hover { border-color: transparent; background-color: rgba(255, 255, 255, 0.06); }
+}
+.thumb {
+  width: 100%;
+  height: 67rem;
+  border-radius: 3rem;
+  overflow: hidden;
+  background-color: rgba(0, 0, 0, 0.25);
+  margin-bottom: 4rem;
+  img { width: 100%; height: 100%; }
+}
+.thumbEmpty { width: 100%; height: 100%; }
+.cardName { font-size: 13rem; font-weight: bold; }
+.fitBad { color: $bad; }
+.newCard {
+  border: 2rem dashed rgba(255, 255, 255, 0.3);
+  align-items: center;
+  justify-content: center;
+  min-height: 120rem;
+  background-color: transparent;
+}
+.newPlus { font-size: 30rem; line-height: 34rem; color: rgba(255, 255, 255, 0.7); }
+.subTitle { margin: 4rem 0 6rem 0; color: rgba(255, 255, 255, 0.6); font-size: 12rem; text-transform: uppercase; }
+
+.message { margin-top: 4rem; padding: 6rem 8rem; border-radius: 3rem; background-color: rgba(0, 0, 0, 0.2); }
+.messageOk { color: $ok; }
+.messageBad { color: $bad; }

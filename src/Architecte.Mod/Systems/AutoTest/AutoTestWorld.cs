@@ -314,19 +314,7 @@ namespace Architecte.Mod.Systems.AutoTest
         /// (+ Deleted so the definition itself is cleaned up), picked up by GenerateObjectsSystem
         /// (Modification1, runs while paused). Permanent and without Construction = a finished building.</summary>
         public static void CreateDefinition(EntityManager em, Placement p, int seed)
-        {
-            var e = em.CreateEntity(ComponentType.ReadWrite<CreationDefinition>(), ComponentType.ReadWrite<ObjectDefinition>(), ComponentType.ReadWrite<Updated>(), ComponentType.ReadWrite<Deleted>());
-            em.SetComponentData(e, new CreationDefinition { m_Prefab = p.Prefab, m_Flags = CreationFlags.Permanent, m_RandomSeed = seed });
-            var rot = quaternion.identity;
-            em.SetComponentData(e, new ObjectDefinition
-            {
-                m_ParentMesh = -1,
-                m_Position = p.Position,
-                m_Rotation = rot,
-                m_LocalPosition = p.Position,
-                m_LocalRotation = rot,
-            });
-        }
+            => global::Architecte.Mod.Systems.Placement.LotSpawner.CreateDefinition(em, p.Prefab, p.Position, quaternion.identity, seed, construction: false);
 
         /// <summary>Find each placement's building (same prefab, within 1.5 m) and count buildings by kind.</summary>
         public static string Match(EntityManager em, PrefabSystem ps, List<Row> rows, bool requireSameEntity)

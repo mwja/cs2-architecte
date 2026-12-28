@@ -52,6 +52,8 @@ export interface DraftDto {
   GeometryLevels: number[];
   /** true = podium/towers/setbacks (style default); false = purely vertical growth. */
   Stepped: boolean;
+  /** StyleOptions growth=natural: the zone spawner may also pick it. false/absent = place-only (Build in city). */
+  GrowNaturally?: boolean;
 }
 
 export interface LevelPreviewDto {

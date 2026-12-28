@@ -77,6 +77,13 @@ namespace Architecte.Mod
 
             updateSystem.UpdateBefore<ArchitectePrefabSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateBefore<ArchitecteLevelupRemapSystem, BuildingConstructionSystem>(SystemUpdatePhase.GameSimulation);
+            // Build in city (place-only designs + lot tool): see Systems/Placement.
+            updateSystem.UpdateAfter<Architecte.Mod.Systems.Placement.ArchitecteSpawnGateSystem, BuildingInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
+            updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityToolSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityUISystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateBefore<Architecte.Mod.Systems.Placement.LotSpawnSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
+            // Lot test harness: inert unless ModsData/Architecte/lottest.json exists.
+            updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.LotTestSystem>(SystemUpdatePhase.MainLoop);
             updateSystem.UpdateAt<ArchitecteDiagnosticsSystem>(SystemUpdatePhase.MainLoop);
             updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);
             updateSystem.UpdateAt<Architecte.Mod.Systems.UI.ArchitecteUISystem>(SystemUpdatePhase.UIUpdate);

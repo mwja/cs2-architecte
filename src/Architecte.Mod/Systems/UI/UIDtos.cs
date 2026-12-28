@@ -20,6 +20,8 @@ namespace Architecte.Mod.Systems.UI
         public int[] GeometryLevels { get; set; } = new int[0];
         /// <summary>True = podium/towers/setbacks (style default); false = purely vertical growth.</summary>
         public bool Stepped { get; set; } = true;
+        /// <summary>StyleOptions growth=natural: the zone spawner may also pick it. False = place-only (default).</summary>
+        public bool GrowNaturally { get; set; }
     }
 
     public sealed class LevelPreviewDto

@@ -141,6 +141,23 @@ namespace Architecte.Mod.Systems.UI
             _previewDirty = true;
         }
 
+        public bool IsPanelOpen => _panelOpen.Value;
+
+        /// <summary>"New design for this lot" from the Build-in-city tool: a fresh draft sized and zoned for the
+        /// picked lot, and the panel opened on it.</summary>
+        public void PresetDraftForLot(int width, int depth, ZoneKind zone, Density density)
+        {
+            var c = NewConfig();
+            c.Width = Clamp(width, MinWidth, MaxWidth);
+            c.Depth = Clamp(depth, MinDepth, MaxDepth);
+            c.Zone = zone;
+            c.Density = density;
+            ReplaceDraft(c);
+            _shareCode.Value = "";
+            _panelOpen.Value = true;
+            Status("Status.LotPreset", false, $"{c.Width}x{c.Depth}");
+        }
+
         private void NewDesign()
         {
             ReplaceDraft(NewConfig());
@@ -452,6 +469,7 @@ namespace Architecte.Mod.Systems.UI
                 Cells = cells,
                 GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
                 Stepped = !Architecte.Core.Styles.StyleBase.IsVertical(c),
+                GrowNaturally = Architecte.Core.Placement.GrowthPolicy.IsNatural(c),
             };
         }
 
@@ -472,6 +490,7 @@ namespace Architecte.Mod.Systems.UI
 
             if (dto.Stepped) c.StyleOptions.Remove(Architecte.Core.Styles.StyleBase.MassingOptionKey);
             else c.StyleOptions[Architecte.Core.Styles.StyleBase.MassingOptionKey] = Architecte.Core.Styles.StyleBase.MassingVertical;
+            Architecte.Core.Placement.GrowthPolicy.Set(c, dto.GrowNaturally);
 
             if (ulong.TryParse(dto.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
             {

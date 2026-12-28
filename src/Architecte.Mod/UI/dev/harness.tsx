@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import type { ModuleRegistry } from "cs2/modding";
 import register from "../src/index";
 import { startMockBackend } from "./mockBackend";
+import { startMockBuildTool } from "./mockBuildTool";
 
 const appended: { target: string; component: any }[] = [];
 const registry = {
@@ -12,6 +13,7 @@ const registry = {
 } as unknown as ModuleRegistry;
 
 startMockBackend();
+startMockBuildTool();
 register(registry);
 
 const App = () => (

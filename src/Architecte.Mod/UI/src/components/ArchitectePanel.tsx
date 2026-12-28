@@ -26,6 +26,8 @@ import { StatusLine } from "./StatusLine";
 import { Stepper } from "./Stepper";
 import { TextField } from "./TextField";
 import { useDraft } from "./useDraft";
+import { BuildInCityLauncher, BuildInCityView } from "./BuildInCity";
+import { BuildPhase, buildTool$ } from "buildTool";
 import styles from "../Architecte.module.scss";
 
 const ZONES = [ZoneKind.Residential, ZoneKind.Commercial, ZoneKind.Office, ZoneKind.Industrial, ZoneKind.MixedUse];
@@ -48,10 +50,16 @@ const ArchitectePanel = () => {
         header={<div className={styles.panelTitle}>{t("Title")}</div>}
         onClose={() => setPanelOpen(false)}
       >
-        {ready ? <Editor /> : <div className={styles.notReady}>{t("NotReady")}</div>}
+        {ready ? <Body /> : <div className={styles.notReady}>{t("NotReady")}</div>}
       </Panel>
     </div>
   );
+};
+
+/** The editor, or the "Build in city" view while that tool is active. */
+const Body = () => {
+  const buildTool = useValue(buildTool$);
+  return buildTool && buildTool.Phase !== BuildPhase.Off ? <BuildInCityView state={buildTool} /> : <Editor />;
 };
 
 const Editor = () => {
@@ -99,6 +107,7 @@ const Editor = () => {
 
   return (
     <Scrollable className={styles.scroll} vertical>
+      <BuildInCityLauncher />
       <Section
         title={t("Section.Design")}
         right={
@@ -171,6 +180,16 @@ const Editor = () => {
             onChange={(v) => set({ Stepped: v })}
           />
         )}
+        <Select<boolean>
+          label={t("Growth")}
+          value={draft.GrowNaturally === true}
+          options={[
+            { value: false, label: t("Growth.PlaceOnly") },
+            { value: true, label: t("Growth.Natural") },
+          ]}
+          onChange={(v) => set({ GrowNaturally: v })}
+        />
+        <div className={styles.hint}>{t(draft.GrowNaturally ? "Growth.NaturalHint" : "Growth.PlaceOnlyHint")}</div>
       </Section>
 
       <Section title={t("Section.Preview")}>
