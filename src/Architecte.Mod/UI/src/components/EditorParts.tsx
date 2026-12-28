@@ -4,7 +4,7 @@ import { useValue } from "cs2/api";
 import { Button, Tooltip } from "cs2/ui";
 import { PropsWithChildren, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { preview$, styles$ } from "bindings";
-import { CellFunction, Density, DraftDto, PreviewDto, ZoneKind, randomSeed, resizeCells } from "domain";
+import { CellFunction, Density, DraftDto, ParkingMode, PreviewDto, ZoneKind, convertForUnderground, defaultParkingMode, randomSeed, resizeCells } from "domain";
 import { hasEnglish, useT } from "l10n";
 import { parseTour, revealInScroll, uiTour$ } from "tour";
 import { Select, SelectOption } from "./Select";
@@ -44,15 +44,39 @@ export function useEditorModel() {
       return { ...d, GeometryLevels: next.sort((a, b) => a - b) };
     });
 
+  // Parking: the zone's default is re-picked on zone/density changes of an unsaved design until the player
+  // chooses Surface / Underground themselves (per draft revision, i.e. until New / Load replaces the draft).
+  const parkingTouched = useRef<{ rev?: number; touched: boolean }>({ touched: false });
+  if (draft && parkingTouched.current.rev !== draft.Revision) parkingTouched.current = { rev: draft.Revision, touched: false };
+  const withParking = (d: DraftDto, mode: ParkingMode): DraftDto =>
+    mode === ParkingMode.Underground
+      ? { ...d, ParkingMode: mode, BasementParking: (d.BasementParking ?? -1) > 0 ? d.BasementParking : -1, Cells: convertForUnderground(d.Cells, d.Width, d.Zone) }
+      : { ...d, ParkingMode: mode, BasementParking: 0 };
+  const setParking = (mode: ParkingMode) => {
+    parkingTouched.current.touched = true;
+    update((d) => (d.ParkingMode === mode ? d : withParking(d, mode)));
+  };
+  const setBasementLevels = (levels: number) => update((d) => ({ ...d, BasementParking: levels }));
+  const setZoneDensity = (patch: { Zone?: number; Density?: number }) =>
+    update((d) => {
+      const next = { ...d, ...patch };
+      if (parkingTouched.current.touched || d.Id) return next;
+      const mode = defaultParkingMode(next.Zone, next.Density);
+      if (mode === (d.ParkingMode ?? ParkingMode.Surface)) return next;
+      // Never repaint the player's cells implicitly: keep Surface if they painted parking or roads.
+      if (mode === ParkingMode.Underground && d.Cells.some((c) => c === CellFunction.Parking || c === CellFunction.Road)) return next;
+      return withParking(next, mode);
+    });
+
   const previewMatches = !!(draft && preview && preview.Width === draft.Width && preview.Depth === draft.Depth);
-  return { t, draft, update, flush, preview, previewMatches, styleList, styleName, set, resize, paint, toggleGeometry };
+  return { t, draft, update, flush, preview, previewMatches, styleList, styleName, set, resize, paint, toggleGeometry, setParking, setBasementLevels, setZoneDensity };
 }
 
 export type EditorModel = ReturnType<typeof useEditorModel>;
 
 /** Zone, density, style and (when the style has one) massing, two per row. */
 export const ZonePickers = ({ m }: { m: EditorModel }) => {
-  const { t, draft, styleList, styleName, set } = m;
+  const { t, draft, styleList, styleName, set, setZoneDensity } = m;
   if (!draft) return null;
   const styleOptions: SelectOption<string>[] = styleList.map((s) => ({ value: s.Id, label: styleName(s.Id) }));
   if (!styleOptions.some((o) => o.value === draft.StyleId)) styleOptions.push({ value: draft.StyleId, label: styleName(draft.StyleId) });
@@ -60,11 +84,11 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
   return (
     <div className={styles.pickers}>
       <div className={styles.pickerCol}>
-        <Select<number> label={t("Zone")} value={draft.Zone} options={ZONES.map((z) => ({ value: z, label: t(`Zone.${z}`) }))} onChange={(v) => set({ Zone: v })} />
+        <Select<number> label={t("Zone")} value={draft.Zone} options={ZONES.map((z) => ({ value: z, label: t(`Zone.${z}`) }))} onChange={(v) => setZoneDensity({ Zone: v })} />
         <Select<string> label={t("Style")} value={draft.StyleId} options={styleOptions} onChange={(v) => set({ StyleId: v })} />
       </div>
       <div className={styles.pickerCol}>
-        <Select<number> label={t("Density")} value={draft.Density} options={DENSITIES.map((d) => ({ value: d, label: t(`Density.${d}`) }))} onChange={(v) => set({ Density: v })} />
+        <Select<number> label={t("Density")} value={draft.Density} options={DENSITIES.map((d) => ({ value: d, label: t(`Density.${d}`) }))} onChange={(v) => setZoneDensity({ Density: v })} />
         {massing ? (
           <Select<boolean>
             label={t("Massing")}
@@ -102,22 +126,49 @@ export const GrowthPicker = ({ m }: { m: EditorModel }) => {
   );
 };
 
-/** Basement parking: Auto / Off / 1-3 levels (StyleOptions basementParking). */
-export const BasementPicker = ({ m }: { m: EditorModel }) => {
-  const { t, draft, set } = m;
+/** Parking: one choice per design, Surface lots or an Underground garage (core ParkingMode), as a two-button
+ * segmented control; the basement level count (Auto / 1-3) only shows for Underground. */
+export const ParkingPicker = ({ m }: { m: EditorModel }) => {
+  const { t, draft, setParking, setBasementLevels } = m;
   if (!draft) return null;
-  const value = draft.BasementParking ?? -1;
-  return (
-    <Tooltip tooltip={t("Basement.Tooltip")}>
-      <div>
-        <Select<number>
-          label={t("Basement")}
-          value={value}
-          options={[-1, 0, 1, 2, 3].map((v) => ({ value: v, label: v < 0 ? t("Basement.Auto") : v === 0 ? t("Basement.Off") : v === 1 ? t("Basement.Level1") : t("Basement.Levels", v) }))}
-          onChange={(v) => set({ BasementParking: v })}
-        />
-      </div>
+  const mode = draft.ParkingMode ?? ParkingMode.Surface;
+  const levels = (draft.BasementParking ?? -1) > 0 ? draft.BasementParking! : -1;
+  const segment = (value: ParkingMode, label: string, tooltip: string) => (
+    <Tooltip tooltip={tooltip}>
+      <Button
+        variant="flat"
+        selected={mode === value}
+        className={classNames(styles.segment, mode === value && styles.segmentSelected)}
+        onSelect={() => setParking(value)}
+      >
+        {label}
+      </Button>
     </Tooltip>
+  );
+  return (
+    <div className={styles.parkingPicker}>
+      <div className={styles.field}>
+        <div className={styles.fieldLabel}>{t("Parking")}</div>
+        <div className={styles.segmented}>
+          {segment(ParkingMode.Surface, t("Parking.Surface"), t("Parking.SurfaceTooltip"))}
+          {segment(ParkingMode.Underground, t("Parking.Underground"), t("Parking.UndergroundTooltip"))}
+        </div>
+      </div>
+      {mode === ParkingMode.Underground ? (
+        <Tooltip tooltip={t("Basement.Tooltip")}>
+          <div>
+            <Select<number>
+              label={t("Basement")}
+              value={levels}
+              options={[-1, 1, 2, 3].map((v) => ({ value: v, label: v < 0 ? t("Basement.Auto") : v === 1 ? t("Basement.Level1") : t("Basement.Levels", v) }))}
+              onChange={(v) => setBasementLevels(v)}
+            />
+          </div>
+        </Tooltip>
+      ) : (
+        <div className={styles.hint}>{t("Parking.SurfaceHint")}</div>
+      )}
+    </div>
   );
 };
 
@@ -140,8 +191,9 @@ export const SeedRow = ({ m }: { m: EditorModel }) => {
 const fmt = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
 /** Rendered preview + one line per shown level (L1 / L3 / L5): floors, height, households or jobs, parking. */
-export const PreviewCard = ({ preview, zone }: { preview: PreviewDto | null; zone: number }) => {
+export const PreviewCard = ({ preview, zone, parkingMode }: { preview: PreviewDto | null; zone: number; parkingMode?: number }) => {
   const t = useT();
+  const underground = parkingMode === ParkingMode.Underground;
   const shown = (preview?.Levels ?? []).filter((l) => l.Level === 1 || l.Level === 3 || l.Level === 5);
   const basementTop = preview?.Levels?.find((l) => l.Level === 5)?.BasementParking ?? 0;
   return (
@@ -160,12 +212,15 @@ export const PreviewCard = ({ preview, zone }: { preview: PreviewDto | null; zon
         </div>
       )}
       {preview && (
-        <Tooltip tooltip={t("ParkingSpotsTooltip")}>
-          <div className={classNames(styles.parkingLine, preview.ParkingSpots > 0 || basementTop > 0 ? undefined : styles.dim)}>
-            {preview.ParkingSpots > 0 || basementTop > 0
-              ? `${t("ParkingSpots")}: ` +
-                [preview.ParkingSpots > 0 ? String(preview.ParkingSpots) : "", basementTop > 0 ? t("Basement.Line", basementTop, preview.BasementLevels ?? 1) : ""].filter((x) => x).join(" + ")
-              : t("ParkingSpotsShort")}
+        <Tooltip tooltip={t(underground ? "Parking.UndergroundTooltip" : "ParkingSpotsTooltip")}>
+          <div className={classNames(styles.parkingLine, (underground ? basementTop : preview.ParkingSpots) > 0 ? undefined : styles.dim)}>
+            {underground
+              ? basementTop > 0
+                ? `${t("ParkingSpots")}: ${t("Parking.UndergroundLine", basementTop, preview.BasementLevels ?? 1)}`
+                : t("Parking.UndergroundNone")
+              : preview.ParkingSpots > 0
+                ? `${t("ParkingSpots")}: ${t("Parking.SurfaceLine", preview.ParkingSpots)}`
+                : t("ParkingSpotsShort")}
           </div>
         </Tooltip>
       )}

@@ -88,6 +88,12 @@ namespace Architecte.Mod.Systems.AutoTest
             draft.Seed = 4242;
             draft.LayoutMode = LayoutMode.Auto;
             draft.Cells = null;
+            // Parking mode explicitly (buildNewParking), else the zone default, like the panel's Parking toggle.
+            var parking = string.Equals(m_Options.BuildNewParking, "underground", StringComparison.OrdinalIgnoreCase) ? Architecte.Core.Layout.ParkingMode.Underground
+                : string.Equals(m_Options.BuildNewParking, "surface", StringComparison.OrdinalIgnoreCase) ? Architecte.Core.Layout.ParkingMode.Surface
+                : Architecte.Core.Layout.ParkingModes.DefaultFor(draft.Zone, draft.Density);
+            Architecte.Core.Layout.ParkingModes.Set(draft, parking);
+            m_Result.Fact("buildNew.parking", parking.ToString());
             main.SetDraftConfig(draft);
             var built = ui.BuildDraft();
             m_NewConfigId = ui.LastBuiltConfigId;

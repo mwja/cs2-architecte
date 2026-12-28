@@ -18,13 +18,20 @@ export interface GridPainterProps {
   onPaint: (index: number, fn: CellFunction) => void;
   /** Smaller cells, the paint hint as a tooltip on the palette instead of a line of text. */
   compact?: boolean;
+  /** Underground parking: no Parking brush (surface lots are not allowed). */
+  hideParking?: boolean;
 }
 
 /** W x D clickable grid. Row z = 0 (the road side) is drawn at the bottom. Left click/drag paints the brush,
  * right click/drag clears to auto. */
-export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChange, onPaint, compact }: GridPainterProps) => {
+export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChange, onPaint, compact, hideParking }: GridPainterProps) => {
   const t = useT();
   const painting = useRef<CellFunction | null>(null);
+  const palette = hideParking ? CELL_STYLES.filter((s) => s.fn !== CellFunction.Parking) : CELL_STYLES;
+
+  useEffect(() => {
+    if (hideParking && brush === CellFunction.Parking) onBrushChange(CellFunction.Building);
+  }, [hideParking, brush]);
 
   useEffect(() => {
     const stop = () => (painting.current = null);
@@ -39,7 +46,7 @@ export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChang
   const onDown = (index: number) => (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const fn = e.button === 2 ? CellFunction.Empty : brush;
+    const fn = e.button === 2 ? CellFunction.Empty : hideParking && brush === CellFunction.Parking ? CellFunction.Building : brush;
     painting.current = fn;
     paint(index, fn);
   };
@@ -80,7 +87,7 @@ export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChang
   return (
     <div className={styles.painter}>
       <div className={styles.palette}>
-        {CELL_STYLES.map((s) => (
+        {palette.map((s) => (
           <Tooltip key={s.fn} tooltip={compact ? `${t(`Cell.${s.fn}`)}. ${t("PaintHint")}` : t(`Cell.${s.fn}`)}>
             <div
               className={classNames(styles.brush, compact && styles.brushCompact, brush === s.fn && styles.brushSelected)}

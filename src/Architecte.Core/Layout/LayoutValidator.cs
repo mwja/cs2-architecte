@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Architecte.Core.Config;
 
 namespace Architecte.Core.Layout
 {
@@ -37,6 +38,9 @@ namespace Architecte.Core.Layout
         PlazaNotPublic = 22,
         /// <summary>Parking cells but no Road cell: the parking is plain paving, no parking spots in game.</summary>
         ParkingWithoutRoad = 23,
+        /// <summary>Underground parking mode, but the layout has Parking cells: they are built as open space
+        /// (<see cref="ParkingModes.ReplacementFor"/>), no surface spots.</summary>
+        ParkingIgnoredUnderground = 24,
     }
 
     public sealed class LayoutIssue
@@ -119,6 +123,22 @@ namespace Architecte.Core.Layout
         }
 
         public static bool IsDefined(CellFunction f) => f >= CellFunction.Empty && f <= CellFunctionExtensions.MaxDefined;
+
+        /// <summary>Validate for a parking mode. Surface = <see cref="Validate(LotLayout)"/>. Underground: Parking cells are
+        /// checked as the open space the generator builds instead (<see cref="ParkingModes.ReplaceParking"/>), with one
+        /// <see cref="LayoutIssueKind.ParkingIgnoredUnderground"/> warning; no surface-parking rule applies.</summary>
+        public static List<LayoutIssue> Validate(LotLayout layout, ParkingMode mode, ZoneKind zone)
+        {
+            if (layout == null) throw new ArgumentNullException(nameof(layout));
+            if (mode == ParkingMode.Surface || layout.Count(CellFunction.Parking) == 0) return Validate(layout);
+            var first = Array.IndexOf(layout.ToArray(), CellFunction.Parking);
+            var converted = layout.Clone();
+            ParkingModes.ReplaceParking(converted, zone);
+            var issues = Validate(converted);
+            issues.Add(new LayoutIssue(LayoutIssueKind.ParkingIgnoredUnderground, LayoutIssueSeverity.Warning,
+                ParkingModes.IgnoredParkingMessage, first % layout.Width, first / layout.Width));
+            return issues;
+        }
 
         public static List<LayoutIssue> Validate(LotLayout layout)
         {
