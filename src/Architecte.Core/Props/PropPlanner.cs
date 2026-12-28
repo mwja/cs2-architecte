@@ -22,6 +22,8 @@ namespace Architecte.Core.Props
         public bool Ground { get; set; } = true;
         public bool Roof { get; set; } = true;
         public bool Facade { get; set; } = true;
+        /// <summary>Hedges / fences along the lot boundary (net lanes in game).</summary>
+        public bool Boundaries { get; set; } = true;
         /// <summary>Tile world sizes decide the facade bay rhythm (entrance position). Default: the standard atlas.</summary>
         public IAtlasLayout? Atlas { get; set; }
     }
@@ -29,11 +31,24 @@ namespace Architecte.Core.Props
     /// <summary>Planned props of one design, per building level.</summary>
     public sealed class PropPlan
     {
-        public static readonly PropPlan Empty = new PropPlan(new[] { new PropPlacement[0], new PropPlacement[0], new PropPlacement[0], new PropPlacement[0], new PropPlacement[0] });
+        public static readonly PropPlan Empty = new PropPlan(new[] { new PropPlacement[0], new PropPlacement[0], new PropPlacement[0], new PropPlacement[0], new PropPlacement[0] },
+            new BoundarySegment[0]);
 
         private readonly PropPlacement[][] _levels;
+        private readonly BoundarySegment[] _segments;
 
-        internal PropPlan(PropPlacement[][] levels) { _levels = levels; }
+        internal PropPlan(PropPlacement[][] levels, BoundarySegment[] segments) { _levels = levels; _segments = segments; }
+
+        /// <summary>Hedge / fence runs shown at a building level 1..5 (see <see cref="BoundaryPlanner"/>).</summary>
+        public IReadOnlyList<BoundarySegment> SegmentsForLevel(int level)
+        {
+            var l = System.Math.Max(1, System.Math.Min(5, level));
+            var list = new List<BoundarySegment>();
+            foreach (var s in _segments) if (s.MinLevel <= l) list.Add(s);
+            return list;
+        }
+
+        public IReadOnlyList<BoundarySegment> AllSegments => _segments;
 
         /// <summary>Everything shown at a building level 1..5.</summary>
         public IReadOnlyList<PropPlacement> ForLevel(int level) => _levels[System.Math.Max(1, System.Math.Min(5, level)) - 1];
@@ -48,8 +63,8 @@ namespace Architecte.Core.Props
     /// <para>Rules (ground props are planned once for all levels and gated by <see cref="PropPlacement.MinLevel"/>,
     /// so a building only gains props as it levels up; roof and facade props follow each level's massing):</para>
     /// <list type="bullet">
-    /// <item>Garden: two trees on a jittered 2x2 grid (diagonal pair), shrubs in the other quarters; hedge pieces
-    /// along the street on front-row gardens from level 3.</item>
+    /// <item>Garden: two trees on a jittered 2x2 grid (diagonal pair), shrubs in the other quarters (hedges and
+    /// fences along the lot edge come from <see cref="BoundaryPlanner"/> as lane segments).</item>
     /// <item>Courtyard (per connected group): residential/mixed get a playground set (swing from 3 cells, slide
     /// from 4), a tree per cell (first always, others 60%), benches facing the cell centre, a picnic table from 3
     /// cells, a bin from 2.</item>
@@ -110,7 +125,8 @@ namespace Architecte.Core.Props
                 if (list.Count > o.MaxPerLot) list.RemoveRange(o.MaxPerLot, list.Count - o.MaxPerLot);
                 levels[l - 1] = list.ToArray();
             }
-            return new PropPlan(levels);
+            var segments = o.Boundaries ? BoundaryPlanner.Plan(cfg, layout, massingByLevel, o.Atlas).ToArray() : new BoundarySegment[0];
+            return new PropPlan(levels, segments);
         }
 
         // ================================================================ ground
@@ -334,9 +350,7 @@ namespace Architecte.Core.Props
                     if (trees < 2 && pl.TryAdd(kind, px, pz, yaw, trees == 0 ? 1 : 2, r, age)) { trees++; continue; }
                     pl.TryAdd(PropKind.Shrub, px, pz, yaw, t < 3 ? 1 : 3, r);
                 }
-                if (z == 0)
-                    for (var h = 0; h < 2; h++)
-                        pl.TryAdd(PropKind.Hedge, ox + 2f + 4f * h, oz + 1.3f, 90f, 3, r);
+                // (hedges along the lot edge are net lanes now: BoundaryPlanner)
             }
 
             foreach (var comp in LayoutGrid.Components(layout, f => f == CellFunction.Walkway))

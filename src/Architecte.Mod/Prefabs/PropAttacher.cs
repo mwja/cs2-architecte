@@ -31,7 +31,7 @@ namespace Architecte.Mod.Prefabs
         /// "props" style option).</summary>
         public static PropPlan Plan(GeneratedBuilding gen)
         {
-            if (!PropCatalog.Enabled || !PropCatalog.Ready || gen == null) return null;
+            if (!PropCatalog.Enabled || !(PropCatalog.Ready || BoundaryCatalog.Ready) || gen == null) return null;
             try { return PropPlanner.Plan(gen); }
             catch (Exception e)
             {
@@ -88,6 +88,50 @@ namespace Architecte.Mod.Prefabs
                 else so.m_SubObjects = infos;
             }
             else if (infos != null) prefab.AddComponent<ObjectSubObjects>().m_SubObjects = infos;
+            ApplyBoundaries(prefab, plan, level, space, zone);
+        }
+
+        /// <summary>Hedge / fence runs -> fence-type lanes APPENDED to the prefab's ObjectSubLanes.
+        /// ORDER MATTERS: SiteLaneBuilder.Apply (called just before, in DesignRegistrar) owns ObjectSubLanes and
+        /// resets it to the parking lanes (or removes it) on every registration, so appending here never doubles
+        /// up. Node indices start above the parking lanes' (an object sub-lane's node index is a PathNode of the
+        /// building, LaneSystem.cs:4584; sharing one with a parking lane would join unrelated lanes). Runs that
+        /// share a node index are joined corners/continuations, like vanilla's hedge lanes. Lanes are generic:
+        /// Game.Net.LaneSystem builds object lanes for ANY object with a SubLane buffer that is Updated
+        /// (owner query LaneSystem.cs:9268, object branch :698-760), which is how our parking lanes already work
+        /// for LotSpawner-placed buildings.</summary>
+        private static void ApplyBoundaries(BuildingPrefab prefab, PropPlan plan, int level, BuildingSpace space, ZoneInfo zone)
+        {
+            if (plan == null || !BoundaryCatalog.Ready) return;
+            var segs = plan.SegmentsForLevel(level);
+            if (segs.Count == 0) return;
+            var theme = PropCatalog.ThemeKey(zone?.Theme);
+            var existing = prefab.TryGet<ObjectSubLanes>(out var sl) && sl.m_SubLanes != null ? sl.m_SubLanes : new ObjectSubLaneInfo[0];
+            var baseNode = 0;
+            foreach (var l in existing) if (l != null) baseNode = math.max(baseNode, math.cmax(l.m_NodeIndex) + 1);
+            var list = new List<ObjectSubLaneInfo>(existing);
+            int added = 0, skipped = 0;
+            foreach (var s in segs)
+            {
+                var lane = BoundaryCatalog.Pick(s.Kind, theme, s.Variant);
+                if (lane == null) { skipped++; continue; }
+                var a = space.Point(s.Start); var d = space.Point(s.End);
+                float3 fa = new float3(a.x, 0f, a.z), fd = new float3(d.x, 0f, d.z);
+                list.Add(new ObjectSubLaneInfo
+                {
+                    m_LanePrefab = lane,
+                    m_BezierCurve = new Colossal.Mathematics.Bezier4x3(fa, math.lerp(fa, fd, 1f / 3f), math.lerp(fa, fd, 2f / 3f), fd),
+                    m_NodeIndex = new int2(baseNode + s.StartNode, baseNode + s.EndNode),
+                    m_ParentMesh = new int2(-1, -1),
+                });
+                added++;
+            }
+            if (added == 0) return;
+            if (sl == null) sl = prefab.AddComponent<ObjectSubLanes>();
+            sl.m_SubLanes = list.ToArray();
+            if (level == 5)
+                Mod.Log.Info($"[Architecte]   {prefab.name}: {added} boundary lanes at level 5 ({segs[0].Kind} -> '{BoundaryCatalog.Pick(segs[0].Kind, theme, segs[0].Variant)?.name}', node base {baseNode}, after {existing.Length} site lanes)" +
+                             (skipped > 0 ? $"; {skipped} skipped (no lane prefab)" : ""));
         }
 
         public static string Describe(IReadOnlyList<PropPlacement> props)

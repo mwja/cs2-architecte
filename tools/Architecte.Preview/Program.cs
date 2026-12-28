@@ -147,7 +147,8 @@ static void RenderProps(string path, GeneratedBuilding b, TextureImage albedo, f
         r.Draw(b.ForLevel(levels[i]).Lod0!, albedo, off);
         var props = plan.ForLevel(levels[i]);
         r.Draw(PropMarkers.Build(props), null, off);
-        counts.Add($"L{levels[i]}: {props.Count} (" + string.Join(", ", props.GroupBy(p => p.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) + ")");
+        r.Draw(PropMarkers.BuildSegments(plan.SegmentsForLevel(levels[i])), null, off);
+        counts.Add($"L{levels[i]}: {props.Count} + {plan.SegmentsForLevel(levels[i]).Count} seg (" + string.Join(", ", props.GroupBy(p => p.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) + ")");
     }
     PngWriter.WriteFile(r.Resolve(), path);
     Console.WriteLine("   props " + string.Join(" | ", counts));
@@ -157,5 +158,6 @@ static void RenderProps(string path, GeneratedBuilding b, TextureImage albedo, f
     big.DrawGround(-30, -30, lotW + 30, lotD + 30, ThumbnailRenderer.GroundColour);
     big.Draw(b.ForLevel(5).Lod0!, albedo, new Vec3(0, 0, 0));
     big.Draw(PropMarkers.Build(plan.ForLevel(5)), null, new Vec3(0, 0, 0));
+    big.Draw(PropMarkers.BuildSegments(plan.SegmentsForLevel(5)), null, new Vec3(0, 0, 0));
     PngWriter.WriteFile(big.Resolve(), path.Replace("_props.png", "_props_L5.png"));
 }

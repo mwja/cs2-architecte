@@ -48,6 +48,22 @@ namespace Architecte.Preview
             return m;
         }
 
+        /// <summary>Hedge / fence runs as thin walls (hedges green, fences grey).</summary>
+        public static MeshData BuildSegments(IReadOnlyList<BoundarySegment> segments)
+        {
+            var m = new MeshData();
+            foreach (var s in segments)
+            {
+                var hedge = s.Kind == BoundaryKind.Hedge;
+                var c = hedge ? new Rgba32(50, 120, 40) : new Rgba32(150, 150, 160);
+                float h = hedge ? 1.1f : 1.6f, t = hedge ? 0.35f : 0.08f;
+                float x0 = System.Math.Min(s.Start.X, s.End.X), x1 = System.Math.Max(s.Start.X, s.End.X);
+                float z0 = System.Math.Min(s.Start.Z, s.End.Z), z1 = System.Math.Max(s.Start.Z, s.End.Z);
+                Box(m, (x0 + x1) * 0.5f, (z0 + z1) * 0.5f, (x1 - x0) * 0.5f + t, (z1 - z0) * 0.5f + t, 0f, h, c);
+            }
+            return m;
+        }
+
         private static float Height(PropKind k)
         {
             switch (k)

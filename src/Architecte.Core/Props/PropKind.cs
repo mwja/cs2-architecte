@@ -10,6 +10,7 @@ namespace Architecte.Core.Props
         TreeDeciduous = 0,
         TreeConifer = 1,
         Shrub = 2,
+        /// <summary>Not planned any more (hedges are lane segments: <see cref="BoundaryPlanner"/>); kept for numbering.</summary>
         Hedge = 3,
         Bench = 4,
         Swing = 5,

@@ -154,6 +154,8 @@ namespace Architecte.Mod.Systems
             PropCatalog.Enabled = Mod.Settings == null || Mod.Settings.GenerateProps;
             try { if (PropCatalog.Enabled) PropCatalog.Read(EntityManager, m_PrefabSystem); else Mod.Log.Info("[Architecte] Props off in settings"); }
             catch (Exception e) { PropCatalog.Enabled = false; Mod.Log.Warn(e, "[Architecte] Reading prop prefabs failed; props disabled"); }
+            try { if (PropCatalog.Enabled) BoundaryCatalog.Read(EntityManager, m_PrefabSystem); }
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading hedge/fence lane prefabs failed; no boundary lanes"); }
 
             MainTemplate = FindVanillaMainTemplate();
             Mod.Log.Info($"[Architecte] Main surface template: {MainTemplate}");
