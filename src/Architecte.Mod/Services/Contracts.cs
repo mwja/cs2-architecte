@@ -39,6 +39,8 @@ namespace Architecte.Mod.Services
         public byte[] Cells { get; set; } = Array.Empty<byte>();
         public List<LevelPreview> Levels { get; set; } = new List<LevelPreview>();
         public List<string> Warnings { get; set; } = new List<string>();
+        /// <summary>Parking spots from Road + Parking cells (two per served parking cell).</summary>
+        public int ParkingSpots { get; set; }
         /// <summary>coui:// URL of a rendered image of the draft, or null.</summary>
         public string? ImageUrl { get; set; }
     }

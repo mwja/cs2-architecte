@@ -179,6 +179,13 @@ const Editor = () => {
         ) : (
           <div className={styles.dim}>{t("PreviewNone")}</div>
         )}
+        {preview && (
+          <Tooltip tooltip={t("ParkingSpotsTooltip")}>
+            <div className={preview.ParkingSpots > 0 ? undefined : styles.dim}>
+              {preview.ParkingSpots > 0 ? `${t("ParkingSpots")}: ${preview.ParkingSpots}` : t("ParkingSpotsNone")}
+            </div>
+          </Tooltip>
+        )}
       </Section>
 
       <Section title={t("Section.Levels")}>

@@ -40,6 +40,8 @@ namespace Architecte.Mod.Systems.UI
         public LevelPreviewDto[] Levels { get; set; } = new LevelPreviewDto[0];
         public string[] Warnings { get; set; } = new string[0];
         public string Error { get; set; } = "";
+        /// <summary>Parking spots from Road + Parking cells (two per parking cell next to a road).</summary>
+        public int ParkingSpots { get; set; }
         /// <summary>coui:// URL of the rendered draft (geometry levels side by side), "" when none.</summary>
         public string Image { get; set; } = "";
     }

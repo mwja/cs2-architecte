@@ -31,10 +31,20 @@ namespace Architecte.Mod.Systems.AutoTest
         public bool RunOnce;
         public bool VanillaComparison = true;
         public bool CloseUps = true;
+        /// <summary>Turn the experimental site lanes on for this boot (read at registration, before the run).</summary>
+        public bool SiteLanes;
         /// <summary>Minimum frames to wait after each camera move before capturing (meshes stream in async).</summary>
         public int ShotMinFrames = 150;
         public int ShotMaxFrames = 1200;
         public int FirstShotMinFrames = 300;
+
+        /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
+        public static bool WantsSiteLanes()
+        {
+            if (!Exists()) return false;
+            var o = Load(out _);
+            return o.Enabled && o.SiteLanes;
+        }
 
         public static bool Exists()
         {
@@ -80,6 +90,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.RunOnce = Bool(root, "runOnce", o.RunOnce);
                 o.VanillaComparison = Bool(root, "vanillaComparison", o.VanillaComparison);
                 o.CloseUps = Bool(root, "closeUps", o.CloseUps);
+                o.SiteLanes = Bool(root, "siteLanes", o.SiteLanes);
                 o.ShotMinFrames = Math.Max(10, (int)(Num(root, "shotMinFrames", o.ShotMinFrames) ?? o.ShotMinFrames));
                 o.ShotMaxFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "shotMaxFrames", o.ShotMaxFrames) ?? o.ShotMaxFrames));
                 o.FirstShotMinFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "firstShotMinFrames", o.FirstShotMinFrames) ?? o.FirstShotMinFrames));
@@ -91,7 +102,7 @@ namespace Architecte.Mod.Systems.AutoTest
         public override string ToString() =>
             $"enabled={Enabled} map={(Map ?? "<first vanilla>")} designs={(Designs == null || Designs.Count == 0 ? "<all>" : string.Join(",", Designs))} " +
             $"levels=[{string.Join(",", Levels)}] quitWhenDone={QuitWhenDone} saveLoadTest={SaveLoadTest} timeOfDay={(TimeOfDay?.ToString() ?? "-")} " +
-            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames}";
+            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames}";
 
         private static bool Bool(JsonValue o, string key, bool def)
         {

@@ -10,6 +10,8 @@ export enum CellFunction {
   Courtyard = 4,
   Garden = 5,
   Plaza = 6,
+  /** Driveway: real car lanes in game; parking cells next to it become 2 spots each. */
+  Road = 7,
 }
 
 export enum ZoneKind {
@@ -70,6 +72,8 @@ export interface PreviewDto {
   Warnings: string[];
   /** Non-empty when the previewer threw. */
   Error: string;
+  /** Parking spots from Road + Parking cells (two per parking cell next to a road). */
+  ParkingSpots: number;
   /** coui:// URL of the rendered draft (geometry levels side by side), "" when none. */
   Image: string;
 }

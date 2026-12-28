@@ -392,7 +392,19 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Fact("oursPlaced", oursPlaced);
             foreach (var row in m_Rows)
                 foreach (var p in row.Items)
-                    AutoTestResult.Info((p.Building != Entity.Null ? "  found   " : "  MISSING ") + AutoTestWorld.DescribePrefab(EntityManager, p));
+                    AutoTestResult.Info((p.Building != Entity.Null ? "  found   " : "  MISSING ") + AutoTestWorld.DescribePrefab(EntityManager, p)
+                        + (p.Building != Entity.Null ? " | " + AutoTestLanes.Describe(EntityManager, p.Building) : ""));
+            int parkingLanes = 0, linked = 0, slots = 0;
+            foreach (var row in m_Rows)
+                foreach (var p in row.Items)
+                {
+                    if (!p.Ours || p.Building == Entity.Null) continue;
+                    var c = AutoTestLanes.Count(EntityManager, p.Building);
+                    parkingLanes += c.Parking; linked += c.ParkingLinkedOwnCar; slots += c.Slots;
+                }
+            m_Result.Fact(reload ? "oursParkingLanesAfterReload" : "oursParkingLanes", parkingLanes);
+            m_Result.Fact(reload ? "oursParkingLinkedAfterReload" : "oursParkingLinked", linked);
+            m_Result.Fact(reload ? "oursParkingSlotsAfterReload" : "oursParkingSlots", slots);
             AutoTestResult.Info($"meshes: loaded={m_BatchMeshSystem.loadedMeshCount} loadingRemaining={m_BatchMeshSystem.loadingRemaining} memory={m_BatchMeshSystem.totalSizeInMemory / (1024 * 1024)} MiB");
             QueueShots(reload);
             Enter(Phase.Shots);

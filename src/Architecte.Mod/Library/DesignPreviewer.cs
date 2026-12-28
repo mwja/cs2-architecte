@@ -31,6 +31,7 @@ namespace Architecte.Mod.Library
 
                 var gen = DesignRegistrar.Generator.Generate(cfg, DesignRegistrar.Options(cfg, zone, meshes: true, lods: false));
                 p.Cells = gen.Layout.ToArray().Select(c => (byte)c).ToArray();
+                p.ParkingSpots = gen.ParkingSpots;
                 for (var level = 1; level <= 5; level++)
                 {
                     var g = gen.ForLevel(level);

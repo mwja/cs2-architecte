@@ -20,6 +20,11 @@ namespace Architecte.Mod
         [SettingsUISection(kSection, kGroupDev)]
         public bool RegisterTestBuilding { get; set; }
 
+        /// <summary>EXPERIMENTAL, read at boot: give Road / Parking cells real car lanes and parking lanes in game.
+        /// Off by default until the in-game connection to the street is verified (see LaneCatalog / SiteLaneBuilder).</summary>
+        [SettingsUISection(kSection, kGroupDev)]
+        public bool SiteLanes { get; set; }
+
         /// <summary>Writes the sample designs to the library (and registers them right away once the game has loaded).</summary>
         [SettingsUISection(kSection, kGroupDev)]
         [SettingsUIButton]
@@ -29,7 +34,7 @@ namespace Architecte.Mod
         [SettingsUISection(kSection, kGroupDev)]
         public string Status => Mod.Status;
 
-        public override void SetDefaults() { RegisterTestBuilding = false; }
+        public override void SetDefaults() { RegisterTestBuilding = false; SiteLanes = false; }
     }
 
     public class LocaleEN : IDictionarySource
@@ -47,6 +52,9 @@ namespace Architecte.Mod
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RegisterTestBuilding)), "Register the test building" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.RegisterTestBuilding)),
                     "Development check: adds a plain brick test box (2x2 lot, levels 1 to 5, red door facing the road) to the residential medium zones. Takes effect after restarting the game." },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.SiteLanes)), "Experimental: lanes for road and parking cells" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.SiteLanes)),
+                    "Gives Road cells real two-way car lanes and Parking cells two parking spaces each, so citizens' cars can park on the lot. Experimental: if the lanes don't connect to the street, cars going to these buildings may fail to find a route. Takes effect after restarting the game." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.AddSampleDesigns)), "Add sample designs" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.AddSampleDesigns)),
                     "Adds four sample buildings to your design library: brick apartments (residential medium), a podium mixed-use block (mixed use), a terrace tower (residential high) and a podium office (office high). They can grow in those zones straight away. Pressing it again just refreshes them." },

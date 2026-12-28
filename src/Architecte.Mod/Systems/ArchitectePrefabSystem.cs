@@ -132,6 +132,10 @@ namespace Architecte.Mod.Systems
             Mod.Log.Info(sb.ToString());
             LogZoneMapping(zones);
             ReadCompanyWorkers();
+            SiteLaneBuilder.Enabled = (Mod.Settings != null && Mod.Settings.SiteLanes) || AutoTest.AutoTestOptions.WantsSiteLanes();
+            Mod.Log.Info($"[Architecte] Site lanes (road/parking cells -> game lanes): {(SiteLaneBuilder.Enabled ? "ON" : "off")}");
+            try { LaneCatalog.Read(EntityManager, m_PrefabSystem, logDiagnostics: true); }
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading lane prefabs failed; site lanes disabled"); }
 
             MainTemplate = FindVanillaMainTemplate();
             Mod.Log.Info($"[Architecte] Main surface template: {MainTemplate}");

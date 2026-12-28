@@ -124,6 +124,10 @@ namespace Architecte.Mod.Prefabs
             var massingByLevel = new BuildingMassing[5];
             for (var i = 0; i < 5; i++) massingByLevel[i] = gen.ForLevel(i + 1).Massing;
 
+            var siteLanes = SiteLaneBuilder.Build(gen.Site, space, out var siteSummary);
+            if (siteSummary != null) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {siteSummary}");
+            else if (gen.Site.HasLanes) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {gen.ParkingSpots} parking spots planned; in-game lanes off (setting 'Experimental: lanes for road and parking cells')");
+
             foreach (var zone in zones)
             {
                 var stats = zone == zones[0] ? gen.Stats
@@ -152,6 +156,7 @@ namespace Architecte.Mod.Prefabs
                         prefab = Systems.ArchitectePrefabSystem.CreateBuildingPrefab(RegisteredDesign.PrefabName(variantId, level), zone.Prefab, (byte)level, cfg.Width, cfg.Depth, render);
                         SetIcon(prefab, cfg.Id);
                         ApplyProperties(prefab, zone, st);
+                        SiteLaneBuilder.Apply(prefab, siteLanes);
                         if (!prefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");
                         design.Levels[level - 1] = prefab;
                         r.Created++;
@@ -161,6 +166,7 @@ namespace Architecte.Mod.Prefabs
                         prefab.m_Meshes = new[] { new ObjectMeshInfo { m_Mesh = render, m_Position = float3.zero, m_Rotation = quaternion.identity } };
                         SetIcon(prefab, cfg.Id);
                         ApplyProperties(prefab, zone, st);
+                        SiteLaneBuilder.Apply(prefab, siteLanes);
                         r.ToUpdate.Add(prefab);
                         r.Updated++;
                     }

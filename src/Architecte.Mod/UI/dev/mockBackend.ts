@@ -34,7 +34,16 @@ function preview(d: DraftDto): PreviewDto {
     const floors = (d.Density + 1) * 2 + L;
     return { Level: L, HeightMeters: floors * 3.2, Floors: floors, Households: d.Zone === 0 ? built * floors * 2 : 0, Jobs: d.Zone === 0 ? 0 : built * floors * 3, Triangles: 800 + built * floors * 40 };
   });
-  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", Image: "mock-preview.png" };
+  // Same rule as the core SiteLanes planner (simplified): 2 spots per parking cell 4-adjacent to a road cell.
+  const at = (x: number, z: number) => (x >= 0 && z >= 0 && x < d.Width && z < d.Depth ? cells[z * d.Width + x] : -1);
+  let ParkingSpots = 0;
+  cells.forEach((c, i) => {
+    const x = i % d.Width, z = Math.floor(i / d.Width);
+    if (c === CellFunction.Parking && [at(x - 1, z), at(x + 1, z), at(x, z - 1), at(x, z + 1)].includes(CellFunction.Road)) ParkingSpots += 2;
+  });
+  if (cells.includes(CellFunction.Parking) && !cells.includes(CellFunction.Road))
+    warnings.push("Warning: Parking without a road is just paving: paint Road cells from the street to it to get parking spots.");
+  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, Image: "mock-preview.png" };
 }
 
 export function startMockBackend() {

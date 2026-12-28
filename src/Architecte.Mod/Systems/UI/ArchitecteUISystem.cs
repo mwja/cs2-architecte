@@ -520,6 +520,7 @@ namespace Architecte.Mod.Systems.UI
                     .ToArray(),
                 Warnings = (p.Warnings ?? new List<string>()).ToArray(),
                 Error = "",
+                ParkingSpots = p.ParkingSpots,
                 Image = p.ImageUrl ?? "",
             };
         }
