@@ -107,7 +107,20 @@ namespace Architecte.Mod.Systems.AutoTest
         public bool DumpThenContinue;
         public bool AnyDump => DumpByComponent.Count > 0 || DumpPrefabs.Count > 0;
 
-        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew;
+        /// <summary>"services": build each of <see cref="ServiceTypes"/> through its toolbar shortcut tile and the New
+        /// building flow on an unzoned road, check the cloned prefab, cost, toolbar entry, grid connection
+        /// (Systems/AutoTest/AutoTestSystem.Services.cs).</summary>
+        public bool Services;
+        public List<string> ServiceTypes = new List<string> { "police", "fire", "clinic", "power-solar" };
+        public int ServicesWidth = 4, ServicesDepth = 4;
+        public int ServicesPowerWidth = 8, ServicesPowerDepth = 6;
+        /// <summary>Simulated frames after the last service building before the electricity checks.</summary>
+        public int ServicesSimFrames = 1500;
+        /// <summary>uiTour: also the city service steps (police menu with the Architecte tile, the tile's preset
+        /// designer, the built police station with its inspector).</summary>
+        public bool UiTourServices = true;
+
+        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
         public static bool WantsSiteLanes()
@@ -182,7 +195,16 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
                 o.BuildNewParking = Str(root, "buildNewParking") ?? o.BuildNewParking;
                 o.LoadSave = Str(root, "loadSave");
+                o.Services = Bool(root, "services", o.Services);
+                var st = StrList(root["serviceTypes"]);
+                if (st.Count > 0) o.ServiceTypes = st;
+                o.ServicesWidth = Math.Max(1, Math.Min(8, (int)(Num(root, "servicesWidth", o.ServicesWidth) ?? o.ServicesWidth)));
+                o.ServicesDepth = Math.Max(1, Math.Min(6, (int)(Num(root, "servicesDepth", o.ServicesDepth) ?? o.ServicesDepth)));
+                o.ServicesPowerWidth = Math.Max(1, Math.Min(8, (int)(Num(root, "servicesPowerWidth", o.ServicesPowerWidth) ?? o.ServicesPowerWidth)));
+                o.ServicesPowerDepth = Math.Max(1, Math.Min(6, (int)(Num(root, "servicesPowerDepth", o.ServicesPowerDepth) ?? o.ServicesPowerDepth)));
+                o.ServicesSimFrames = Math.Max(60, (int)(Num(root, "servicesSimFrames", o.ServicesSimFrames) ?? o.ServicesSimFrames));
                 o.UiTour = Bool(root, "uiTour", o.UiTour);
+                o.UiTourServices = Bool(root, "uiTourServices", o.UiTourServices);
                 o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
                 o.UiTourAckTimeout = Math.Max(0f, Num(root, "uiTourAckTimeout", o.UiTourAckTimeout) ?? o.UiTourAckTimeout);
                 o.ParkingMinutes = Math.Max(0f, Num(root, "parkingMinutes", o.ParkingMinutes) ?? o.ParkingMinutes);
@@ -207,6 +229,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
             $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
+            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f) " +
             $"uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";

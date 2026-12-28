@@ -1,8 +1,87 @@
-# Architecte: service buildings (design, phase A)
+# Architecte: service buildings (design + phase B status)
 
-Status: research and design. Nothing here is implemented yet except the prefab dump (autotest
-`dumpPrefabs` / `dumpPrefabsByComponent`, see the end). References like `Game.Prefabs/PoliceStation.cs` point
-into the game decompile. Prefab *names* marked "expected" are guesses. The dump confirms them.
+Status: **phase B (MVP) implemented, not yet verified in game.** Sections 1-11 are the phase A design; the
+"Phase B as built" section right below says what was built and where it differs. References like
+`Game.Prefabs/PoliceStation.cs` point into the game decompile.
+
+## Phase B as built
+
+**Service types** (core `Generation/BuildingProfile.cs`, `ServiceTypes`): `police` (template `PoliceStation02`),
+`fire` (`FireHouse01`), `clinic` (`MedicalClinic02`), `power-solar` (`SolarPowerStation01`), `power-gas`
+(`GasPowerPlant01`, cheap to add: same code path, the fuel/resource components are copied as-is). A design is a
+service when `kind = "service"`; JSON/share codes of growables are unchanged (the new keys are only written for
+services). One level (`GeometryLevels = {1}`), surface parking, the appearance zone of the type (office low for
+civic, industrial low for power). Road cells are vehicle bays, Parking cells staff parking. Solar: unpainted cells
+become a panel field (Garden cells + tilted panel rows, `Geometry/SolarArray.cs`, trees dropped there).
+
+**Lot size**: kept at ≤ 8×6 cells for the MVP (the lot tool, preview and share-code validation all assume it).
+A solar plant is therefore much smaller than the vanilla 36×69 one; its figures scale by lot area, clamped at
+0.5× (so an 8×6 solar plant gives half the vanilla production for half the cost). Bigger lots are phase C.
+
+**Scaling** (`Stats/ServiceScaling.cs`): r = floor area / template floor area (civic) or lot area ratio (power),
+clamped to [0.5, 2]; applied to vehicles, capacities, production, battery, workers, upkeep (+ upkeep items),
+consumption, coverage capacity, pollution and construction cost. Ranges, efficiencies, XP are not scaled.
+
+**Prefab** (`Prefabs/ServicePrefabBuilder.cs`, `DesignRegistrar.RegisterService`): one `BuildingPrefab
+"{designId}_Service"`, no SpawnableBuilding/BuildingProperties; template components copied with the game's
+`PrefabBase.AddComponentFrom` (whitelist in `ServicePrefabBuilder.Copied`). Not copied: Unlockable (so service
+designs are placeable without unlocking the vanilla building in the progression tree: a known MVP shortcut),
+ObjectSubObjects/Lanes/Areas, terraform, effects, obsolete ids, upgrades. Electricity markers (producers only):
+low-voltage markers on the lot's front edge (they LocalConnect to the road's low-voltage lines), high-voltage
+markers kept relative to the template's front edge, clamped into our lot. `UIObject` in the template's toolbar
+category, priority template+1, our thumbnail. Names via `Prefabs/PrefabLocale.cs` (Assets.NAME/DESCRIPTION,
+LocalizationManager.ReloadActiveLocale by reflection).
+
+**Placement**: New building flow (our lot tool) → `LotSpawnSystem.TryResolveService`: no zoning, no construction
+phase (the vanilla object tool builds service buildings finished too), construction cost subtracted from
+`PlayerMoney` at spawn. `SiteNetSystem` now also runs when site lanes are off if any service design exists (it
+emits the marker sub-nets for LotSpawner-placed buildings). "Place existing" for a service design hands its
+prefab to the vanilla object tool (`ToolSystem.ActivatePrefabTool`).
+
+**Shortcut tiles** (`Prefabs/ArchitecteShortcutPrefab.cs`): one `ArchitecteShortcutPrefab` (a bare `PrefabBase`
+with a `UIObject`, priority 1 000 000 so it is last and never the category's auto-selected first tile) per
+available type, in the template's category (Police, Fire & Rescue, Healthcare, Electricity), icon
+`coui://ui-mods/images/Architecte_Shortcut.svg`. Selecting it: ToolbarUISystem → `ToolSystem.ActivatePrefabTool`
+→ only `BuildInCityToolSystem.TrySetPrefab` accepts it → New building mode → `BuildInCityUISystem` calls
+`ArchitecteUISystem.PrepareNewService` (draft = unsaved service design of that type, panel open, "NewRequest"
+binding → panel tab New building). The toolbar then clears its selection (our tool has no prefab), which closes
+the vanilla menu. `ToolbarCleanup` removes the tile from ToolbarUISystem's private "last selected asset per
+category" map (reflection, best effort) so reopening the Police menu doesn't reopen Architecte.
+Fallbacks if a game version stops listing non-object prefabs: make the tile a `StaticObjectPrefab` subclass with
+no meshes and order our tool before ObjectToolSystem in `ToolSystem.tools`, or watch `ToolSystem.EventPrefabChanged`
+for the tile and switch tools there.
+
+**UI**: Zone picker has "City service"; then the Density picker becomes the Service picker. Parking toggle,
+growth and levels strip are hidden for services. The preview card shows the scaled figures (patrol cars, jail,
+engines, ambulances, patients, MW, battery, workplaces, upkeep, cost, electricity/water use), one line each. The
+inspector section shows "City service: Police station".
+
+**AutoTest `services`** (`Systems/AutoTest/AutoTestSystem.Services.cs`), new map:
+
+```json
+{ "services": true, "serviceTypes": ["police", "fire", "clinic", "power-solar"],
+  "servicesWidth": 4, "servicesDepth": 4, "servicesPowerWidth": 8, "servicesPowerDepth": 6,
+  "servicesSimFrames": 1500, "quitWhenDone": true }
+```
+
+Steps: `services.shortcutTiles`, then per type `services.<id>.shortcut` (tile → our tool, panel, draft preset),
+`.draftPreset`, `.build`, `.prefab` (ECS data = expected scaled figures), `.toolbar`, `.placed` (lot centre,
+facing, road edge), `.noZoning`, `.cost` (money diff = construction cost; unlimited money is switched off for
+the run), `.infoSection`; after the simulation window `services.<id>.grid` for producers (capacity, last
+production, transformer flow edges) and `services.powerSupply` (consumers on the same road supplied); summary
+step `services`. Building shots `service_<id>_*` are queued with the road shots.
+
+**uiTour** gets four more steps when `uiTourServices` (default true): `service_menu` (Police & Administration
+menu open with the Architecte tile), `service_shortcut` (panel preset to City service · Police station),
+`service_designer` (stats card), `service_built` (police station + inspector). Same ready/ack protocol.
+
+```json
+{ "uiTour": true, "uiTourServices": true, "uiTourHoldSeconds": 4, "uiTourAckTimeout": 60 }
+```
+
+**Not done / deferred**: lots bigger than 8×6; upgrades (sub-buildings); water/sewage; Unlockable kept off;
+helicopters (copied and scaled but no helipad sub-object); relocation/demolition refunds for buildings placed by
+our lot tool are untested.
 
 ## 1. How vanilla service buildings are composed
 

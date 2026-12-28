@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Architecte.Core.Config;
 using Architecte.Mod.Prefabs;
@@ -24,8 +25,9 @@ namespace Architecte.Mod.Library
                 var errors = BuildingConfigSerializer.Validate(cfg);
                 if (errors.Count > 0) { p.Warnings.AddRange(errors); return p; }
 
-                var zones = ZoneCatalog.For(ZoneCatalog.Snapshot, cfg.Zone, cfg.Density);
-                if (ZoneCatalog.Snapshot.Count > 0 && zones.Count == 0)
+                var service = Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(cfg);
+                var zones = service != null ? ZoneCatalog.For(ZoneCatalog.Snapshot, service.AppearanceZone, service.AppearanceDensity) : ZoneCatalog.For(ZoneCatalog.Snapshot, cfg.Zone, cfg.Density);
+                if (ZoneCatalog.Snapshot.Count > 0 && zones.Count == 0 && service == null)
                     p.Warnings.Add($"No zone in this game matches {cfg.Zone} / {cfg.Density}: the design would not be registered.");
                 var zone = zones.FirstOrDefault();
 
@@ -52,6 +54,18 @@ namespace Architecte.Mod.Library
                     });
                     if (zone != null && zone.HasZoneData && zone.Data.m_MaxHeight > 0 && g.HeightMeters > zone.Data.m_MaxHeight)
                         p.Warnings.Add($"Level {level} is {g.HeightMeters:0.#} m tall, above the zone's height limit ({zone.Data.m_MaxHeight} m).");
+                }
+                if (service != null)
+                {
+                    var template = ServicePrefabBuilder.TemplateFor(cfg);
+                    if (template == null) p.Warnings.Add($"Service template '{Architecte.Core.Generation.BuildingProfile.TemplateName(cfg)}' is not in this game: the design would not be registered.");
+                    else
+                    {
+                        var f = ServicePrefabBuilder.Figures(cfg, gen, template);
+                        p.ServiceTemplate = template.Name;
+                        p.ServiceRatio = f.Ratio;
+                        foreach (var st in f.Stats) p.ServiceStats.Add(new KeyValuePair<string, string>(st.Key, st.Text));
+                    }
                 }
                 if (Assets.DesignThumbnails.WriteDraft(gen)) p.ImageUrl = Assets.DesignThumbnails.DraftUrl;
                 foreach (var issue in gen.LayoutIssues) p.Warnings.Add($"{issue.Severity}: {issue.Message}");

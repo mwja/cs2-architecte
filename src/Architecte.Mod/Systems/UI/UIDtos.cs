@@ -28,6 +28,27 @@ namespace Architecte.Mod.Systems.UI
         /// <summary>Core ParkingMode: 0 Surface, 1 Underground (StyleOptions parking; legacy designs report their
         /// mapped mode). -1 = not sent: keep the base config's choice.</summary>
         public int ParkingMode { get; set; } = -1;
+        /// <summary>Core BuildingKind: 0 growable, 1 service. -1 = not sent (keep).</summary>
+        public int Kind { get; set; } = -1;
+        /// <summary>Service designs: core ServiceType id ("police", "fire", "clinic", "power-solar", "power-gas"); "" otherwise.</summary>
+        public string ServiceType { get; set; } = "";
+    }
+
+    /// <summary>One line of a service design's stats (Key = localization suffix "Service.Stat.{Key}").</summary>
+    public sealed class ServiceStatDto
+    {
+        public string Key { get; set; } = "";
+        public string Text { get; set; } = "";
+    }
+
+    /// <summary>A pickable service type and whether this game has its template.</summary>
+    public sealed class ServiceTypeDto
+    {
+        public string Id { get; set; } = "";
+        public string Template { get; set; } = "";
+        public bool Available { get; set; }
+        /// <summary>Vanilla toolbar category the design (and its shortcut tile) appears in.</summary>
+        public string Category { get; set; } = "";
     }
 
     public sealed class LevelPreviewDto
@@ -56,6 +77,11 @@ namespace Architecte.Mod.Systems.UI
         public int BasementLevels { get; set; }
         /// <summary>coui:// URL of the rendered draft (geometry levels side by side), "" when none.</summary>
         public string Image { get; set; } = "";
+        /// <summary>Service designs: scaled figures of the template (empty for growables).</summary>
+        public ServiceStatDto[] ServiceStats { get; set; } = new ServiceStatDto[0];
+        /// <summary>Service designs: vanilla template name and the scale ratio applied to it.</summary>
+        public string ServiceTemplate { get; set; } = "";
+        public float ServiceRatio { get; set; }
     }
 
     public sealed class DesignSummaryDto
@@ -69,6 +95,8 @@ namespace Architecte.Mod.Systems.UI
         /// <summary>coui:// URL of the card image (L1/L3/L5), "" until the design has been registered once.</summary>
         public string Thumb { get; set; } = "";
         public string StyleId { get; set; } = "";
+        /// <summary>Service type id for service designs, "" for growables.</summary>
+        public string ServiceType { get; set; } = "";
     }
 
     public sealed class StyleDto

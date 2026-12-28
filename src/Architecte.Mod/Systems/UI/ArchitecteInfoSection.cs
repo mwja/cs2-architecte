@@ -26,6 +26,7 @@ namespace Architecte.Mod.Systems.UI
         public int Level { get; private set; }
         public bool InLibrary { get; private set; }
         private int _width, _depth, _lotWidth, _lotDepth, _zone, _density;
+        private string _service = "", _template = "";
 
         [Preserve]
         protected override void OnCreate()
@@ -41,6 +42,7 @@ namespace Architecte.Mod.Systems.UI
             Level = 0;
             InLibrary = false;
             _width = _depth = _lotWidth = _lotDepth = _zone = _density = 0;
+            _service = _template = "";
         }
 
         [Preserve]
@@ -56,6 +58,8 @@ namespace Architecte.Mod.Systems.UI
             Level = level;
             _lotWidth = design.LotWidth;
             _lotDepth = design.LotDepth;
+            _service = design.IsService ? design.ServiceTypeId ?? "" : "";
+            _template = design.IsService ? design.Figures?.Template?.Name ?? "" : "";
             var config = ArchitecteServices.Library?.Get(design.ConfigId);
             InLibrary = config != null;
             if (config != null)
@@ -105,6 +109,11 @@ namespace Architecte.Mod.Systems.UI
             writer.Write(_zone);
             writer.PropertyName("density");
             writer.Write(_density);
+            // Service designs: core ServiceType id and the vanilla template ("" for growables).
+            writer.PropertyName("service");
+            writer.Write(_service);
+            writer.PropertyName("template");
+            writer.Write(_template);
         }
     }
 }

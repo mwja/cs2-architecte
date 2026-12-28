@@ -2,9 +2,9 @@ import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Panel, Scrollable, Tooltip } from "cs2/ui";
 import { useEffect, useState } from "react";
-import { deleteDesign, designs$, editDesign, editRequest$, newDesign, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
+import { deleteDesign, designs$, editDesign, editRequest$, newDesign, newRequest$, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
 import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } from "buildTool";
-import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode } from "domain";
+import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, isService } from "domain";
 import { useT } from "l10n";
 import { NewBuildingTab, PlaceTab } from "./BuildInCity";
 import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
@@ -30,17 +30,21 @@ export const setInitialTab = (tab: string) => {
 
 // Last EditRequest (C# OpenDesignEditor, e.g. the inspector's "Edit design") the panel has acted on.
 let handledEditRequest = 0;
+// Last NewRequest (a toolbar shortcut tile: New building with a service type) the panel has acted on.
+let handledNewRequest = 0;
 
 /** Mounted in "Game"; renders nothing while closed. */
 export const ArchitectePanelHost = () => {
   const open = useValue(panelOpen$);
   const editRequest = useValue(editRequest$);
+  const newRequest = useValue(newRequest$);
   // Requests made before this UI loaded (e.g. a UI reload) are old news.
   const [baseline] = useState(editRequest);
-  return open ? <ArchitectePanel editRequest={editRequest > baseline ? editRequest : 0} /> : null;
+  const [newBaseline] = useState(newRequest);
+  return open ? <ArchitectePanel editRequest={editRequest > baseline ? editRequest : 0} newRequest={newRequest > newBaseline ? newRequest : 0} /> : null;
 };
 
-const ArchitectePanel = ({ editRequest }: { editRequest: number }) => {
+const ArchitectePanel = ({ editRequest, newRequest }: { editRequest: number; newRequest: number }) => {
   const t = useT();
   const ready = useValue(ready$);
   return (
@@ -51,17 +55,18 @@ const ArchitectePanel = ({ editRequest }: { editRequest: number }) => {
         header={<div className={styles.panelTitle}>{t("Title")}</div>}
         onClose={() => setPanelOpen(false)}
       >
-        {ready ? <Body editRequest={editRequest} /> : <div className={styles.notReady}>{t("NotReady")}</div>}
+        {ready ? <Body editRequest={editRequest} newRequest={newRequest} /> : <div className={styles.notReady}>{t("NotReady")}</div>}
       </Panel>
     </div>
   );
 };
 
-const Body = ({ editRequest }: { editRequest: number }) => {
+const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: number }) => {
   const t = useT();
   const state = useValue(buildTool$);
   const pendingEdit = editRequest > handledEditRequest;
-  const [tab, setTabState] = useState<Tab>(pendingEdit ? "library" : lastTab);
+  const pendingNew = newRequest > handledNewRequest;
+  const [tab, setTabState] = useState<Tab>(pendingEdit ? "library" : pendingNew ? "new" : lastTab);
   const [libraryEditing, setLibraryEditing] = useState(pendingEdit);
 
   const setTab = (next: Tab) => {
@@ -90,6 +95,15 @@ const Body = ({ editRequest }: { editRequest: number }) => {
     setLibraryEditing(true);
     stopBuildTool(); // unconditional: a just-mounted "New building" tab may have started it this frame
   }, [editRequest]);
+
+  // C# (a shortcut tile) asked for New building with a service type: the tool is already picking, the draft is set.
+  useEffect(() => {
+    if (newRequest <= handledNewRequest) return;
+    handledNewRequest = newRequest;
+    lastTab = "new";
+    setTabState("new");
+    setLibraryEditing(false);
+  }, [newRequest]);
 
   // AutoTest uiTour: switch tabs without the tool side effects of a click (the harness sets the tool state).
   useEffect(() => {
@@ -203,17 +217,19 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
             />
           </div>
           <div className={styles.editorRight}>
-            <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} parkingMode={draft.ParkingMode} />
+            <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} parkingMode={draft.ParkingMode} service={isService(draft)} />
           </div>
         </div>
         <ZonePickers m={m} />
         <ParkingPicker m={m} />
         <Collapsible title={t("Build.MoreOptions")} tourKey="more">
           <SeedRow m={m} />
-          <GrowthPicker m={m} />
-          <Section title={t("Section.Levels")}>
+          {!isService(draft) && <GrowthPicker m={m} />}
+          {!isService(draft) && (
+<Section title={t("Section.Levels")}>
             <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} parkingMode={draft.ParkingMode} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
           </Section>
+)}
           <Section title={t("Section.Warnings")}>
             <WarningsList preview={preview} />
           </Section>

@@ -127,6 +127,7 @@ namespace Architecte.Mod.Systems
                     : r.RestartRequired ? $"Design '{cfg.Name}' saved. Its lot size changed: restart the game to apply it."
                     : $"Design '{cfg.Name}' registered in {r.Zones} zone(s).");
                 s_Outcome[cfg.Id] = r.Skipped ?? (r.RestartRequired ? "lot size changed; restart needed" : null);
+                PrefabLocale.Refresh();
             }
             catch (Exception e)
             {
@@ -159,6 +160,14 @@ namespace Architecte.Mod.Systems
             try { if (PropCatalog.Enabled) BoundaryCatalog.Read(EntityManager, m_PrefabSystem); }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading hedge/fence lane prefabs failed; no boundary lanes"); }
 
+            try
+            {
+                if (!VanillaPrefabIndex.Built) VanillaPrefabIndex.Build(EntityManager, m_PrefabSystem);
+                ServicePrefabBuilder.LogTemplates();
+                ShortcutTiles.Register(m_PrefabSystem);
+            }
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Service templates / shortcut tiles failed; service designs may be unavailable"); }
+
             MainTemplate = FindVanillaMainTemplate();
             Mod.Log.Info($"[Architecte] Main surface template: {MainTemplate}");
 
@@ -183,6 +192,7 @@ namespace Architecte.Mod.Systems
                         Mod.Log.Error(e, $"[Architecte] Registering design '{cfg.Id}' failed; skipped");
                     }
                 }
+            PrefabLocale.Refresh();
             Mod.Log.Info($"[Architecte] Library registration: {ok} registered, {skipped} skipped (no zone), {failed} failed in {sw.ElapsedMilliseconds} ms; {ThemeAssets.Count} theme(s)");
             parts.Add($"{ok} design(s) registered" + (skipped > 0 ? $", {skipped} without a matching zone" : "") + (failed > 0 ? $", {failed} FAILED (see log)" : ""));
             if (Mod.Settings != null && Mod.Settings.RegisterTestBuilding) parts.Add("test building on");

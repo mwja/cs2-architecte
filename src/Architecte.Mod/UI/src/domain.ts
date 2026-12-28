@@ -87,6 +87,36 @@ export interface DraftDto {
   /** ParkingMode (StyleOptions parking): Surface lots or an Underground garage, never both. Legacy designs arrive
    * with their mapped mode. */
   ParkingMode?: number;
+  /** Core BuildingKind: 0 growable, 1 city service building. Absent/-1 = keep. */
+  Kind?: number;
+  /** Service designs: core ServiceType id ("police", "fire", "clinic", "power-solar", "power-gas"), "" otherwise. */
+  ServiceType?: string;
+}
+
+export enum BuildingKind {
+  Growable = 0,
+  Service = 1,
+}
+
+/** Zone picker value standing for "city service building" (not a zone; ZoneKind values are 0..4). */
+export const SERVICE_ZONE = -1;
+
+export const isService = (d: { Kind?: number } | null | undefined) => d?.Kind === BuildingKind.Service;
+
+export interface ServiceStatDto {
+  /** Localization suffix: "Service.Stat.{Key}". */
+  Key: string;
+  /** Number formatted with its unit. */
+  Text: string;
+}
+
+export interface ServiceTypeDto {
+  Id: string;
+  Template: string;
+  /** False when this game has no such template building (DLC / renamed prefab). */
+  Available: boolean;
+  /** Vanilla toolbar category. */
+  Category: string;
 }
 
 export interface LevelPreviewDto {
@@ -115,6 +145,10 @@ export interface PreviewDto {
   BasementLevels?: number;
   /** coui:// URL of the rendered draft (geometry levels side by side), "" when none. */
   Image: string;
+  /** Service designs: the template's figures scaled to the design. */
+  ServiceStats?: ServiceStatDto[];
+  ServiceTemplate?: string;
+  ServiceRatio?: number;
 }
 
 export interface DesignSummaryDto {
@@ -127,6 +161,8 @@ export interface DesignSummaryDto {
   StyleId: string;
   /** coui:// URL of the card image (L1/L3/L5), "" until the design has been registered once. */
   Thumb: string;
+  /** Service type id for service designs, "" for growables. */
+  ServiceType?: string;
 }
 
 export interface StyleDto {

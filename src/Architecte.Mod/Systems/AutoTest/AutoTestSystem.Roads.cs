@@ -118,6 +118,8 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Roads.AddRange(AutoTestRoads.Plan(EntityManager, cols, notes));
             if (m_Options.BuildNew)
                 m_Roads.Add(new RoadPlan { Index = m_Roads.Count, ZoneName = null, Unzoned = true, Cells = math.max(16, m_Options.BuildNewWidth + 12) });
+            if (m_Options.Services) // last unzoned road (TickServices)
+                m_Roads.Add(new RoadPlan { Index = m_Roads.Count, ZoneName = null, Unzoned = true, Cells = math.max(16, ServiceRoadCells()) });
             foreach (var n in notes) m_Result.Step("roads.plan", false, n);
             AutoTestResult.Info($"road plan: {m_Roads.Count} road(s): " + string.Join("; ", m_Roads.Select(r => r.ToString())));
         }
@@ -266,6 +268,7 @@ namespace Architecte.Mod.Systems.AutoTest
             if (m_Options.BuildTool && m_BuildVariant != null && m_BuildStage == 0) { Enter(Phase.BuildTool); return; }
             if (m_Options.BuildNew && m_NewStage == 0) { Enter(Phase.BuildNew); return; }
             if (m_Options.LotTest && m_LotDesign != null && m_LotTest == null) { Enter(Phase.LotTest); return; }
+            if (m_Options.Services && !m_ServicesDone && m_ServiceIndex < 0) { Enter(Phase.Services); return; }
             ToShots();
         }
 
@@ -480,6 +483,7 @@ namespace Architecte.Mod.Systems.AutoTest
             AddBuildingShots("buildtool", m_BuildBuilding);
             AddBuildingShots("buildnew", m_NewBuilding);
             AddBuildingShots("lottest", m_LotBuilding);
+            QueueServiceShots();
         }
 
         private void AddBuildingShots(string name, Entity building)

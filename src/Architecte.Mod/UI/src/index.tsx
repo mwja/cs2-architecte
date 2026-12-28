@@ -5,6 +5,9 @@ import { ModButton } from "components/ModButton";
 import { ArchitectePanelHost } from "components/ArchitectePanel";
 import { ArchitecteToolOptions, TOOL_OPTIONS_PANEL } from "components/ToolOptions";
 import { addArchitecteInfoSection, SELECTED_INFO_SECTIONS } from "components/InfoSection";
+// Toolbar shortcut tile icon (C#: Prefabs/ArchitecteShortcutPrefab.cs, coui://ui-mods/images/Architecte_Shortcut.svg):
+// imported only so webpack emits it.
+import "images/Shortcut.svg";
 
 const register: ModRegistrar = (moduleRegistry) => {
   setRegistry(moduleRegistry);

@@ -13,8 +13,16 @@ namespace Architecte.Mod.Prefabs
         public string ConfigId;
         public string ZoneName;
         public int LotWidth, LotDepth;
-        /// <summary>Index 0..4 = level 1..5.</summary>
+        /// <summary>Index 0..4 = level 1..5. Service designs: only Levels[0] (one prefab, no growth).</summary>
         public readonly BuildingPrefab[] Levels = new BuildingPrefab[5];
+        /// <summary>A city service building (one non-spawnable prefab cloned from a vanilla template), not a growable.</summary>
+        public bool IsService;
+        /// <summary>Service designs: core ServiceType id ("police", "power-solar", ...).</summary>
+        public string ServiceTypeId;
+        /// <summary>Service designs: template, ratio and scaled figures at the last registration.</summary>
+        public ServiceFigures Figures;
+
+        public static string ServicePrefabName(string configId) => $"{configId}_Service";
 
         public static string PrefabName(string designId, int level) => $"{designId}_L{level}";
     }
@@ -29,6 +37,16 @@ namespace Architecte.Mod.Prefabs
         private static bool s_MapDirty = true;
 
         public static IEnumerable<RegisteredDesign> Designs => s_Designs.Values;
+        /// <summary>Growable variants only (what the zone spawner, level-up and growable tests deal with).</summary>
+        public static IEnumerable<RegisteredDesign> Growables { get { foreach (var d in s_Designs.Values) if (!d.IsService) yield return d; } }
+        public static bool HasServices { get { foreach (var d in s_Designs.Values) if (d.IsService) return true; return false; } }
+
+        /// <summary>The service registration of a config (null when it isn't a registered service design).</summary>
+        public static RegisteredDesign ServiceFor(string configId)
+        {
+            foreach (var d in s_Designs.Values) if (d.IsService && d.ConfigId == configId) return d;
+            return null;
+        }
         public static int Count => s_Designs.Count;
 
         public static void Add(RegisteredDesign d)

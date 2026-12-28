@@ -56,8 +56,27 @@ namespace Architecte.Mod.Systems.Placement
         public const string ToolId = "ArchitecteBuildInCity";
         public const int DefaultLotDepth = 4;
         public override string toolID => ToolId;
+        // No prefab while active: ToolbarUISystem then clears its selection (the service menu closes, our panel shows).
         public override PrefabBase GetPrefab() => null;
-        public override bool TrySetPrefab(PrefabBase prefab) => false;
+
+        /// <summary>Toolbar shortcut tiles (<see cref="Prefabs.ArchitecteShortcutPrefab"/>): ToolSystem.ActivatePrefabTool
+        /// offers the tile to every tool; only this one accepts it. Switches to New building (picking) and asks the UI
+        /// (<see cref="ShortcutSerial"/>) to open the panel with that service type preselected.</summary>
+        public override bool TrySetPrefab(PrefabBase prefab)
+        {
+            if (!(prefab is Prefabs.ArchitecteShortcutPrefab tile)) return false;
+            ShortcutServiceType = tile.m_ServiceType ?? "";
+            ShortcutSerial++;
+            if (Mode != BuildToolMode.New) { Mode = BuildToolMode.New; ClearLot(); }
+            if (Phase == BuildToolPhase.Editing) { ClearLot(); SetPhase(BuildToolPhase.Picking); }
+            Version++;
+            Mod.Log.Info($"[Architecte] Shortcut tile '{tile.name}': New building with service type '{ShortcutServiceType}'");
+            return true;
+        }
+
+        /// <summary>Bumps each time a shortcut tile selected this tool; <see cref="ShortcutServiceType"/> is its type.</summary>
+        public int ShortcutSerial { get; private set; }
+        public string ShortcutServiceType { get; private set; } = "";
 
         private OverlayRenderSystem m_Overlay;
 
@@ -122,6 +141,18 @@ namespace Architecte.Mod.Systems.Placement
         {
             var cfg = DesignLibrary.Instance?.Get(configId);
             if (cfg == null) { SetMessage("Build.Msg.NotFound", configId); return false; }
+            if (cfg.IsService)
+            {
+                // Service designs are placed with the vanilla object tool (cost, snapping, relocation, refunds).
+                var svc = Prefabs.PrefabRegistry.ServiceFor(cfg.Id);
+                var prefab = svc?.Levels[0];
+                if (prefab == null) { SetMessage("Build.Msg.Failed", $"{cfg.Name}: not registered"); return false; }
+                var ok = m_ToolSystem.ActivatePrefabTool(prefab);
+                Mod.Log.Info($"[Architecte] Place existing: service design '{cfg.Name}' -> vanilla tool ({(ok ? "active: " + m_ToolSystem.activeTool?.toolID : "rejected")})");
+                if (ok) SetMessage("Build.Msg.VanillaTool", cfg.Name ?? "");
+                else SetMessage("Build.Msg.Failed", $"{cfg.Name}: the object tool rejected the prefab");
+                return ok;
+            }
             Mode = BuildToolMode.Place;
             PlaceConfigId = cfg.Id;
             PlaceName = cfg.Name ?? "";
@@ -399,9 +430,9 @@ namespace Architecte.Mod.Systems.Placement
                 Width = w,
                 Depth = d,
                 PreferZoneName = currentZone,
-                ZoneLot = true,
+                ZoneLot = !cfg.IsService,      // service buildings never zone their lot
                 Recheck = true,
-                Construction = true,
+                Construction = !cfg.IsService, // the vanilla object tool builds service buildings finished
                 Seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue),
                 Source = source,
             };

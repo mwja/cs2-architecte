@@ -98,6 +98,13 @@ export function startMockBackend() {
     { Id: "metro-podium", Name: "Metro podium", MassingToggle: true },
     { Id: "metro-terrace", Name: "Metro terrace", MassingToggle: true },
   ]);
+  mockSet(G, "ServiceTypes", [
+    { Id: "police", Template: "PoliceStation02", Available: true, Category: "Police" },
+    { Id: "fire", Template: "FireHouse01", Available: true, Category: "Fire & Rescue" },
+    { Id: "clinic", Template: "MedicalClinic02", Available: true, Category: "Healthcare" },
+    { Id: "power-solar", Template: "SolarPowerStation01", Available: true, Category: "Electricity" },
+    { Id: "power-gas", Template: "GasPowerPlant01", Available: true, Category: "Electricity" },
+  ]);
   publishDraft(blank(), false);
   library.set("demo_podium", { ...blank(), Id: "demo_podium", Name: "Downtown offices", Width: 6, Depth: 4, Zone: 3, Density: 2, StyleId: "metro-podium" });
   library.set("demo_terrace", { ...blank(), Id: "demo_terrace", Name: "Terrace flats", Width: 6, Depth: 4, Zone: 0, Density: 2, StyleId: "metro-terrace" });

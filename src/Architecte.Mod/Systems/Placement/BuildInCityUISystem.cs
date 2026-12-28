@@ -53,6 +53,8 @@ namespace Architecte.Mod.Systems.Placement
         private int _seenVersion = -1;
         private int _seenThumbs = -1;
         private int _seenLock;
+        private int _seenShortcut;
+        private int _forgetFrames;
 
         protected override void OnCreate()
         {
@@ -72,6 +74,15 @@ namespace Architecte.Mod.Systems.Placement
 
         protected override void OnUpdate()
         {
+            // A toolbar shortcut tile selected the tool: open the panel on New building with that service type (before
+            // the close check below, which would end the tool while the panel is still closed).
+            if (_tool.ShortcutSerial != _seenShortcut)
+            {
+                _seenShortcut = _tool.ShortcutSerial;
+                _main.PrepareNewService(_tool.ShortcutServiceType);
+                _forgetFrames = 30; // the toolbar may record the selection after this update: keep clearing a while
+            }
+            if (_forgetFrames > 0) { _forgetFrames--; ToolbarCleanup.ForgetShortcutSelection(World); }
             // Closing the panel (X or the toolbar button) also ends the tool: it has no UI without the panel.
             if (_tool.Phase != BuildToolPhase.Off && !_main.IsPanelOpen) _tool.Deactivate();
             // A lot was just locked for a new building: the editor gets a fresh draft of exactly that size.
@@ -118,7 +129,7 @@ namespace Architecte.Mod.Systems.Placement
             var stored = _main.SaveDraftForBuild();
             if (stored == null) return false;
             LastBuiltConfigId = stored.Id;
-            Mod.Log.Info($"[Architecte] Build: saved '{stored.Name}' as {stored.Id} ({stored.Width}x{stored.Depth} {stored.Zone}/{stored.Density} {stored.StyleId})");
+            Mod.Log.Info($"[Architecte] Build: saved '{stored.Name}' as {stored.Id} ({stored.Width}x{stored.Depth} {(stored.IsService ? "service " + Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(stored)?.Id : stored.Zone + "/" + stored.Density)} {stored.StyleId})");
             return _tool.BuildNew(stored);
         }
 

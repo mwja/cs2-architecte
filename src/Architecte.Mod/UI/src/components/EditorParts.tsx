@@ -3,8 +3,8 @@ import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Tooltip } from "cs2/ui";
 import { PropsWithChildren, ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { preview$, styles$ } from "bindings";
-import { CellFunction, Density, DraftDto, ParkingMode, PreviewDto, ZoneKind, convertForUnderground, defaultParkingMode, randomSeed, resizeCells } from "domain";
+import { preview$, serviceTypes$, styles$ } from "bindings";
+import { BuildingKind, CellFunction, Density, DraftDto, ParkingMode, PreviewDto, SERVICE_ZONE, ZoneKind, convertForUnderground, defaultParkingMode, isService, randomSeed, resizeCells } from "domain";
 import { hasEnglish, useT } from "l10n";
 import { parseTour, revealInScroll, uiTour$ } from "tour";
 import { Select, SelectOption } from "./Select";
@@ -59,7 +59,9 @@ export function useEditorModel() {
   const setBasementLevels = (levels: number) => update((d) => ({ ...d, BasementParking: levels }));
   const setZoneDensity = (patch: { Zone?: number; Density?: number }) =>
     update((d) => {
-      const next = { ...d, ...patch };
+      // Picking a zone turns a service draft back into a growable (C# restores zone/density defaults).
+      const next = { ...d, ...patch, ...(isService(d) ? { Kind: BuildingKind.Growable, ServiceType: "" } : {}) };
+      if (isService(d)) return next;
       if (parkingTouched.current.touched || d.Id) return next;
       const mode = defaultParkingMode(next.Zone, next.Density);
       if (mode === (d.ParkingMode ?? ParkingMode.Surface)) return next;
@@ -68,27 +70,46 @@ export function useEditorModel() {
       return withParking(next, mode);
     });
 
+  // Service designs: one level, surface parking, appearance zone/density all set by C# (core BuildingProfile).
+  const setServiceType = (id: string) =>
+    update((d) => (isService(d) && d.ServiceType === id ? d : { ...d, Kind: BuildingKind.Service, ServiceType: id, ParkingMode: ParkingMode.Surface, BasementParking: 0, GeometryLevels: [1] }));
+
   const previewMatches = !!(draft && preview && preview.Width === draft.Width && preview.Depth === draft.Depth);
-  return { t, draft, update, flush, preview, previewMatches, styleList, styleName, set, resize, paint, toggleGeometry, setParking, setBasementLevels, setZoneDensity };
+  return { t, draft, update, flush, preview, previewMatches, styleList, styleName, set, resize, paint, toggleGeometry, setParking, setBasementLevels, setZoneDensity, setServiceType };
 }
 
 export type EditorModel = ReturnType<typeof useEditorModel>;
 
-/** Zone, density, style and (when the style has one) massing, two per row. */
+/** Zone (or "Service"), density (or the service type), style and (when the style has one) massing, two per row. */
 export const ZonePickers = ({ m }: { m: EditorModel }) => {
-  const { t, draft, styleList, styleName, set, setZoneDensity } = m;
+  const { t, draft, styleList, styleName, set, setZoneDensity, setServiceType } = m;
+  const serviceTypes = useValue(serviceTypes$);
   if (!draft) return null;
+  const service = isService(draft);
+  const available = serviceTypes.filter((s) => s.Available || s.Id === draft.ServiceType);
+  const zoneOptions: SelectOption<number>[] = ZONES.map((z) => ({ value: z, label: t(`Zone.${z}`) }));
+  if (available.length > 0 || service) zoneOptions.push({ value: SERVICE_ZONE, label: t("Zone.Service") });
+  const onZone = (v: number) => {
+    if (v !== SERVICE_ZONE) return setZoneDensity({ Zone: v });
+    if (!service) setServiceType(available[0]?.Id ?? "police");
+  };
+  const typeOptions: SelectOption<string>[] = available.map((s) => ({ value: s.Id, label: t(`Service.${s.Id}`) }));
+  if (service && !typeOptions.some((o) => o.value === draft.ServiceType)) typeOptions.push({ value: draft.ServiceType ?? "", label: t(`Service.${draft.ServiceType}`) });
   const styleOptions: SelectOption<string>[] = styleList.map((s) => ({ value: s.Id, label: styleName(s.Id) }));
   if (!styleOptions.some((o) => o.value === draft.StyleId)) styleOptions.push({ value: draft.StyleId, label: styleName(draft.StyleId) });
   const massing = styleList.find((st) => st.Id === draft.StyleId)?.MassingToggle;
   return (
     <div className={styles.pickers}>
       <div className={styles.pickerCol}>
-        <Select<number> label={t("Zone")} value={draft.Zone} options={ZONES.map((z) => ({ value: z, label: t(`Zone.${z}`) }))} onChange={(v) => setZoneDensity({ Zone: v })} />
+        <Select<number> label={t("Zone")} value={service ? SERVICE_ZONE : draft.Zone} options={zoneOptions} onChange={onZone} />
         <Select<string> label={t("Style")} value={draft.StyleId} options={styleOptions} onChange={(v) => set({ StyleId: v })} />
       </div>
       <div className={styles.pickerCol}>
-        <Select<number> label={t("Density")} value={draft.Density} options={DENSITIES.map((d) => ({ value: d, label: t(`Density.${d}`) }))} onChange={(v) => setZoneDensity({ Density: v })} />
+        {service ? (
+          <Select<string> label={t("ServiceType")} value={draft.ServiceType ?? ""} options={typeOptions} onChange={(v) => setServiceType(v)} />
+        ) : (
+          <Select<number> label={t("Density")} value={draft.Density} options={DENSITIES.map((d) => ({ value: d, label: t(`Density.${d}`) }))} onChange={(v) => setZoneDensity({ Density: v })} />
+        )}
         {massing ? (
           <Select<boolean>
             label={t("Massing")}
@@ -131,6 +152,7 @@ export const GrowthPicker = ({ m }: { m: EditorModel }) => {
 export const ParkingPicker = ({ m }: { m: EditorModel }) => {
   const { t, draft, setParking, setBasementLevels } = m;
   if (!draft) return null;
+  if (isService(draft)) return <div className={styles.hint}>{t("Service.ParkingHint")}</div>;
   const mode = draft.ParkingMode ?? ParkingMode.Surface;
   const levels = (draft.BasementParking ?? -1) > 0 ? draft.BasementParking! : -1;
   const segment = (value: ParkingMode, label: string, tooltip: string) => (
@@ -190,8 +212,9 @@ export const SeedRow = ({ m }: { m: EditorModel }) => {
 const fmt = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
 /** Rendered preview + one line per shown level (L1 / L3 / L5): floors, height, households or jobs, parking. */
-export const PreviewCard = ({ preview, zone, parkingMode }: { preview: PreviewDto | null; zone: number; parkingMode?: number }) => {
+export const PreviewCard = ({ preview, zone, parkingMode, service }: { preview: PreviewDto | null; zone: number; parkingMode?: number; service?: boolean }) => {
   const t = useT();
+  if (service) return <ServicePreviewCard preview={preview} />;
   const underground = parkingMode === ParkingMode.Underground;
   const shown = (preview?.Levels ?? []).filter((l) => l.Level === 1 || l.Level === 3 || l.Level === 5);
   const basementTop = preview?.Levels?.find((l) => l.Level === 5)?.BasementParking ?? 0;
@@ -222,6 +245,34 @@ export const PreviewCard = ({ preview, zone, parkingMode }: { preview: PreviewDt
                 : t("ParkingSpotsShort")}
           </div>
         </Tooltip>
+      )}
+    </div>
+  );
+};
+
+/** Service designs: the image, one line for the building, then one line per scaled template figure (patrol cars,
+ * MW, workers, upkeep, cost...). One text node per element (Gameface). */
+const ServicePreviewCard = ({ preview }: { preview: PreviewDto | null }) => {
+  const t = useT();
+  const l1 = preview?.Levels?.find((l) => l.Level === 1);
+  const stats = preview?.ServiceStats ?? [];
+  return (
+    <div className={styles.previewCard}>
+      {preview?.Image ? <img className={styles.previewImage} src={preview.Image} /> : <div className={styles.previewEmpty}>{t("PreviewNone")}</div>}
+      {l1 && (
+        <div className={styles.statsTable}>
+          <div className={styles.statsRow}>
+            <span>{t("Stats.Floors", l1.Floors)}</span>
+            <span className={styles.dim}>{`${l1.HeightMeters.toFixed(0)} m`}</span>
+            {preview?.ServiceTemplate ? <span className={styles.dim}>{t("Service.Scale", Math.round((preview.ServiceRatio ?? 1) * 100))}</span> : null}
+          </div>
+          {stats.map((s) => (
+            <div key={s.Key} className={styles.statsRow}>
+              <span className={styles.statsLevel}>{t(`Service.Stat.${s.Key}`)}</span>
+              <span>{s.Text}</span>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

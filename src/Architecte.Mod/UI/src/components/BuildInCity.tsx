@@ -19,7 +19,7 @@ import {
   startPlace,
   stopBuildTool,
 } from "buildTool";
-import { CellFunction, DesignSummaryDto, ParkingMode } from "domain";
+import { CellFunction, DesignSummaryDto, ParkingMode, isService } from "domain";
 import { useT } from "l10n";
 import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
@@ -179,7 +179,7 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
                 </Tooltip>
               </div>
               <div className={base.editorRight}>
-                <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} parkingMode={draft.ParkingMode} />
+                <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} parkingMode={draft.ParkingMode} service={isService(draft)} />
               </div>
             </div>
             <ZonePickers m={m} />
@@ -190,9 +190,11 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
               badge={warnings > 0 ? <div className={styles.badge}>{t("Build.WarningsN", warnings)}</div> : undefined}
             >
               <SeedRow m={m} />
-              <GrowthPicker m={m} />
-              <div className={styles.subTitle}>{t("Section.Levels")}</div>
-              <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} parkingMode={draft.ParkingMode} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
+              {!isService(draft) && <GrowthPicker m={m} />}
+              {!isService(draft) && (
+<><div className={styles.subTitle}>{t("Section.Levels")}</div>
+              <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} parkingMode={draft.ParkingMode} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} /></>
+)}
               <div className={styles.subTitle}>{t("Section.Warnings")}</div>
               <WarningsList preview={preview} />
             </Collapsible>

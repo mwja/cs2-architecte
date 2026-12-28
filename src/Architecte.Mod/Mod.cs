@@ -53,6 +53,7 @@ namespace Architecte.Mod
                 Settings = new Setting(this);
                 Settings.RegisterInOptionsUI();
                 GameManager.instance.localizationManager.AddSource("en-US", new LocaleEN(Settings));
+                GameManager.instance.localizationManager.AddSource("en-US", new Architecte.Mod.Prefabs.PrefabLocale());
                 AssetDatabase.global.LoadSettings(Id, Settings, new Setting(this));
                 Log.Info($"[Architecte] Settings: RegisterTestBuilding={Settings.RegisterTestBuilding}");
             }

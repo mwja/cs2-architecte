@@ -26,11 +26,16 @@ export interface ArchitecteInfoSectionProps {
   lotDepth: number;
   zone: number;
   density: number;
+  /** Service designs: core ServiceType id ("" for growables) and the vanilla template. */
+  service?: string;
+  template?: string;
 }
 
 export const ArchitecteInfoSectionView = (p: ArchitecteInfoSectionProps) => {
   const t = useT();
-  const meta = [t("Build.LotSize", p.width, p.depth), p.zone >= 0 ? t(`Zone.${p.zone}`) : "", p.density >= 0 ? t(`Density.${p.density}`) : ""]
+  const meta = (p.service
+    ? [t("Build.LotSize", p.width, p.depth), t("Info.Service", t(`Service.${p.service}`))]
+    : [t("Build.LotSize", p.width, p.depth), p.zone >= 0 ? t(`Zone.${p.zone}`) : "", p.density >= 0 ? t(`Density.${p.density}`) : ""])
     .filter((s) => s)
     .join(" · ");
   const lotChanged = p.inLibrary && (p.width !== p.lotWidth || p.depth !== p.lotDepth);

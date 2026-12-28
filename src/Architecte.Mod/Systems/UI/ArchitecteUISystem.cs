@@ -27,7 +27,10 @@ namespace Architecte.Mod.Systems.UI
         private ValueBindingHelper<StatusDto> _status;
         private ValueBindingHelper<string> _uiTour;
         private ValueBindingHelper<int> _editRequest;
+        private ValueBindingHelper<int> _newRequest;
+        private ValueBindingHelper<ServiceTypeDto[]> _serviceTypes;
 #nullable enable
+        private bool _serviceTypesPublished;
 
         /// <summary>The config being edited. Carries fields the UI does not edit (StyleOptions, versions).</summary>
         private BuildingConfig _working = NewConfig();
@@ -57,6 +60,9 @@ namespace Architecte.Mod.Systems.UI
             _uiTour = CreateBinding("UiTour", ""); // AutoTest uiTour only; "" = the UI changes nothing
             // Bumped when C# asks the panel to show the Library editor on the current draft (see OpenDesignEditor).
             _editRequest = CreateBinding("EditRequest", 0);
+            // Bumped when C# asks the panel to show the New building tab (toolbar shortcut tiles).
+            _newRequest = CreateBinding("NewRequest", 0);
+            _serviceTypes = CreateBinding("ServiceTypes", new ServiceTypeDto[0]);
 
             CreateTrigger<bool>("SetPanelOpen", open => _panelOpen.Value = open);
             CreateTrigger("TogglePanel", () => _panelOpen.Value = !_panelOpen.Value);
@@ -120,6 +126,12 @@ namespace Architecte.Mod.Systems.UI
             {
                 _thumbGeneration = Assets.DesignThumbnails.Generation;
                 _designsDirty = true; // new card images after (re)registration
+            }
+
+            if (!_serviceTypesPublished && ArchitectePrefabSystem.Done)
+            {
+                _serviceTypesPublished = true;
+                PublishServiceTypes();
             }
 
             if (_designsDirty)
@@ -212,6 +224,12 @@ namespace Architecte.Mod.Systems.UI
             c.StyleId = string.IsNullOrEmpty(prev.StyleId) ? c.StyleId : prev.StyleId;
             c.StyleOptions = new Dictionary<string, string>(prev.StyleOptions ?? new Dictionary<string, string>());
             c.GeometryLevels = (int[])(prev.GeometryLevels ?? c.GeometryLevels).Clone();
+            if (prev.IsService)
+            {
+                // A service draft stays one (whatever the lot is zoned as): same type and template.
+                Architecte.Core.Generation.BuildingProfile.SetServiceType(c, Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(prev));
+                c.Template = prev.Template ?? "";
+            }
             if (string.IsNullOrEmpty(prev.Id) && _lotDraft)
             {
                 c.Name = prev.Name;
@@ -232,6 +250,32 @@ namespace Architecte.Mod.Systems.UI
             ReplaceDraft(c);
             _shareCode.Value = "";
         }
+
+        /// <summary>Toolbar shortcut tile (or the autotest): the draft becomes an unsaved service design of that type
+        /// (lot, style and seed of the current draft kept), the panel opens on New building. False for an unknown type.</summary>
+        public bool PrepareNewService(string serviceTypeId)
+        {
+            var type = Architecte.Core.Generation.ServiceTypes.ById(serviceTypeId);
+            if (type == null) { Mod.Log.Warn($"[Architecte] Unknown service type '{serviceTypeId}'"); return false; }
+            var prev = _working;
+            var c = NewConfig();
+            c.Width = prev.Width;
+            c.Depth = prev.Depth;
+            c.StyleId = string.IsNullOrEmpty(prev.StyleId) ? c.StyleId : prev.StyleId;
+            Architecte.Core.Generation.BuildingProfile.SetServiceType(c, type);
+            var library = ArchitecteServices.Library;
+            c.Name = Architecte.Core.Placement.BuildPlan.DefaultName(library?.Designs.Select(d => d.Name) ?? Enumerable.Empty<string>());
+            _lotDraft = false;
+            ReplaceDraft(c);
+            _shareCode.Value = "";
+            _newRequest.Value = _newRequest.Value + 1;
+            _panelOpen.Value = true;
+            World.GetOrCreateSystemManaged<Game.Tools.ToolSystem>().selected = Unity.Entities.Entity.Null;
+            Mod.Log.Info($"[Architecte] New building preset for service type '{type.Id}' (template '{type.DefaultTemplate}')");
+            return true;
+        }
+
+        public int NewRequestSerial => _newRequest.Value;
 
         /// <summary>Copy of the draft being edited (AutoTest harness).</summary>
         public BuildingConfig CurrentDraft => Copy(_working);
@@ -483,10 +527,26 @@ namespace Architecte.Mod.Systems.UI
                     Density = (int)d.Density,
                     StyleId = d.StyleId,
                     Thumb = Assets.DesignThumbnails.CardUrl(d.Id),
+                    ServiceType = Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(d)?.Id ?? "",
                 })
                 .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(d => d.Id, StringComparer.Ordinal)
                 .ToArray();
+        }
+
+        private void PublishServiceTypes()
+        {
+            _serviceTypes.Value = Architecte.Core.Generation.ServiceTypes.All.Select(t =>
+            {
+                var tpl = Prefabs.ServicePrefabBuilder.Template(t.DefaultTemplate, t);
+                return new ServiceTypeDto
+                {
+                    Id = t.Id,
+                    Template = t.DefaultTemplate,
+                    Available = tpl != null,
+                    Category = tpl?.Group != null ? tpl.Group.name : t.ToolbarCategory,
+                };
+            }).ToArray();
         }
 
         private void PublishStyles()
@@ -531,26 +591,7 @@ namespace Architecte.Mod.Systems.UI
         /// <summary>UI-only randomness (choosing a seed), not part of generation.</summary>
         private static ulong RandomSeed() => BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) & ((1UL << 53) - 1);
 
-        internal static BuildingConfig Copy(BuildingConfig c)
-        {
-            return new BuildingConfig
-            {
-                Id = c.Id,
-                Name = c.Name,
-                FormatVersion = c.FormatVersion,
-                GeneratorVersion = c.GeneratorVersion,
-                Width = c.Width,
-                Depth = c.Depth,
-                Zone = c.Zone,
-                Density = c.Density,
-                StyleId = c.StyleId,
-                Seed = c.Seed,
-                LayoutMode = c.LayoutMode,
-                Cells = c.Cells == null ? null : (CellFunction[])c.Cells.Clone(),
-                GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
-                StyleOptions = new Dictionary<string, string>(c.StyleOptions ?? new Dictionary<string, string>()),
-            };
-        }
+        internal static BuildingConfig Copy(BuildingConfig c) => c.Clone();
 
         internal static DraftDto ToDto(BuildingConfig c, int revision)
         {
@@ -582,6 +623,8 @@ namespace Architecte.Mod.Systems.UI
                 GrowNaturally = Architecte.Core.Placement.GrowthPolicy.IsNatural(c),
                 ParkingMode = (int)parking,
                 BasementParking = Architecte.Core.Layout.ParkingModes.LevelsSetting(c, parking),
+                Kind = (int)c.Kind,
+                ServiceType = Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(c)?.Id ?? "",
             };
         }
 
@@ -639,6 +682,26 @@ namespace Architecte.Mod.Systems.UI
 
             var levels = (dto.GeometryLevels ?? new int[0]).Where(l => l >= 1 && l <= 5).Append(1).Distinct().OrderBy(l => l).ToArray();
             c.GeometryLevels = levels;
+
+            // Service type last: it overrides zone, density, levels and parking with the type's profile.
+            var type = Architecte.Core.Generation.ServiceTypes.ById(dto.ServiceType);
+            if (dto.Kind == (int)BuildingKind.Service && type != null)
+            {
+                var keepTemplate = baseConfig.IsService && Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(baseConfig) == type ? baseConfig.Template : "";
+                Architecte.Core.Generation.BuildingProfile.SetServiceType(c, type);
+                c.Template = keepTemplate ?? "";
+            }
+            else if (dto.Kind < 0 && c.IsService)
+            {
+                var keep = c.Template;
+                Architecte.Core.Generation.BuildingProfile.SetServiceType(c, Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(c));
+                c.Template = keep ?? "";
+            }
+            else if (dto.Kind == (int)BuildingKind.Growable && c.IsService)
+            {
+                Architecte.Core.Generation.BuildingProfile.SetServiceType(c, null);
+                c.Zone = Enum.IsDefined(typeof(ZoneKind), (byte)Clamp(dto.Zone, 0, 255)) ? (ZoneKind)dto.Zone : ZoneKind.Residential;
+            }
             return c;
         }
 
@@ -666,6 +729,9 @@ namespace Architecte.Mod.Systems.UI
                 ParkingSpots = p.ParkingSpots,
                 BasementLevels = p.BasementLevels,
                 Image = p.ImageUrl ?? "",
+                ServiceStats = (p.ServiceStats ?? new List<KeyValuePair<string, string>>()).Select(kv => new ServiceStatDto { Key = kv.Key, Text = kv.Value }).ToArray(),
+                ServiceTemplate = p.ServiceTemplate ?? "",
+                ServiceRatio = p.ServiceRatio,
             };
         }
 

@@ -45,6 +45,10 @@ namespace Architecte.Mod.Services
         public int BasementLevels { get; set; }
         /// <summary>coui:// URL of a rendered image of the draft, or null.</summary>
         public string? ImageUrl { get; set; }
+        /// <summary>Service designs: (localization key suffix, formatted value) of the scaled template figures.</summary>
+        public List<KeyValuePair<string, string>> ServiceStats { get; set; } = new List<KeyValuePair<string, string>>();
+        public string ServiceTemplate { get; set; } = "";
+        public float ServiceRatio { get; set; }
     }
 
     public sealed class LevelPreview

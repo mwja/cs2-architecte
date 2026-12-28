@@ -82,8 +82,20 @@ namespace Architecte.Mod.Prefabs
         public static Result Register(BuildingConfig cfg, PrefabSystem prefabSystem, List<ZoneInfo> allZones)
         {
             var r = new Result();
-            var zones = ZoneCatalog.For(allZones, cfg.Zone, cfg.Density);
-            if (zones.Count == 0)
+            var service = BuildingProfile.ServiceTypeOf(cfg);
+            ServiceTemplate template = null;
+            if (service != null)
+            {
+                template = ServicePrefabBuilder.TemplateFor(cfg);
+                if (template == null)
+                {
+                    r.Skipped = $"service template '{BuildingProfile.TemplateName(cfg)}' not found in this game";
+                    Mod.Log.Warn($"[Architecte] Design '{cfg.Id}' ({cfg.Name}): {r.Skipped}; not registered");
+                    return r;
+                }
+            }
+            var zones = service != null ? ZoneCatalog.For(allZones, service.AppearanceZone, service.AppearanceDensity) : ZoneCatalog.For(allZones, cfg.Zone, cfg.Density);
+            if (zones.Count == 0 && service == null)
             {
                 r.Skipped = $"no zone matches {cfg.Zone}/{cfg.Density}";
                 Mod.Log.Warn($"[Architecte] Design '{cfg.Id}' ({cfg.Name}): {r.Skipped}; not registered");
@@ -92,7 +104,7 @@ namespace Architecte.Mod.Prefabs
             r.Zones = zones.Count;
 
             var sw = Stopwatch.StartNew();
-            var gen = Generator.Generate(cfg, Options(cfg, zones[0], meshes: true, lods: true));
+            var gen = Generator.Generate(cfg, Options(cfg, zones.FirstOrDefault(), meshes: true, lods: true));
             r.GenerateMs = sw.ElapsedMilliseconds;
             DesignThumbnails.Write(cfg, gen);
 
@@ -129,6 +141,12 @@ namespace Architecte.Mod.Prefabs
             if (siteSummary != null) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {siteSummary}");
             else if (gen.Site.HasLanes) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {gen.ParkingSpots} parking spots planned; in-game lanes off (setting 'Experimental: lanes for road and parking cells')");
             var propPlan = PropAttacher.Plan(gen); // vanilla props as sub-objects (Prefabs/PropAttacher)
+            if (service != null)
+            {
+                RegisterService(cfg, gen, template, renders[gen.Envelopes[0].GeometryLevel], siteLanes, propPlan, space, zones.FirstOrDefault(), prefabSystem, r, rev);
+                r.PrefabsMs = sw.ElapsedMilliseconds;
+                return r;
+            }
 
             foreach (var zone in zones)
             {
@@ -190,6 +208,63 @@ namespace Architecte.Mod.Prefabs
             Mod.Log.Info($"[Architecte] Design '{cfg.Id}' ('{cfg.Name}', {cfg.StyleId}, {cfg.Zone}/{cfg.Density} {cfg.Width}x{cfg.Depth}, rev {rev}): {r.Zones} zone(s), {r.Created} created, {r.Updated} updated; generate {r.GenerateMs} ms, assets {r.AssetsMs} ms, prefabs {r.PrefabsMs} ms" +
                 (gen.LayoutIssues.Count > 0 ? $"; layout issues: {string.Join("; ", gen.LayoutIssues.Select(i => i.Message))}" : ""));
             return r;
+        }
+
+        /// <summary>Service design: one BuildingPrefab "{Id}_Service" (Prefabs/ServicePrefabBuilder), registered as a
+        /// single-level <see cref="RegisteredDesign"/> with IsService (inspector section, save embedding and site nets
+        /// find it like any design; growable-only code iterates <see cref="PrefabRegistry.Growables"/>).</summary>
+        private static void RegisterService(BuildingConfig cfg, GeneratedBuilding gen, ServiceTemplate template, RenderPrefab render, SiteNetPlan siteLanes,
+            Architecte.Core.Props.PropPlan propPlan, BuildingSpace space, ZoneInfo zone, PrefabSystem prefabSystem, Result r, int rev)
+        {
+            r.Zones = 1;
+            var design = PrefabRegistry.ServiceFor(cfg.Id);
+            if (design != null && (design.LotWidth != cfg.Width || design.LotDepth != cfg.Depth))
+            {
+                r.RestartRequired = true;
+                Mod.Log.Warn($"[Architecte] Service design '{cfg.Id}': lot size changed {design.LotWidth}x{design.LotDepth} -> {cfg.Width}x{cfg.Depth}; the old prefab stays until the game is restarted");
+                return;
+            }
+            var figures = ServicePrefabBuilder.Figures(cfg, gen, template);
+            if (gen.Service.SolarField) // panel rows stand on the Garden cells: no trees there
+                propPlan = propPlan.Without(p => p.Anchor == Architecte.Core.Props.PropAnchor.Ground && InGarden(gen.Layout, p.Position));
+            var markers = ServicePrefabBuilder.ElectricityMarkers(template, cfg.Width, cfg.Depth, ServicePrefabBuilder.NextNodeIndex(siteLanes), out var markerLog);
+            var isNew = design == null;
+            if (isNew) design = new RegisteredDesign { DesignId = cfg.Id + "_svc", ConfigId = cfg.Id, ZoneName = "", LotWidth = cfg.Width, LotDepth = cfg.Depth, IsService = true };
+            design.ServiceTypeId = gen.Service.Id;
+            design.Figures = figures;
+            var prefab = design.Levels[0];
+            if (prefab == null) prefab = ServicePrefabBuilder.Create(RegisteredDesign.ServicePrefabName(cfg.Id), cfg.Width, cfg.Depth, render);
+            else ServicePrefabBuilder.SetMesh(prefab, render);
+            var copyLog = ServicePrefabBuilder.ApplyComponents(prefab, template, figures.Ratio);
+            ServicePrefabBuilder.ApplyToolbar(prefab, template, cfg.Id);
+            ServicePrefabBuilder.ApplySubNets(prefab, siteLanes, markers);
+            PropAttacher.Apply(prefab, propPlan, 1, space, zone, gen.Service.AppearanceZone);
+            PrefabLocale.SetDesign(prefab.name, cfg.Name, gen.Service, template.Name);
+            if (isNew)
+            {
+                if (!prefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");
+                design.Levels[0] = prefab;
+                PrefabRegistry.Add(design);
+                r.Created++;
+            }
+            else
+            {
+                r.ToUpdate.Add(prefab);
+                r.Updated++;
+            }
+            PrefabRegistry.InvalidateEntityMap();
+            var g = gen.ForLevel(1);
+            Mod.Log.Info($"[Architecte] Service design '{cfg.Id}' ('{cfg.Name}', {gen.Service.Id}, {cfg.StyleId}, {cfg.Width}x{cfg.Depth}, rev {rev}): prefab '{prefab.name}' {(isNew ? "created" : "updated")}; " +
+                         $"{g.Floors}fl/{g.HeightMeters:0.#}m floorArea={gen.FloorArea:0} m²{(gen.SolarRows > 0 ? $" solarRows={gen.SolarRows}" : "")}; {figures.Describe()}; {copyLog}; " +
+                         $"toolbar group '{(template.Group != null ? template.Group.name : "-")}' prio {template.Priority + 1}; electricity markers: {markerLog}" +
+                         (gen.LayoutIssues.Count > 0 ? $"; layout issues: {string.Join("; ", gen.LayoutIssues.Select(i => i.Message))}" : ""));
+        }
+
+        private static bool InGarden(Architecte.Core.Layout.LotLayout layout, Architecte.Core.Math.Vec3 p)
+        {
+            var x = (int)Math.Floor(p.X / Architecte.Core.Layout.LotLayout.CellSize);
+            var z = (int)Math.Floor(p.Z / Architecte.Core.Layout.LotLayout.CellSize);
+            return layout.InBounds(x, z) && layout[x, z] == Architecte.Core.Layout.CellFunction.Garden;
         }
 
         /// <summary>One surface per material slot: the theme surface, and for the glass submesh (if it has triangles)

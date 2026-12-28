@@ -52,7 +52,7 @@ namespace Architecte.Mod.Systems.AutoTest
         public static List<RegisteredDesign> SelectDesigns(AutoTestOptions o, out string detail)
         {
             // One variant per design: the first zone variant (stable order by DesignId).
-            var all = PrefabRegistry.Designs.OrderBy(d => d.DesignId, StringComparer.Ordinal).ToList();
+            var all = PrefabRegistry.Growables.OrderBy(d => d.DesignId, StringComparer.Ordinal).ToList();
             var picked = new List<RegisteredDesign>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var wanted = o.Designs != null && o.Designs.Count > 0 ? new HashSet<string>(o.Designs, StringComparer.OrdinalIgnoreCase) : null;

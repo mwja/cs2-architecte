@@ -81,7 +81,7 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             m_Roads.Clear();
             int w = m_Options.BuildNewWidth, d = m_Options.BuildNewDepth;
-            m_Roads.Add(new RoadPlan { Index = 0, ZoneName = null, Unzoned = true, Cells = math.max(24, 2 * w + 12) });
+            m_Roads.Add(new RoadPlan { Index = 0, ZoneName = null, Unzoned = true, Cells = math.max(24, 2 * w + 12) + (m_Options.UiTourServices ? m_Options.ServicesWidth + 4 : 0) });
             var size = AutoTestRoads.AreaSize(m_Roads);
             var centre = AutoTestWorld.ChooseSite(EntityManager, m_TerrainSystem, m_WaterSystem, size, out var sdet);
             var hd = m_TerrainSystem.GetHeightData(true);
@@ -419,6 +419,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 Pose = builtPose,
                 Ready = () => !ToolActive(),
             });
+            if (m_Options.UiTourServices) AddServiceTourSteps();
         }
 
         /// <summary>"built" step: wait for the spawn, then finish construction in a short simulation window.</summary>
@@ -466,7 +467,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private bool TourStartPlace(int f)
         {
             var lib = DesignLibrary.Instance;
-            var cfg = (!string.IsNullOrEmpty(m_TourConfigId) ? lib?.Get(m_TourConfigId) : null) ?? lib?.Designs.FirstOrDefault(d => d.Width <= 6);
+            var cfg = (!string.IsNullOrEmpty(m_TourConfigId) ? lib?.Get(m_TourConfigId) : null) ?? lib?.Designs.FirstOrDefault(d => d.Width <= 6 && !d.IsService);
             if (cfg == null) { m_Result.Step("uiTour.place", false, "library empty"); return true; }
             m_TourPlaceId = cfg.Id;
             m_TourPW = cfg.Width;

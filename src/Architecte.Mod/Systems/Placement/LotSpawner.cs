@@ -58,6 +58,15 @@ namespace Architecte.Mod.Systems.Placement
         public Action<LotOrder, string> OnFailed;
         /// <summary>Frames spent waiting for the registration.</summary>
         public int WaitedFrames;
+
+        // ---- service designs: one non-spawnable prefab, never zoned, built finished, paid like the vanilla tool
+        /// <summary>Set when the order resolved to a service design's prefab.</summary>
+        public bool IsService;
+        /// <summary>Construction cost charged when the building is spawned (PlaceableObjectData.m_ConstructionCost).</summary>
+        public int Cost;
+        /// <summary>City money right before / after the charge (AutoTest checks).</summary>
+        public int MoneyBefore, MoneyAfter;
+        public bool Charged;
     }
 
     /// <summary>Spawns buildings exactly the way ZoneSpawnSystem.SpawnBuildingJob.Spawn does: an entity with
@@ -137,6 +146,7 @@ namespace Architecte.Mod.Systems.Placement
         private readonly List<(LotOrder order, int wait)> m_Waiting = new List<(LotOrder, int)>();
         private TerrainSystem m_TerrainSystem;
         private PrefabSystem m_PrefabSystem;
+        private CitySystem m_CitySystem;
 
         public static void Enqueue(LotOrder order) => s_Queue.Enqueue(order);
         public static int Pending => s_Queue.Count;
@@ -146,6 +156,7 @@ namespace Architecte.Mod.Systems.Placement
             base.OnCreate();
             m_TerrainSystem = World.GetOrCreateSystemManaged<TerrainSystem>();
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
+            m_CitySystem = World.GetOrCreateSystemManaged<CitySystem>();
         }
 
         protected override void OnUpdate()
@@ -180,9 +191,19 @@ namespace Architecte.Mod.Systems.Placement
         {
             o.WaitedFrames++;
             if (ArchitectePrefabSystem.IsQueued(o.ConfigId)) return TimedOut(o, "still queued for registration");
+            // The design's current kind decides (a design edited from service to growable keeps its old service
+            // prefab until restart).
+            var current = Architecte.Mod.Library.DesignLibrary.Instance?.Get(o.ConfigId);
+            if (current != null && current.IsService)
+            {
+                var service = PrefabRegistry.ServiceFor(o.ConfigId);
+                if (service != null) return TryResolveService(o, service);
+                if (ArchitectePrefabSystem.TryGetOutcome(o.ConfigId, out var why) && why != null) { Fail(o, why); return true; }
+                return TimedOut(o, "service design not registered yet");
+            }
             var variants = new List<RegisteredDesign>();
             foreach (var d in PrefabRegistry.ForConfig(o.ConfigId))
-                if (d.LotWidth == o.Width && d.LotDepth == o.Depth) variants.Add(d);
+                if (!d.IsService && d.LotWidth == o.Width && d.LotDepth == o.Depth) variants.Add(d);
             if (variants.Count == 0)
             {
                 if (ArchitectePrefabSystem.TryGetOutcome(o.ConfigId, out var problem) && problem != null) { Fail(o, problem); return true; }
@@ -213,6 +234,48 @@ namespace Architecte.Mod.Systems.Placement
             o.PrefabName = m_PrefabSystem.GetPrefabName(l1);
             Mod.Log.Info($"[Architecte] Build in city ({o.Source}): '{o.Name}' prefab ready after {o.WaitedFrames} frame(s): '{o.PrefabName}' zone '{pick.ZoneName}' (of {variants.Count} variant(s))");
             return true;
+        }
+
+        /// <summary>Service design: its single prefab; no zoning, no construction phase (the vanilla object tool builds
+        /// service buildings finished), and the construction cost is charged at spawn like ToolApplySystem does.</summary>
+        private bool TryResolveService(LotOrder o, RegisteredDesign d)
+        {
+            if (d.LotWidth != o.Width || d.LotDepth != o.Depth)
+            {
+                if (ArchitectePrefabSystem.TryGetOutcome(o.ConfigId, out var problem) && problem != null) { Fail(o, problem); return true; }
+                return TimedOut(o, $"service prefab is {d.LotWidth}x{d.LotDepth}, lot is {o.Width}x{o.Depth}");
+            }
+            var e = PrefabRegistry.GetLevelEntity(m_PrefabSystem, d, 1);
+            if (e == Entity.Null || !EntityManager.HasComponent<BuildingData>(e) || !EntityManager.HasComponent<ObjectGeometryData>(e))
+                return TimedOut(o, "service prefab entity not initialised");
+            var lot = EntityManager.GetComponentData<BuildingData>(e).m_LotSize;
+            if (lot.x != o.Width || lot.y != o.Depth || EntityManager.GetComponentData<ObjectGeometryData>(e).m_Size.y <= 0f)
+                return TimedOut(o, $"service prefab data not ready (lot {lot.x}x{lot.y})");
+            o.IsService = true;
+            o.ZoneLot = false;
+            o.Construction = false;
+            o.ZoneName = "";
+            o.Cost = EntityManager.HasComponent<PlaceableObjectData>(e) ? (int)System.Math.Min(int.MaxValue, EntityManager.GetComponentData<PlaceableObjectData>(e).m_ConstructionCost) : (int)(d.Figures?.ConstructionCost ?? 0);
+            o.Prefab = e;
+            o.PrefabName = m_PrefabSystem.GetPrefabName(e);
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): service '{o.Name}' prefab ready after {o.WaitedFrames} frame(s): '{o.PrefabName}' ({d.ServiceTypeId}) cost {o.Cost}");
+            return true;
+        }
+
+        /// <summary>Subtracts the cost from the city's PlayerMoney (ToolApplySystem's way; unlimited money is handled
+        /// by PlayerMoney itself).</summary>
+        private void Charge(LotOrder o)
+        {
+            if (o.Cost <= 0) return;
+            var city = m_CitySystem.City;
+            if (city == Entity.Null || !EntityManager.HasComponent<Game.City.PlayerMoney>(city)) { Mod.Log.Warn($"[Architecte] Build in city ({o.Source}): no city money to charge {o.Cost} for '{o.Name}'"); return; }
+            var money = EntityManager.GetComponentData<Game.City.PlayerMoney>(city);
+            o.MoneyBefore = money.money;
+            money.Subtract(o.Cost);
+            EntityManager.SetComponentData(city, money);
+            o.MoneyAfter = money.money;
+            o.Charged = true;
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): charged {o.Cost} for '{o.Name}' (money {o.MoneyBefore} -> {o.MoneyAfter}{(money.m_Unlimited ? ", unlimited" : "")})");
         }
 
         private bool TimedOut(LotOrder o, string what)
@@ -303,6 +366,7 @@ namespace Architecte.Mod.Systems.Placement
                 o.Position = t.m_Position;
                 o.Rotation = t.m_Rotation;
                 LotSpawner.CreateDefinition(EntityManager, o.Prefab, t.m_Position, t.m_Rotation, o.Seed, o.Construction);
+                if (o.IsService) Charge(o);
                 Mod.Log.Info($"[Architecte] Build in city ({o.Source}): spawned '{o.PrefabName}' on block {o.Block.Index}:{o.Block.Version} cells x{o.X0}+{o.Width} depth {o.Depth} at ({t.m_Position.x:0.0},{t.m_Position.y:0.0},{t.m_Position.z:0.0}) construction={o.Construction}");
                 o.OnSpawned?.Invoke(o);
             }

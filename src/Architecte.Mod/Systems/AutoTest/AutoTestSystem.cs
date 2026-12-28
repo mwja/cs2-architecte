@@ -34,7 +34,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Roads, WaitRoads, Zone, WaitZone,
             Place, VerifyPlace,
             BuildTool, BuildToolChoose, BuildToolRun, BuildNew, BuildNewChoose, BuildNewBuild, BuildNewRun, LotTest, LotTestWait,
-            UiTour, Dump,
+            Services, UiTour, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
@@ -215,6 +215,11 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.LotTestWait:
                         ToShots();
                         break;
+                    case Phase.Services:
+                        try { m_Tool?.Deactivate(); } catch { /* best effort */ }
+                        m_Result.Step("services", false, "exception: " + e.Message);
+                        if (!m_ServicesDone) FinishServices(); else ToShots();
+                        break;
                     case Phase.UiTour:
                         UiTourFailed("exception: " + e.Message);
                         break;
@@ -262,6 +267,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.BuildNewRun: TickBuildNewRun(); break;
                 case Phase.LotTest: TickLotTest(); break;
                 case Phase.LotTestWait: TickLotTestWait(); break;
+                case Phase.Services: TickServices(); break;
                 case Phase.UiTour: TickUiTour(); break;
                 case Phase.Dump: TickDump(); break;
                 case Phase.Place: TickPlace(); break;

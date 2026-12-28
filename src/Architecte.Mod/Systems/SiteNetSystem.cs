@@ -71,7 +71,9 @@ namespace Architecte.Mod.Systems
 
         protected override void OnUpdate()
         {
-            if (m_Failed || !SiteLaneBuilder.Enabled || !LaneCatalog.Ready || !ArchitectePrefabSystem.Done) return;
+            if (m_Failed || !ArchitectePrefabSystem.Done) return;
+            // Site lanes off: still needed for service designs (their electricity marker sub-nets).
+            if ((!SiteLaneBuilder.Enabled || !LaneCatalog.Ready) && !PrefabRegistry.HasServices) return;
             m_Frame++;
             if (m_Frame % ScanInterval != 0) return;
             try { Scan(m_Frame % FullScanInterval == 0, m_Frame % StatusInterval < ScanInterval); }

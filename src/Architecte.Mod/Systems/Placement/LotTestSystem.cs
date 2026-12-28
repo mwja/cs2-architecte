@@ -213,7 +213,7 @@ namespace Architecte.Mod.Systems.Placement
         {
             SpawnPolicy.Refresh();
             int ok = 0, bad = 0;
-            foreach (var d in PrefabRegistry.Designs.OrderBy(x => x.DesignId, StringComparer.Ordinal))
+            foreach (var d in PrefabRegistry.Growables.OrderBy(x => x.DesignId, StringComparer.Ordinal))
             {
                 var natural = SpawnPolicy.IsNatural(d);
                 var idx = new int[5];
@@ -231,7 +231,7 @@ namespace Architecte.Mod.Systems.Placement
         private Dictionary<Entity, int> CountPlaceOnlyBuildings()
         {
             var placeOnlyL1 = new HashSet<Entity>();
-            foreach (var d in PrefabRegistry.Designs)
+            foreach (var d in PrefabRegistry.Growables)
                 if (!SpawnPolicy.IsNatural(d)) { var e = PrefabRegistry.GetLevelEntity(m_PrefabSystem, d, 1); if (e != Entity.Null) placeOnlyL1.Add(e); }
             var counts = new Dictionary<Entity, int>();
             using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() } }))
@@ -246,7 +246,7 @@ namespace Architecte.Mod.Systems.Placement
         private void Place()
         {
             var lib = DesignLibrary.Instance;
-            var variants = PrefabRegistry.Designs
+            var variants = PrefabRegistry.Growables
                 .Where(d => d.ConfigId != null && (m_Design == null ? !SpawnPolicy.IsNatural(d) : (d.DesignId == m_Design || d.ConfigId == m_Design)))
                 .OrderBy(d => d.DesignId, StringComparer.Ordinal).ToList();
             if (variants.Count == 0) { Check("place", false, m_Design == null ? "no place-only design registered (save a design with 'Only where I build it')" : $"design '{m_Design}' not registered"); Go(Step.Finish); return; }
