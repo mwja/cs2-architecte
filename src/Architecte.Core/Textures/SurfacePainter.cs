@@ -681,20 +681,11 @@ namespace Architecte.Core.Textures
             s = Sample.Make(c, 0.02f * mid + 0.008f * fine + 0.004f * finer, 0f, 0.08f, 0f, 0.9f + 0.1f * fine);
             if (P.Shrubs)
             {
-                // irregular shrub clumps: cellular blobs broken up by fBm, with leafy edges
-                var w = C.Worley(x, y, 1.8f, SShrub, 0.85f);
-                float r = 0.22f + 0.2f * Noise.To01(w.CellId);
-                float lobes = C.Fbm(x, y, 0.45f, 3, SShrub + 1);
-                float leaf = C.Fbm(x, y, 0.07f, 3, SLeaf);
-                float d = w.F1 - r - 0.18f * lobes;            // < 0 inside the clump
-                float cell = C.W / TileContext.Period(C.W, 1.8f);
-                float cov = Clamp01(-d * cell / C.PxX * 0.35f + 0.5f + leaf * 0.9f);
-                if (cov > 0f)
-                {
-                    float dome = Clamp01(-d / (r + 0.1f));
-                    var sh = Sample.Make(P.Planting * (0.6f + 0.35f * dome + 0.22f * leaf), 0.25f * dome + 0.03f * leaf, 0f, 0.12f, 0f, 0.7f + 0.3f * dome);
-                    Sample.Over(ref s, sh, cov);
-                }
+                // Unkempt garden look: a few flat patches of bare soil. NO painted shrub/tree clumps any more: gardens
+                // and courtyards get real vanilla trees and bushes as building sub-objects (Props/PropPlanner), and
+                // a flat image of foliage under them read as fake from street level.
+                float soil = TileContext.Smooth(0.55f, 0.8f, C.Fbm(x, y, 1.4f, 3, SShrub)) * 0.45f;
+                if (soil > 0f) s = Sample.Make(Col.Lerp(c, P.GrassDry * 0.75f, soil), 0.01f * mid, 0f, 0.06f, 0f, 0.95f);
             }
         }
 

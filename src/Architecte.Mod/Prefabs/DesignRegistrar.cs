@@ -127,6 +127,7 @@ namespace Architecte.Mod.Prefabs
             var siteLanes = SiteLaneBuilder.Build(gen.Site, space, out var siteSummary);
             if (siteSummary != null) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {siteSummary}");
             else if (gen.Site.HasLanes) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {gen.ParkingSpots} parking spots planned; in-game lanes off (setting 'Experimental: lanes for road and parking cells')");
+            var propPlan = PropAttacher.Plan(gen); // vanilla props as sub-objects (Prefabs/PropAttacher)
 
             foreach (var zone in zones)
             {
@@ -157,6 +158,7 @@ namespace Architecte.Mod.Prefabs
                         SetIcon(prefab, cfg.Id);
                         ApplyProperties(prefab, zone, st);
                         SiteLaneBuilder.Apply(prefab, siteLanes);
+                        PropAttacher.Apply(prefab, propPlan, level, space, zone, cfg.Zone);
                         if (!prefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");
                         design.Levels[level - 1] = prefab;
                         r.Created++;
@@ -167,6 +169,7 @@ namespace Architecte.Mod.Prefabs
                         SetIcon(prefab, cfg.Id);
                         ApplyProperties(prefab, zone, st);
                         SiteLaneBuilder.Apply(prefab, siteLanes);
+                        PropAttacher.Apply(prefab, propPlan, level, space, zone, cfg.Zone);
                         r.ToUpdate.Add(prefab);
                         r.Updated++;
                     }

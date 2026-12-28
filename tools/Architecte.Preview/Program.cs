@@ -85,6 +85,7 @@ foreach (var (name, cfg) in Samples.All())
     var top = geoms[^1];
     var lods = new List<MeshData> { top.Lod0! }; lods.AddRange(top.Lods);
     RenderRow(Path.Combine(outDir, $"{name}_lods.png"), lods, tex.Albedo, lotW, lotD, gap);
+    RenderProps(Path.Combine(outDir, $"{name}_props.png"), b, tex.Albedo, lotW, lotD, gap);
 
     if (writeObj)
         foreach (var g in geoms)
@@ -107,3 +108,34 @@ static string Layout(GeneratedBuilding b)
 
 static void RenderRow(string path, List<MeshData> meshes, TextureImage albedo, float lotW, float lotD, float gap)
     => PngWriter.WriteFile(ThumbnailRenderer.RenderRow(meshes, albedo, lotW, lotD, gap, 360 * meshes.Count, 480), path);
+
+// Levels 1, 3, 5 with the planned props as coloured marker boxes (the game shows the real vanilla prefabs).
+static void RenderProps(string path, GeneratedBuilding b, TextureImage albedo, float lotW, float lotD, float gap)
+{
+    var plan = Architecte.Core.Props.PropPlanner.Plan(b);
+    var levels = new[] { 1, 3, 5 };
+    var step = lotW + gap;
+    var maxY = levels.Max(l => b.ForLevel(l).HeightMeters);
+    var r = new SoftwareRenderer(360 * levels.Length, 480, 2);
+    var totalW = step * levels.Length - gap;
+    r.FrameBounds(new Vec3(0, 0, 0), new Vec3(totalW, System.Math.Max(maxY, 8f), lotD));
+    r.DrawGround(-30, -30, totalW + 30, lotD + 30, ThumbnailRenderer.GroundColour);
+    var counts = new List<string>();
+    for (var i = 0; i < levels.Length; i++)
+    {
+        var off = new Vec3(i * step, 0, 0);
+        r.Draw(b.ForLevel(levels[i]).Lod0!, albedo, off);
+        var props = plan.ForLevel(levels[i]);
+        r.Draw(PropMarkers.Build(props), null, off);
+        counts.Add($"L{levels[i]}: {props.Count} (" + string.Join(", ", props.GroupBy(p => p.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) + ")");
+    }
+    PngWriter.WriteFile(r.Resolve(), path);
+    Console.WriteLine("   props " + string.Join(" | ", counts));
+    // Close-up of level 5 (ground clutter is hard to see in the row).
+    var big = new SoftwareRenderer(1000, 760, 2);
+    big.FrameBounds(new Vec3(0, 0, 0), new Vec3(lotW, System.Math.Min(System.Math.Max(b.ForLevel(5).HeightMeters, 8f), 14f), lotD), 30f);
+    big.DrawGround(-30, -30, lotW + 30, lotD + 30, ThumbnailRenderer.GroundColour);
+    big.Draw(b.ForLevel(5).Lod0!, albedo, new Vec3(0, 0, 0));
+    big.Draw(PropMarkers.Build(plan.ForLevel(5)), null, new Vec3(0, 0, 0));
+    PngWriter.WriteFile(big.Resolve(), path.Replace("_props.png", "_props_L5.png"));
+}
