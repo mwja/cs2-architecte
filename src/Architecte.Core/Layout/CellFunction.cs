@@ -12,11 +12,18 @@ namespace Architecte.Core.Layout
         Courtyard = 4,
         Garden = 5,
         Plaza = 6,
+        /// <summary>Internal driveway (Citystate-style road tile): becomes two-way car lanes in game, joined at
+        /// corners / T-junctions and connected to the street where it touches the front row (z = 0). Parking cells
+        /// next to a road cell become two side-by-side parking bays facing it (see <see cref="SiteLanes"/>).
+        /// A layout without any Road cell keeps the pre-road behaviour: Parking is just paved ground.</summary>
+        Road = 7,
     }
 
     public static class CellFunctionExtensions
     {
         public static bool IsBuilt(this CellFunction f) => f == CellFunction.Building;
         public static bool IsOpenSpace(this CellFunction f) => f != CellFunction.Building;
+        /// <summary>The highest defined value (validators use it to reject unknown bytes).</summary>
+        public const CellFunction MaxDefined = CellFunction.Road;
     }
 }

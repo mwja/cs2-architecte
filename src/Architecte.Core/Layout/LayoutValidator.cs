@@ -23,6 +23,10 @@ namespace Architecte.Core.Layout
         BuildingNotAtFront = 5,
         /// <summary>A Parking cell that cars cannot reach: its open-space region does not touch the front row.</summary>
         ParkingUnreachable = 6,
+        /// <summary>Road cells exist and this 4-connected road group does not reach the front row (the street).</summary>
+        RoadNotConnected = 7,
+        /// <summary>Road cells exist and this Parking cell has no Road cell on any of its four sides.</summary>
+        ParkingNotAdjacentToRoad = 8,
 
         // ---- warnings: generated, but probably not what the player wants ----
         /// <summary>Empty cells remain (rendered as plain ground; auto/partial-manual fills them).</summary>
@@ -31,6 +35,8 @@ namespace Architecte.Core.Layout
         CourtyardNotEnclosed = 21,
         /// <summary>A plaza (public space) that cannot be reached from the street without walking through the building.</summary>
         PlazaNotPublic = 22,
+        /// <summary>Parking cells but no Road cell: the parking is plain paving, no parking spots in game.</summary>
+        ParkingWithoutRoad = 23,
     }
 
     public sealed class LayoutIssue
@@ -65,6 +71,12 @@ namespace Architecte.Core.Layout
     /// face Building cells. A full ring scores 100 %, a U open at the rear 75 %, a strip behind a full-width
     /// block about 33 % (that should be a Garden instead).</item>
     /// <item>WARNING: remaining Empty cells.</item>
+    /// <item>Road cells (Citystate-style driveways). A layout WITHOUT any Road cell keeps the original rules (parking
+    /// is paved ground reached through open cells; WARNING <see cref="LayoutIssueKind.ParkingWithoutRoad"/> says it
+    /// gets no parking spots). Once any Road cell exists: ERROR when a 4-connected road group does not touch the
+    /// front row (no way to the street), ERROR when a Parking cell has no Road cell on one of its four sides
+    /// (reported once per group of such cells); the open-region parking reachability rule is then replaced by
+    /// these two.</item>
     /// </list></summary>
     public static class LayoutValidator
     {
@@ -106,7 +118,7 @@ namespace Architecte.Core.Layout
             return issues;
         }
 
-        public static bool IsDefined(CellFunction f) => f >= CellFunction.Empty && f <= CellFunction.Plaza;
+        public static bool IsDefined(CellFunction f) => f >= CellFunction.Empty && f <= CellFunctionExtensions.MaxDefined;
 
         public static List<LayoutIssue> Validate(LotLayout layout)
         {
@@ -138,6 +150,8 @@ namespace Architecte.Core.Layout
                 }
             }
 
+            var hasRoad = layout.Count(CellFunction.Road) > 0;
+
             // --- open-space rules ---
             foreach (var region in LayoutGrid.Components(layout, c => c != CellFunction.Building))
             {
@@ -151,13 +165,15 @@ namespace Architecte.Core.Layout
                     if (f == CellFunction.Parking && parking < 0) parking = i;
                     if (f == CellFunction.Plaza && plaza < 0) plaza = i;
                 }
-                if (parking >= 0)
+                if (parking >= 0 && !hasRoad)
                     issues.Add(new LayoutIssue(LayoutIssueKind.ParkingUnreachable, LayoutIssueSeverity.Error,
                         "Parking is cut off from the road: connect it to the front row with open cells (e.g. a driveway).", parking % w, parking / w));
                 if (plaza >= 0)
                     issues.Add(new LayoutIssue(LayoutIssueKind.PlazaNotPublic, LayoutIssueSeverity.Warning,
                         "This plaza can only be reached through the building; consider a Courtyard or Garden.", plaza % w, plaza / w));
             }
+
+            AddRoadIssues(layout, hasRoad, issues);
 
             foreach (var group in LayoutGrid.Components(layout, c => c == CellFunction.Courtyard))
             {
@@ -177,6 +193,49 @@ namespace Architecte.Core.Layout
                     $"{empty} cell(s) are unassigned and will be plain ground.", first % w, first / w));
             }
             return issues;
+        }
+
+        private static void AddRoadIssues(LotLayout layout, bool hasRoad, List<LayoutIssue> issues)
+        {
+            int w = layout.Width;
+            if (!hasRoad)
+            {
+                var n = layout.Count(CellFunction.Parking);
+                if (n > 0)
+                {
+                    var first = Array.IndexOf(layout.ToArray(), CellFunction.Parking);
+                    issues.Add(new LayoutIssue(LayoutIssueKind.ParkingWithoutRoad, LayoutIssueSeverity.Warning,
+                        "Parking without a road is just paving: paint Road cells from the street to it to get parking spots.", first % w, first / w));
+                }
+                return;
+            }
+            foreach (var road in LayoutGrid.Components(layout, c => c == CellFunction.Road))
+            {
+                if (road[0] < w) continue; // sorted: the smallest index is in the front row if any is
+                issues.Add(new LayoutIssue(LayoutIssueKind.RoadNotConnected, LayoutIssueSeverity.Error,
+                    "This road does not reach the street: connect it to the front row.", road[0] % w, road[0] / w));
+            }
+            foreach (var group in LayoutGrid.Components(layout, c => c == CellFunction.Parking))
+            {
+                foreach (var i in group)
+                {
+                    if (TouchesRoad(layout, i % w, i / w)) continue;
+                    issues.Add(new LayoutIssue(LayoutIssueKind.ParkingNotAdjacentToRoad, LayoutIssueSeverity.Error,
+                        "Parking must be next to a Road cell (cars park facing the road).", i % w, i / w));
+                    break; // once per group
+                }
+            }
+        }
+
+        /// <summary>True if one of the four neighbours of (x, z) is a Road cell.</summary>
+        public static bool TouchesRoad(LotLayout layout, int x, int z)
+        {
+            for (var k = 0; k < 4; k++)
+            {
+                int nx = x + LayoutGrid.Dx[k], nz = z + LayoutGrid.Dz[k];
+                if (layout.InBounds(nx, nz) && layout[nx, nz] == CellFunction.Road) return true;
+            }
+            return false;
         }
 
         /// <summary>Share (0..1) of a cell group's perimeter edges that face Building cells.</summary>

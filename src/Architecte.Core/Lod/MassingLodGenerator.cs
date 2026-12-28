@@ -109,7 +109,8 @@ namespace Architecte.Core.Lod
         {
             switch (f)
             {
-                case CellFunction.Parking: return SurfaceKind.Asphalt;
+                case CellFunction.Parking:
+                case CellFunction.Road: return SurfaceKind.Asphalt;
                 case CellFunction.Garden:
                 case CellFunction.Courtyard: return SurfaceKind.Grass;
                 default: return SurfaceKind.Paving;

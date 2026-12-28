@@ -58,6 +58,10 @@ namespace Architecte.Core.Generation
         public IBuildingStyle Style { get; internal set; } = null!;
         public string TextureThemeId => Style.TextureThemeId;
         public List<LayoutIssue> LayoutIssues { get; internal set; } = new List<LayoutIssue>();
+        /// <summary>Driveway lanes and parking bays from Road / Parking cells (empty without Road cells).</summary>
+        public SitePlan Site { get; internal set; } = SitePlan.Empty;
+        /// <summary>Usable parking spots (two per Parking cell served by a road). Same for every level.</summary>
+        public int ParkingSpots => Site.ParkingSpotCount;
         /// <summary>Keyed by geometry level (e.g. 1, 3, 5).</summary>
         public IReadOnlyDictionary<int, GeneratedGeometry> Geometries { get; internal set; } = null!;
         /// <summary>Stats for levels 1..5 (index = level - 1), households non-decreasing.</summary>
@@ -139,6 +143,7 @@ namespace Architecte.Core.Generation
                 Layout = layout,
                 Style = style,
                 LayoutIssues = LayoutValidator.Validate(layout),
+                Site = SiteLanes.Plan(layout),
                 Geometries = geometries,
                 Stats = stats,
                 Envelopes = envelopes,

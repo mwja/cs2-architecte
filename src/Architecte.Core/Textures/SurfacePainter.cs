@@ -44,6 +44,8 @@ namespace Architecte.Core.Textures
                 case SurfaceKind.Grass: return Grass;
                 case SurfaceKind.Mechanical: return Mechanical;
                 case SurfaceKind.FarFacade: return FarFacade;
+                case SurfaceKind.Driveway: return Driveway;
+                case SurfaceKind.ParkingBay: return ParkingBay;
                 default: return (float x, float y, ref Sample s) => { s = Sample.Make(new Col(0.5f, 0.5f, 0.5f), 0f, 0f, 0.25f); };
             }
         }
@@ -620,6 +622,50 @@ namespace Architecte.Core.Textures
                 s.Tint(P.ParkingLine, 0.5f * line * wear);
                 s.Height += 0.0006f * line;
             }
+        }
+
+        /// <summary>Asphalt without the stall dividers of the generic Asphalt tile.</summary>
+        private Sample PlainAsphalt(float x, float y, float oilBand)
+        {
+            float low = C.Fbm(x, y, 3.0f, 3, SStain);
+            float grain = C.Value(x, y, 0.015f, SGrain);
+            float speck = C.Value(x, y, 0.008f, SGrain + 1);
+            float lighter = speck > 0.55f ? 1.18f : 1f;
+            float oil = TileContext.Smooth(0.3f, 0.65f, C.Fbm(x, y, 0.6f, 3, SStain + 2)) * oilBand;
+            var c = P.Asphalt * ((1f + 0.06f * low + 0.05f * grain) * lighter * (1f - 0.2f * oil));
+            return Sample.Make(c, 0.0015f * grain + 0.001f * speck, 0f, 0.12f + 0.2f * oil);
+        }
+
+        private void Paint(ref Sample s, float x, float y, float coverage)
+        {
+            if (coverage <= 0f) return;
+            float wear = Clamp01(0.55f + 0.45f * C.Fbm(x, y, 0.15f, 3, SStain + 3));
+            s.Tint(P.ParkingLine, 0.85f * coverage * wear);
+            s.Height += 0.0006f * coverage;
+        }
+
+        /// <summary>Road cell, lane along y: dashed centre line at x = 4 m (1.33 m dashes every 2.67 m); faint tyre
+        /// polish either side. x &lt; 3.2 m stays plain (junction cells map only that strip).</summary>
+        private void Driveway(float x, float y, ref Sample s)
+        {
+            float track = System.Math.Max(C.LineX(x, 5.6f, 0.9f), 0f) * 0.5f;
+            s = PlainAsphalt(x, y, track);
+            const float period = 8f / 3f; // three dashes per tile so it repeats seamlessly
+            float dash = C.LineX(x, 4f, 0.14f) * C.Box(4f, TileContext.Frac(y / period) * period, 3.9f, 0.67f, 4.1f, 2.0f);
+            Paint(ref s, x, y, dash);
+        }
+
+        /// <summary>Parking cell, aisle at y = 0: two 4 m wide bays, dividers at x = 0, 4, 8 from y = 0.4 to 5.6 m,
+        /// an end line at y = 5.6 m, oil stains where engines stand.</summary>
+        private void ParkingBay(float x, float y, ref Sample s)
+        {
+            float stall = TileContext.Smooth(1.0f, 2.0f, y) * (1f - TileContext.Smooth(4.0f, 5.0f, y));
+            s = PlainAsphalt(x, y, stall);
+            const float lw = 0.12f;
+            float along = C.Box(x, y, -1f, 0.4f, 9f, 5.6f + lw * 0.5f);
+            float div = System.Math.Max(System.Math.Max(C.LineX(x, 0f, lw), C.LineX(x, 8f, lw)), C.LineX(x, 4f, lw)) * along;
+            float end = C.LineY(y, 5.6f, lw);
+            Paint(ref s, x, y, System.Math.Max(div, end));
         }
 
         private void Grass(float x, float y, ref Sample s)

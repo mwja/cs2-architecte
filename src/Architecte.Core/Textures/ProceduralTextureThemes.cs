@@ -85,7 +85,7 @@ namespace Architecte.Core.Textures
             SurfaceKind.WallPlain, SurfaceKind.WallWindowed, SurfaceKind.WallWindowedAlt, SurfaceKind.Shopfront,
             SurfaceKind.Entrance, SurfaceKind.CurtainWall, SurfaceKind.Roof, SurfaceKind.RoofPitched,
             SurfaceKind.Trim, SurfaceKind.Paving, SurfaceKind.Asphalt, SurfaceKind.Grass,
-            SurfaceKind.Mechanical, SurfaceKind.FarFacade,
+            SurfaceKind.Mechanical, SurfaceKind.FarFacade, SurfaceKind.Driveway, SurfaceKind.ParkingBay,
         };
 
         private static void FillNeutral(TextureSet set)

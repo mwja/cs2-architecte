@@ -27,7 +27,7 @@ namespace Architecte.Core.Tests.Layout
         [Fact]
         public void ParkingBehindFullWidthBlock_IsError()
         {
-            var issues = LayoutValidator.Validate(L("111/333"));
+            var issues = LayoutValidator.Validate(L("111/333")).Where(i => i.Kind != LayoutIssueKind.ParkingWithoutRoad);
             var p = Assert.Single(issues);
             Assert.Equal(LayoutIssueKind.ParkingUnreachable, p.Kind);
             Assert.Equal(LayoutIssueSeverity.Error, p.Severity);
@@ -35,7 +35,34 @@ namespace Architecte.Core.Tests.Layout
             Assert.Equal(1, p.CellZ);
         }
 
-        [Fact] public void ParkingWithDriveway_IsFine() => Assert.Empty(Kinds("113/333"));
+        [Fact] public void ParkingWithDriveway_IsFine() => Assert.Equal(new[] { LayoutIssueKind.ParkingWithoutRoad }, Kinds("113/333"));
+
+        // ---- road cells (7) ----
+        [Fact] public void ParkingWithoutRoad_IsOnlyAWarning()
+        {
+            var issues = LayoutValidator.Validate(L("113/333"));
+            var w = Assert.Single(issues);
+            Assert.Equal(LayoutIssueSeverity.Warning, w.Severity);
+            Assert.Equal(2, w.CellX);
+        }
+        [Fact] public void RoadToTheStreetWithParkingBeside_IsFine() => Assert.Empty(Kinds("1173/1173"));
+        [Fact] public void RoadOnly_IsFine() => Assert.Empty(Kinds("17/15"));
+        [Fact] public void RoadNotReachingTheFront_IsError()
+        {
+            var issues = LayoutValidator.Validate(L("111/737"));
+            Assert.Contains(issues, i => i.Kind == LayoutIssueKind.RoadNotConnected && i.Severity == LayoutIssueSeverity.Error && i.CellZ == 1);
+            Assert.DoesNotContain(issues, i => i.Kind == LayoutIssueKind.ParkingUnreachable); // replaced by the road rules
+        }
+        [Fact] public void ParkingNotTouchingRoad_IsError_OncePerGroup()
+        {
+            // road column x=2; parking (0,1),(0,2) is a group not touching a road; (3,1) touches it.
+            var issues = LayoutValidator.Validate(L("1171/3173/3155"));
+            var e = Assert.Single(issues, i => i.Kind == LayoutIssueKind.ParkingNotAdjacentToRoad);
+            Assert.Equal(LayoutIssueSeverity.Error, e.Severity);
+            Assert.Equal(0, e.CellX);
+        }
+        [Fact] public void DiagonalRoadDoesNotServeParking() => Assert.Contains(LayoutIssueKind.ParkingNotAdjacentToRoad, Kinds("117/135"));
+        [Fact] public void RoadIsAKnownCellValue() => Assert.True(LayoutValidator.IsDefined(CellFunction.Road));
         [Fact] public void RearGarden_IsFine() => Assert.Empty(Kinds("111/555"));
         [Fact] public void RearPlaza_Warns() => Assert.Equal(new[] { LayoutIssueKind.PlazaNotPublic }, Kinds("111/666"));
 

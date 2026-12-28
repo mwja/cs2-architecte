@@ -298,7 +298,8 @@ namespace Architecte.Core.Styles
             {
                 case CellFunction.Walkway:
                 case CellFunction.Plaza: return SurfaceKind.Paving;
-                case CellFunction.Parking: return SurfaceKind.Asphalt;
+                case CellFunction.Parking:
+                case CellFunction.Road: return SurfaceKind.Asphalt;
                 case CellFunction.Garden:
                 case CellFunction.Courtyard: return SurfaceKind.Grass;
                 default: return leftover;
@@ -309,6 +310,7 @@ namespace Architecte.Core.Styles
         {
             var holes = new List<RectXZ>();
             foreach (var v in massing.Volumes) if (v.BaseY < Eps && v.Height > Eps) holes.Add(v.Footprint);
+            var site = SiteLanes.Plan(layout); // road / parking cells get oriented markings (Geometry/SiteGround)
             for (var z = 0; z < layout.Depth; z++)
                 for (var x = 0; x < layout.Width; x++)
                 {
@@ -316,7 +318,9 @@ namespace Architecte.Core.Styles
                     var kind = GroundKind(layout[x, z], o.LeftoverGround);
                     var local = new List<RectXZ>();
                     foreach (var h in holes) if (RectOps.Overlaps(h, cell)) local.Add(h);
-                    foreach (var p in RectOps.Subtract(cell, local)) mb.AddHorizontal(p, o.GroundHeight, kind);
+                    var pieces = RectOps.Subtract(cell, local);
+                    if (SiteGround.TryEmit(mb, layout, site, x, z, pieces, o.GroundHeight)) continue;
+                    foreach (var p in pieces) mb.AddHorizontal(p, o.GroundHeight, kind);
                 }
         }
     }

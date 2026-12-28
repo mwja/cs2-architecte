@@ -39,11 +39,19 @@ namespace Architecte.Core.Layout
                 start = new LotLayout(config.Width, config.Depth, config.Cells);
                 if (start.Count(CellFunction.Empty) == 0) return start;
             }
-            return Fill(start, config.Zone, config.Density, rng);
+            return Fill(start, config.Zone, config.Density, rng, config.GeneratorVersion);
         }
 
-        /// <summary>Fill the Empty cells of a (possibly partially painted) layout. Returns a new layout.</summary>
+        /// <summary>Generator version from which auto parking is served by Road cells.</summary>
+        public const int SiteRoadsVersion = 2;
+
+        /// <summary>Fill the Empty cells of a (possibly partially painted) layout with the v1 rules (no roads).</summary>
         public LotLayout Fill(LotLayout partial, ZoneKind zone, Density density, DeterministicRandom rng)
+            => Fill(partial, zone, density, rng, 1);
+
+        /// <summary>Fill the Empty cells of a (possibly partially painted) layout. Returns a new layout.
+        /// generatorVersion >= <see cref="SiteRoadsVersion"/> also lays driveways (see <see cref="BuildSiteRoads"/>).</summary>
+        public LotLayout Fill(LotLayout partial, ZoneKind zone, Density density, DeterministicRandom rng, int generatorVersion)
         {
             if (partial == null) throw new ArgumentNullException(nameof(partial));
             var r = rng.Fork(StreamSalt);
@@ -59,6 +67,7 @@ namespace Architecte.Core.Layout
                 result[x, z] = plan[x, z];
             }
             Repair(result, mutable, zone);
+            if (generatorVersion >= SiteRoadsVersion) BuildSiteRoads(result, mutable, zone);
             return result;
         }
 
@@ -500,6 +509,162 @@ namespace Architecte.Core.Layout
                 if (comps[i].Count > comps[best].Count) best = i;
             }
             return best;
+        }
+
+        // ------------------------------------------------------------------ site roads (v2)
+
+        /// <summary>v2: make the parking usable in game. Only auto (mutable) cells change. Steps:
+        /// (1) connect painted road groups that miss the street, through auto open cells;
+        /// (2) greedy driveways: candidate road = the cheapest path (0-1 BFS: existing road free, each new cell 1) from
+        /// the street / the road network through auto Parking / Walkway / Garden cells to any cell; its gain = parking
+        /// cells it newly serves (4-adjacent). The first spine takes the best gain (then the fewest new cells, then the
+        /// lowest cell index); later branches only if gain &gt; new cells. (3) auto parking still unserved becomes
+        /// paving (front row) or the zone's yard. If painted parking stays unserved and nothing road-like was painted,
+        /// the whole step is undone (v1 result). Pure function of the layout: no rng.</summary>
+        internal static void BuildSiteRoads(LotLayout L, bool[] mutable, ZoneKind zone)
+        {
+            int w = L.Width, d = L.Depth, n = w * d;
+            if (L.Count(CellFunction.Parking) == 0 && L.Count(CellFunction.Road) == 0) return;
+            var yard = zone == ZoneKind.Commercial || zone == ZoneKind.Industrial ? CellFunction.Walkway : CellFunction.Garden;
+            var before = L.ToArray();
+            CellFunction F(int i) => L[i % w, i / w];
+            bool Passable(int i)
+            {
+                var f = F(i);
+                return mutable[i] && (f == CellFunction.Parking || f == CellFunction.Walkway || f == CellFunction.Garden || f == CellFunction.Empty);
+            }
+
+            // (1) painted road groups that miss the street
+            for (var guard = 0; guard < n; guard++)
+            {
+                var used = UsedRoads(L);
+                List<int>? group = null;
+                foreach (var g in LayoutGrid.Components(L, c => c == CellFunction.Road))
+                    if (!used[g[0]]) { group = g; break; }
+                if (group == null) break;
+                var (dist, prev) = RoadBfs(L, used, Passable);
+                int best = -1;
+                foreach (var i in group) if (dist[i] >= 0 && (best < 0 || dist[i] < dist[best])) best = i;
+                if (best < 0) break; // painted cells make it impossible: the validator reports it
+                for (var c = best; c >= 0; c = prev[c]) if (F(c) != CellFunction.Road) L[c % w, c / w] = CellFunction.Road;
+            }
+
+            // (2) driveways
+            for (var guard = 0; guard < n; guard++)
+            {
+                var used = UsedRoads(L);
+                var anyUsed = false;
+                for (var i = 0; i < n; i++) if (used[i]) { anyUsed = true; break; }
+                var unserved = new List<int>();
+                for (var i = 0; i < n; i++)
+                    if (F(i) == CellFunction.Parking && !Served(L, used, i)) unserved.Add(i);
+                if (unserved.Count == 0) break;
+                var (dist, prev) = RoadBfs(L, used, Passable);
+                int bestT = -1, bestGain = 0, bestCost = int.MaxValue;
+                var onPath = new bool[n];
+                for (var t = 0; t < n; t++)
+                {
+                    if (dist[t] <= 0) continue; // unreachable, or already road
+                    Array.Clear(onPath, 0, n);
+                    for (var c = t; c >= 0; c = prev[c]) if (F(c) != CellFunction.Road) onPath[c] = true;
+                    var gain = 0;
+                    foreach (var q in unserved)
+                    {
+                        if (onPath[q]) continue;
+                        int qx = q % w, qz = q / w;
+                        for (var k = 0; k < 4; k++)
+                        {
+                            int nx = qx + LayoutGrid.Dx[k], nz = qz + LayoutGrid.Dz[k];
+                            if (L.InBounds(nx, nz) && onPath[nz * w + nx]) { gain++; break; }
+                        }
+                    }
+                    var cost = dist[t];
+                    if (gain > bestGain || (gain == bestGain && gain > 0 && cost < bestCost))
+                    {
+                        bestT = t; bestGain = gain; bestCost = cost;
+                    }
+                }
+                if (bestT < 0 || (anyUsed && bestGain <= bestCost)) break;
+                for (var c = bestT; c >= 0; c = prev[c]) if (F(c) != CellFunction.Road) L[c % w, c / w] = CellFunction.Road;
+            }
+
+            // (3) leftovers
+            {
+                var used = UsedRoads(L);
+                for (var i = 0; i < n; i++)
+                    if (mutable[i] && F(i) == CellFunction.Parking && !Served(L, used, i))
+                        L[i % w, i / w] = i < w ? CellFunction.Walkway : yard;
+                // Painted parking we could not serve (it would need a drive through painted cells or the building) and
+                // no painted road: fall back to the v1 result (paved parking, no lanes) rather than a validator error.
+                var paintedRoad = false;
+                var paintedUnserved = false;
+                for (var i = 0; i < n; i++)
+                {
+                    if (!mutable[i] && F(i) == CellFunction.Road) paintedRoad = true;
+                    if (!mutable[i] && F(i) == CellFunction.Parking && !Served(L, used, i)) paintedUnserved = true;
+                }
+                if (paintedUnserved && !paintedRoad)
+                    for (var i = 0; i < n; i++) L[i % w, i / w] = before[i];
+            }
+        }
+
+        /// <summary>Road cells in groups that touch the front row.</summary>
+        private static bool[] UsedRoads(LotLayout L)
+        {
+            int w = L.Width;
+            var used = new bool[w * L.Depth];
+            foreach (var g in LayoutGrid.Components(L, c => c == CellFunction.Road))
+                if (g[0] < w) foreach (var i in g) used[i] = true;
+            return used;
+        }
+
+        private static bool Served(LotLayout L, bool[] usedRoads, int i)
+        {
+            int w = L.Width, x = i % w, z = i / w;
+            for (var k = 0; k < 4; k++)
+            {
+                int nx = x + LayoutGrid.Dx[k], nz = z + LayoutGrid.Dz[k];
+                if (L.InBounds(nx, nz) && usedRoads[nz * w + nx]) return true;
+            }
+            return false;
+        }
+
+        /// <summary>0-1 BFS: dist = number of NEW road cells on the cheapest path from the street / used road
+        /// network to each cell (0 for used roads; stepping onto any road cell is free). prev = predecessor, -1 at
+        /// the start. Unreachable = -1. Deterministic (fixed neighbour order, deque).</summary>
+        private static (int[] dist, int[] prev) RoadBfs(LotLayout L, bool[] used, Func<int, bool> passable)
+        {
+            int w = L.Width, d = L.Depth, n = w * d;
+            var dist = new int[n];
+            var prev = new int[n];
+            for (var i = 0; i < n; i++) { dist[i] = int.MaxValue; prev[i] = -1; }
+            var dq = new LinkedList<int>();
+            for (var i = 0; i < n; i++) if (used[i]) { dist[i] = 0; dq.AddLast(i); }
+            for (var x = 0; x < w; x++)
+            {
+                if (dist[x] == 0) continue;
+                if (L[x, 0] == CellFunction.Road) { dist[x] = 0; dq.AddLast(x); }
+                else if (passable(x)) { dist[x] = 1; dq.AddLast(x); }
+            }
+            while (dq.Count > 0)
+            {
+                var i = dq.First!.Value; dq.RemoveFirst();
+                int cx = i % w, cz = i / w;
+                for (var k = 0; k < 4; k++)
+                {
+                    int nx = cx + LayoutGrid.Dx[k], nz = cz + LayoutGrid.Dz[k];
+                    if (!L.InBounds(nx, nz)) continue;
+                    var j = nz * w + nx;
+                    var isRoad = L[nx, nz] == CellFunction.Road;
+                    if (!isRoad && !passable(j)) continue;
+                    var nd = dist[i] + (isRoad ? 0 : 1);
+                    if (nd >= dist[j]) continue;
+                    dist[j] = nd; prev[j] = i;
+                    if (isRoad) dq.AddFirst(j); else dq.AddLast(j);
+                }
+            }
+            for (var i = 0; i < n; i++) if (dist[i] == int.MaxValue) dist[i] = -1;
+            return (dist, prev);
         }
 
         // ------------------------------------------------------------------ helpers

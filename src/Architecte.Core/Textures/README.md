@@ -33,7 +33,10 @@ Ids equal the style ids (`IBuildingStyle.TextureThemeId`).
 `TileWorldSize(kind)` metres (a `WallWindowed` tile is one 3.0 m x 3.2 m bay x storey). The padding
 repeats the nearest inner texel in all three maps. Tile content is periodic in x (and in y for tiles
 that stack: walls, curtain wall, roofs, ground), so repeated tiles don't seam. `Shopfront`, `Entrance`
-and `Trim` only repeat sideways. Unused cells 14 and 15 are flat neutral grey.
+and `Trim` only repeat sideways. Tile 14 `Driveway` (road cells: asphalt with a dashed centre line along t at
+x = 4 m; x < 3.2 m is left unmarked so junction cells can map that strip) and tile 15 `ParkingBay` (parking
+cells: two 4 m bays, aisle at t = 0, dividers and an end line) are mapped per cell with rotated UVs by
+`Geometry/SiteGround.cs`.
 
 ## Channel conventions (what the game layer receives)
 

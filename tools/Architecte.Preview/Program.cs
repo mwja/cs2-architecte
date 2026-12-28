@@ -99,7 +99,7 @@ static string Layout(GeneratedBuilding b)
     for (var z = b.Layout.Depth - 1; z >= 0; z--)
     {
         var r = "";
-        for (var x = 0; x < b.Layout.Width; x++) r += "·BWPCGZ"[(int)b.Layout[x, z]];
+        for (var x = 0; x < b.Layout.Width; x++) r += "·BWPCGZR"[(int)b.Layout[x, z]];
         rows.Add(r);
     }
     return string.Join("/", rows) + " (front last)";

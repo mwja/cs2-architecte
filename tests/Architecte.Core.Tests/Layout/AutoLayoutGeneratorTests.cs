@@ -71,9 +71,58 @@ namespace Architecte.Core.Tests.Layout
         public void GoldenLayout_IsStable()
         {
             // If this changes, every saved Auto building regenerates differently: bump GeneratorVersion.
+            // Generator v1 (configs saved before road cells) must keep their layouts forever.
+            Assert.Equal("11111/14441/14441/11111", Show(AutoLayoutGenerator.GenerateFor(V1(Cfg(5, 4, ZoneKind.Residential, Density.High, 42)))));
+            Assert.Equal("1113/1113/1113/3333", Show(AutoLayoutGenerator.GenerateFor(V1(Cfg(4, 4, ZoneKind.Industrial, Density.Low, 0)))));
+            Assert.Equal("6166/3113/3113/3333", Show(AutoLayoutGenerator.GenerateFor(V1(Cfg(4, 4, ZoneKind.Office, Density.Low, 2)))));
+        }
+
+        private static BuildingConfig V1(BuildingConfig c) { c.GeneratorVersion = 1; return c; }
+
+        [Fact]
+        public void GoldenLayout_V2_IsStable()
+        {
+            // v2 = current: parking is served by road cells (7). Same plans as v1 otherwise.
             Assert.Equal("11111/14441/14441/11111", Show(AutoLayoutGenerator.GenerateFor(Cfg(5, 4, ZoneKind.Residential, Density.High, 42))));
-            Assert.Equal("1113/1113/1113/3333", Show(AutoLayoutGenerator.GenerateFor(Cfg(4, 4, ZoneKind.Industrial, Density.Low, 0))));
-            Assert.Equal("6166/3113/3113/3333", Show(AutoLayoutGenerator.GenerateFor(Cfg(4, 4, ZoneKind.Office, Density.Low, 2))));
+            Assert.Equal("1117/1113/1112/2222", Show(AutoLayoutGenerator.GenerateFor(Cfg(4, 4, ZoneKind.Industrial, Density.Low, 0))));
+        }
+
+        [Fact]
+        public void V2_AutoParking_AlwaysTouchesARoadThatReachesTheStreet()
+        {
+            var gen = new AutoLayoutGenerator();
+            int withRoads = 0, spots = 0;
+            for (var w = 1; w <= 8; w++)
+                for (var d = 1; d <= 6; d++)
+                    foreach (var z in Zones)
+                        foreach (var den in Densities)
+                            for (ulong s = 0; s < 6; s++)
+                            {
+                                var l = gen.Generate(Cfg(w, d, z, den, s), new DeterministicRandom(s));
+                                if (l.Count(CellFunction.Parking) > 0) Assert.True(l.Count(CellFunction.Road) > 0, Show(l));
+                                var plan = SiteLanes.Plan(l);
+                                Assert.Equal(2 * l.Count(CellFunction.Parking), plan.ParkingSpotCount);
+                                if (plan.HasLanes) withRoads++;
+                                spots += plan.ParkingSpotCount;
+                            }
+            Assert.True(withRoads > 50, $"only {withRoads} auto layouts got driveways");
+            Assert.True(spots > 200, $"only {spots} spots");
+        }
+
+        [Fact]
+        public void V2_PartialManual_ConnectsPaintedRoadToTheStreet()
+        {
+            // painted: a road cell in the back row with parking beside it; the rest is auto.
+            var c = Cfg(4, 4, ZoneKind.Commercial, Density.Low, 5);
+            c.LayoutMode = LayoutMode.Manual;
+            c.Cells = new CellFunction[16];
+            c.Cells[3 * 4 + 0] = CellFunction.Road;
+            c.Cells[3 * 4 + 1] = CellFunction.Parking;
+            var l = new AutoLayoutGenerator().Generate(c, new DeterministicRandom(5));
+            var issues = LayoutValidator.Validate(l);
+            Assert.False(LayoutValidator.HasErrors(issues), Show(l) + ": " + string.Join(" | ", issues));
+            Assert.Equal(CellFunction.Road, l[0, 3]);
+            Assert.True(SiteLanes.Plan(l).ParkingSpotCount >= 2);
         }
 
         [Theory]

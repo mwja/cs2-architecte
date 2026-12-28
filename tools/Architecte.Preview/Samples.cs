@@ -39,6 +39,16 @@ namespace Architecte.Preview
                 "BWWWB",
                 "PPPPP");
             yield return ("manual_courtyard_5x5", manual);
+            // Citystate-style site: road cells (R) from the street, parking (P) beside them (2 bays per cell).
+            var lot = C("vanilla", ZoneKind.Commercial, Density.Low, 6, 4, 12);
+            lot.Id = "sample_vanilla_Commercial_Low_6x4_parking";
+            lot.LayoutMode = LayoutMode.Manual;
+            lot.Cells = Cells(6,
+                "BBBRPG", // z = 0 (road)
+                "BBBRPG",
+                "BBBRRR",
+                "WWWPPP");
+            yield return ("manual_parking_6x4", lot);
         }
 
         private static BuildingConfig C(string style, ZoneKind zone, Density density, int w, int d, ulong seed) => new BuildingConfig
@@ -48,7 +58,7 @@ namespace Architecte.Preview
             StyleId = style, Zone = zone, Density = density, Width = w, Depth = d, Seed = seed,
         };
 
-        /// <summary>Rows listed front (z = 0) first; B building, W walkway, P parking, C courtyard, G garden, Z plaza, . empty.</summary>
+        /// <summary>Rows listed front (z = 0) first; B building, W walkway, P parking, C courtyard, G garden, Z plaza, R road, . empty.</summary>
         private static CellFunction[] Cells(int width, params string[] rows)
         {
             var cells = new CellFunction[width * rows.Length];
@@ -58,6 +68,7 @@ namespace Architecte.Preview
                     {
                         'B' => CellFunction.Building, 'W' => CellFunction.Walkway, 'P' => CellFunction.Parking,
                         'C' => CellFunction.Courtyard, 'G' => CellFunction.Garden, 'Z' => CellFunction.Plaza,
+                        'R' => CellFunction.Road,
                         _ => CellFunction.Empty,
                     };
             return cells;

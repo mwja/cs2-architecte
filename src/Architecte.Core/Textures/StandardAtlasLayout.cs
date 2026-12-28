@@ -62,6 +62,8 @@ namespace Architecte.Core.Textures
                 case SurfaceKind.Grass: return new Vec2(8.0f, 8.0f);
                 case SurfaceKind.Mechanical: return new Vec2(4.0f, 3.0f);
                 case SurfaceKind.FarFacade: return new Vec2(12.0f, 12.8f); // 4 bays x 4 storeys
+                case SurfaceKind.Driveway: return new Vec2(8.0f, 8.0f);    // one road cell
+                case SurfaceKind.ParkingBay: return new Vec2(8.0f, 8.0f);  // one parking cell (2 bays)
                 default: return new Vec2(4f, 4f);
             }
         }

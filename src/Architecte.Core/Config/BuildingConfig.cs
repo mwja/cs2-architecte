@@ -23,7 +23,9 @@ namespace Architecte.Core.Config
     public sealed class BuildingConfig
     {
         public const int CurrentFormatVersion = 1;
-        public const int CurrentGeneratorVersion = 1;
+        /// <summary>1 = original. 2 = auto-layout lays Road cells (driveways) to the parking it places, so auto parking
+        /// gets parking spots in game (v1 configs keep their v1 auto layouts).</summary>
+        public const int CurrentGeneratorVersion = 2;
 
         /// <summary>Stable unique id; also the base of the game prefab names (e.g. "{Id}_L3"). Safe file-name chars only.</summary>
         public string Id { get; set; } = "";

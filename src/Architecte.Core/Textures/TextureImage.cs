@@ -51,6 +51,8 @@ namespace Architecte.Core.Textures
         Grass = 11,          // garden / courtyard planting
         Mechanical = 12,     // rooftop plant, louvres
         FarFacade = 13,      // low-detail facade tile for LODs (many storeys/bays in one tile)
+        Driveway = 14,       // road cell: asphalt, dashed centre line along tile t (x in [0, 3.2] m is unmarked)
+        ParkingBay = 15,     // parking cell: two 4 m bays, aisle edge at t = 0, dividers along t
     }
 
     /// <summary>UV rectangle of one atlas tile, in [0,1] UV space (v = 0 at the bottom, Unity convention).</summary>
