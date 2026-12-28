@@ -16,10 +16,7 @@ export const Stepper = ({ label, value, min, max, suffix, onChange }: StepperPro
     <Button variant="flat" className={styles.stepperButton} disabled={value <= min} onSelect={() => onChange(Math.max(min, value - 1))}>
       −
     </Button>
-    <div className={styles.stepperValue}>
-      {value}
-      {suffix && <span className={styles.dim}> {suffix}</span>}
-    </div>
+    <div className={styles.stepperValue}>{suffix ? `${value} ${suffix}` : String(value)}</div>
     <Button variant="flat" className={styles.stepperButton} disabled={value >= max} onSelect={() => onChange(Math.min(max, value + 1))}>
       +
     </Button>

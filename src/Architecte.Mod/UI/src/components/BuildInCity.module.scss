@@ -40,7 +40,8 @@ $bad: #ff6b5e;
   flex: 0 0 auto;
 }
 .lotMain { display: flex; flex-direction: column; flex: 1 1 auto; }
-.lotSize { font-weight: bold; font-size: 14rem; }
+.lotSize { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; font-weight: bold; font-size: 14rem; }
+.lotZone { margin-left: 6rem; font-weight: normal; }
 .lotStatus { font-size: 13rem; }
 .ok { color: $ok; &.swatch { background-color: rgba(95, 224, 138, 0.3); } }
 .replace { color: $replace; &.swatch { background-color: rgba(255, 211, 77, 0.3); } }
@@ -94,7 +95,10 @@ $bad: #ff6b5e;
 
 // ---- lot tool tabs (New building / Place existing)
 .steps .stepNumber {
-  display: inline-block;
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   width: 18rem;
   height: 18rem;
   margin-right: 6rem;
@@ -135,6 +139,7 @@ $bad: #ff6b5e;
   background-color: rgba(0, 0, 0, 0.15);
 }
 .howToLine { display: flex; flex-direction: row; align-items: center; margin-bottom: 4rem; }
+.howToText { flex: 1 1 auto; min-width: 0; }
 .key {
   flex: 0 0 auto;
   min-width: 86rem;
@@ -148,7 +153,6 @@ $bad: #ff6b5e;
   color: rgba(255, 255, 255, 0.85);
 }
 
-.editorScroll { padding-bottom: 4rem; }
 .autoButton { margin: 4rem 0 0 0; }
 .badge {
   padding: 1rem 6rem;

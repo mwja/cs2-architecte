@@ -64,9 +64,7 @@ const LotToolOptions = () => {
         )}
         {state.Mode === BuildMode.Place && (
           <Section focusKey={focus} title={t("Place.Placing")}>
-            <div className={classNames(mto.numberField, styles.label)}>
-              {state.PlaceName} · {state.PlaceWidth}×{state.PlaceDepth}
-            </div>
+            <div className={classNames(mto.numberField, styles.label)}>{`${state.PlaceName} · ${state.PlaceWidth} × ${state.PlaceDepth}`}</div>
           </Section>
         )}
         {state.Mode === BuildMode.New && locked && (

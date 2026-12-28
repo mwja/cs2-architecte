@@ -6,7 +6,7 @@ import { PropsWithChildren, ReactNode, useEffect, useMemo, useRef, useState } fr
 import { preview$, styles$ } from "bindings";
 import { CellFunction, Density, DraftDto, PreviewDto, ZoneKind, randomSeed, resizeCells } from "domain";
 import { hasEnglish, useT } from "l10n";
-import { parseTour, uiTour$ } from "tour";
+import { parseTour, revealInScroll, uiTour$ } from "tour";
 import { Select, SelectOption } from "./Select";
 import { useDraft } from "./useDraft";
 import styles from "../Architecte.module.scss";
@@ -153,7 +153,7 @@ export const PreviewCard = ({ preview, zone }: { preview: PreviewDto | null; zon
             <div key={l.Level} className={styles.statsRow}>
               <span className={styles.statsLevel}>{t("Level", l.Level)}</span>
               <span>{t("Stats.Floors", l.Floors)}</span>
-              <span className={styles.dim}>{l.HeightMeters.toFixed(0)} m</span>
+              <span className={styles.dim}>{`${l.HeightMeters.toFixed(0)} m`}</span>
               <span>{zone === ZoneKind.Residential || zone === ZoneKind.MixedUse ? t("Stats.Households", fmt(l.Households)) : t("Stats.Jobs", fmt(l.Jobs))}</span>
             </div>
           ))}
@@ -178,9 +178,7 @@ export const WarningsList = ({ preview }: { preview: PreviewDto | null }) => {
   const warnings = preview?.Warnings ?? [];
   if (preview?.Error)
     return (
-      <div className={styles.warningError}>
-        {t("PreviewError")}: {preview.Error}
-      </div>
+      <div className={styles.warningError}>{`${t("PreviewError")}: ${preview.Error}`}</div>
     );
   if (warnings.length === 0) return <div className={styles.dim}>{t("NoWarnings")}</div>;
   return (
@@ -210,14 +208,7 @@ export const Collapsible = ({
     if (!tourKey || !st.active) return; // normal play: the binding is "" and nothing changes
     const want = st.open.includes(tourKey);
     setOpen(want);
-    if (want)
-      window.setTimeout(() => {
-        try {
-          root.current?.scrollIntoView?.();
-        } catch {
-          /* not supported by Gameface: the section may need scrolling */
-        }
-      }, 50);
+    if (want) revealInScroll(root.current);
   }, [tour]);
   return (
     <div className={styles.collapsible} ref={root}>

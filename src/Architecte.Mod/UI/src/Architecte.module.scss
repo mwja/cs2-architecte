@@ -1,5 +1,19 @@
 // Gameface (Coherent) supports flexbox but not CSS grid; `gap` is avoided too. Sizes in rem (the game scales rem).
+// Text: in Gameface every element lays out its children as flex items, so adjacent JSX text pieces
+// (`{a}×{b} · {c}`) become separate items and stack one token per line in a column. Render each line as ONE
+// string (template literal); put differently styled parts in their own elements inside a row container.
 $cell: 40rem;
+
+// Vertical space: the panel starts $panelTop below the screen top and stops $panelBottom above the bottom (the
+// game's toolbar and tool options box). Sizes use vh (the game sets html font-size in vh, so rem and vh scale
+// together). Each max-height is given twice: a fixed fallback first, then the calc(), so a Gameface build that
+// rejects calc() with mixed units keeps the fallback.
+$panelTop: 110rem;
+$panelBottom: 120rem;
+// Panel header + tab strip above the scroll area (approximate; the flex chain absorbs any difference).
+$panelChrome: 90rem;
+// The editor's sticky footer (hint + Build/Save button, room for a toast line).
+$footer: 110rem;
 $cellMargin: 2rem;
 
 .modButton {
@@ -24,17 +38,23 @@ $cellMargin: 2rem;
 .panelHost {
   position: absolute;
   left: 10rem;
-  top: 110rem;
+  top: $panelTop;
   width: 640rem;
-  max-height: 84%;
+  max-height: 850rem;
+  max-height: calc(100vh - #{$panelTop + $panelBottom});
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   pointer-events: auto;
 }
 
+// Fits its content; never taller than the host (short tabs keep a short panel).
 .panel {
   width: 100%;
-  max-height: 100%;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 850rem;
+  max-height: calc(100vh - #{$panelTop + $panelBottom});
   display: flex;
   flex-direction: column;
 }
@@ -42,7 +62,7 @@ $cellMargin: 2rem;
 .panelContent {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
   padding: 0;
 }
@@ -54,11 +74,38 @@ $cellMargin: 2rem;
   text-transform: uppercase;
 }
 
+// The vanilla Scrollable: root (this class) > content (scrolls, max-height: 100%) > our children. The content's
+// max-height is also set explicitly, in case Gameface doesn't resolve its percentage against a max-height-only
+// root. Padding goes through the vanilla variables (applied on the content, inside the scroll range).
 .scroll {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
-  max-height: 780rem;
-  padding: 8rem 10rem 10rem 10rem;
+}
+// Doubled class: beats the vanilla .scrollable_* rule (same element, which sets these too) whatever the CSS order.
+.scroll.scroll {
+  padding: 0;
+  --contentPaddingHorizontal: 10rem;
+  --contentPaddingVertical: 8rem;
+  max-height: 760rem;
+  max-height: calc(100vh - #{$panelTop + $panelBottom + $panelChrome});
+  > div:first-child {
+    max-height: 760rem;
+    max-height: calc(100vh - #{$panelTop + $panelBottom + $panelChrome});
+  }
+}
+// Above a sticky footer (lot editor / library editor).
+.scroll.scrollAboveFooter {
+  max-height: 650rem;
+  max-height: calc(100vh - #{$panelTop + $panelBottom + $panelChrome + $footer});
+  > div:first-child {
+    max-height: 650rem;
+    max-height: calc(100vh - #{$panelTop + $panelBottom + $panelChrome + $footer});
+  }
+}
+// Last child of every scroll area: the last line can scroll fully clear of the bottom edge / footer.
+.scrollEnd {
+  flex: 0 0 auto;
+  height: 14rem;
 }
 
 .notReady {
@@ -165,8 +212,10 @@ $cellMargin: 2rem;
 }
 .stepperValue {
   min-width: 70rem;
+  padding: 0 6rem;
   text-align: center;
   font-weight: bold;
+  white-space: nowrap;
 }
 
 // --- Grid painter
@@ -277,11 +326,15 @@ $cellMargin: 2rem;
 .warning { color: #ffd36b; margin-bottom: 2rem; }
 .warningError { color: #ff7a7a; }
 
+// Library editor footer, outside the scroll area.
 .actions {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: row;
   align-items: center;
-  margin-bottom: 10rem;
+  padding: 8rem 10rem 10rem 10rem;
+  border-top: 2rem solid var(--dividerColor, rgba(255, 255, 255, 0.1));
+  background-color: var(--panelColorDark, rgba(0, 0, 0, 0.2));
 }
 
 .status { margin-left: 6rem; color: #8fe39a; flex: 1; }
@@ -294,6 +347,7 @@ $cellMargin: 2rem;
   display: flex;
   flex-direction: row;
   align-items: center;
+  flex-wrap: nowrap;
   padding: 4rem 6rem;
   margin-bottom: 2rem;
   border-radius: 3rem;
@@ -301,7 +355,7 @@ $cellMargin: 2rem;
   &:hover { background-color: rgba(255, 255, 255, 0.08); }
 }
 .libraryRowSelected { background-color: rgba(61, 141, 214, 0.35) !important; }
-.libraryMain { flex: 1 1 auto; display: flex; flex-direction: column; font-size: 12rem; }
+.libraryMain { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 12rem; margin-right: 4rem; }
 .libraryName { font-size: 14rem; font-weight: bold; }
 
 // --- Share
@@ -370,7 +424,7 @@ $cellMargin: 2rem;
 .editorHost {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
 }
 .editorRow {

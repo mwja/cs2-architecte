@@ -40,8 +40,8 @@ const Steps = ({ active }: { active: 1 | 2 | 3 }) => {
     <div className={styles.steps}>
       {[1, 2, 3].map((n) => (
         <div key={n} className={classNames(styles.step, n === active && styles.stepActive, n < active && styles.stepDone)}>
-          <span className={styles.stepNumber}>{n}</span>
-          {t(`Build.Step.${n}`)}
+          <div className={styles.stepNumber}>{String(n)}</div>
+          <div>{t(`Build.Step.${n}`)}</div>
         </div>
       ))}
     </div>
@@ -58,11 +58,10 @@ const LotLine = ({ state, right }: { state: BuildToolDto; right?: JSX.Element })
       <div className={classNames(styles.swatch, locked && canBuild(state.Status) ? styles.locked : statusClass(state.Status))} />
       <div className={styles.lotMain}>
         <div className={styles.lotSize}>
-          {t("Build.LotSize", state.Width, state.Depth)}
-          <span className={base.dim}>
-            {" · "}
-            {state.Zone >= 0 ? `${t(`Zone.${state.Zone}`)} · ${t(`Density.${state.Density}`)}` : t("Build.Unzoned")}
-          </span>
+          <div>{t("Build.LotSize", state.Width, state.Depth)}</div>
+          <div className={classNames(base.dim, styles.lotZone)}>
+            {`· ${state.Zone >= 0 ? `${t(`Zone.${state.Zone}`)} · ${t(`Density.${state.Density}`)}` : t("Build.Unzoned")}`}
+          </div>
         </div>
         <div className={classNames(styles.lotStatus, statusClass(state.Status))}>{t(`Build.Status.${state.Status}`, state.Replace, state.Available)}</div>
       </div>
@@ -112,16 +111,17 @@ export const NewBuildingTab = ({ state }: { state: BuildToolDto }) => {
           <div className={styles.howTo}>
             <div className={styles.howToLine}>
               <span className={styles.key}>{t("Build.Key.Drag")}</span>
-              {t("Build.How.Drag")}
+              <div className={styles.howToText}>{t("Build.How.Drag")}</div>
             </div>
             <div className={styles.howToLine}>
               <span className={styles.key}>{t("Build.Key.Right")}</span>
-              {t("Build.How.Cancel")}
+              <div className={styles.howToText}>{t("Build.How.Cancel")}</div>
             </div>
             <div className={base.hint}>{t("Build.How.NoZoning")}</div>
           </div>
         </>
       )}
+      <div className={base.scrollEnd} />
     </Scrollable>
   );
 };
@@ -143,7 +143,7 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
 
   return (
     <div className={base.editorHost}>
-      <Scrollable className={classNames(base.scroll, styles.editorScroll)} vertical>
+      <Scrollable className={classNames(base.scroll, base.scrollAboveFooter)} vertical>
         <Steps active={building ? 3 : 2} />
         <LotLine
           state={state}
@@ -199,6 +199,7 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
         ) : (
           <div className={base.dim}>…</div>
         )}
+        <div className={base.scrollEnd} />
       </Scrollable>
       <div className={styles.buildBar}>
         <Toast state={state} />
@@ -241,11 +242,11 @@ export const PlaceTab = ({ state }: { state: BuildToolDto }) => {
           <div className={styles.howTo}>
             <div className={styles.howToLine}>
               <span className={styles.key}>{t("Build.Key.Click")}</span>
-              {t("Place.How.Click")}
+              <div className={styles.howToText}>{t("Place.How.Click")}</div>
             </div>
             <div className={styles.howToLine}>
               <span className={styles.key}>{t("Build.Key.Right")}</span>
-              {t("Place.How.Stop")}
+              <div className={styles.howToText}>{t("Place.How.Stop")}</div>
             </div>
           </div>
         </>
@@ -255,6 +256,7 @@ export const PlaceTab = ({ state }: { state: BuildToolDto }) => {
           {designs.length === 0 ? <div className={base.dim}>{t("LibraryEmpty")}</div> : <DesignCards designs={designs} />}
         </>
       )}
+      <div className={base.scrollEnd} />
     </Scrollable>
   );
 };
@@ -268,9 +270,7 @@ const DesignCards = ({ designs }: { designs: DesignSummaryDto[] }) => {
           <div className={styles.card} onClick={() => startPlace(d.Id)}>
             <div className={styles.thumb}>{d.Thumb ? <img src={d.Thumb} /> : <div className={styles.thumbEmpty} />}</div>
             <div className={styles.cardName}>{d.Name || t("NamePlaceholder")}</div>
-            <div className={base.dim}>
-              {d.Width}×{d.Depth} · {t(`Zone.${d.Zone}`)} · {t(`Density.${d.Density}`)}
-            </div>
+            <div className={base.dim}>{`${d.Width} × ${d.Depth} · ${t(`Zone.${d.Zone}`)} · ${t(`Density.${d.Density}`)}`}</div>
           </div>
         </Tooltip>
       ))}

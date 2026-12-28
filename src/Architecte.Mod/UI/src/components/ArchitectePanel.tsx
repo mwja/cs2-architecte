@@ -135,6 +135,7 @@ const LibraryTab = () => {
         <SharePanel designId={m.draft?.Id ?? ""} />
       </Collapsible>
       <StatusLine />
+      <div className={styles.scrollEnd} />
     </Scrollable>
   );
 };
@@ -152,10 +153,10 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
   };
   return (
     <div className={styles.editorHost}>
-      <Scrollable className={styles.scroll} vertical>
+      <Scrollable className={classNames(styles.scroll, styles.scrollAboveFooter)} vertical>
         <div className={styles.libraryHeader}>
           <Button variant="flat" className={styles.backButton} onSelect={onBack}>
-            ‹ {t("Library.Back")}
+            {`‹ ${t("Library.Back")}`}
           </Button>
           <div className={classNames(styles.hint, styles.grow)}>{draft.Id ? t("Library.EditingHint") : t("Unsaved")}</div>
         </div>
@@ -197,6 +198,7 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
             <WarningsList preview={preview} />
           </Section>
         </Collapsible>
+        <div className={styles.scrollEnd} />
       </Scrollable>
       <div className={styles.actions}>
         <Tooltip tooltip={t("SaveTooltip")}>
