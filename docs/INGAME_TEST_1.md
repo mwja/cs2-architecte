@@ -19,12 +19,15 @@ Time needed: about 15 minutes, plus optional waiting for a level-up.
 ## 1. Start the game and check the options
 
 1. Start the game and wait for the main menu.
-2. Open **Options → Architecte**.
-   - **Register the test building** should be ticked (the default).
-   - **Status** should say something like *"Test building registered: 20 building prefabs in 4 zone(s),
-     3 meshes; database 300 KiB."* The numbers depend on how many residential medium zones the game has.
-   - If the status says *FAILED* or *No residential medium zone found*, stop here and send
-     `Logs/Architecte.log` (see section 5).
+2. Open **Options → Architecte** and **tick "Register the test building"** (it is off by default).
+3. **Restart the game.** The setting is read at start-up, before any city loads.
+4. Open **Options → Architecte** again. **Status** should say something like *"0 design(s) registered;
+   test building on; database 300 KiB."* If you already added sample designs (test 2), the design count
+   is higher.
+   - If the status says *FAILED*, stop here and send `Logs/Architecte.log` (see section 5).
+   - The log line `[Architecte] Test building registered: 20 building prefabs in 4 zone(s)` confirms the
+     test building. The numbers depend on how many residential medium zones the game has.
+5. When you're done with this test, untick the setting again. It is a development check only.
 
 ## 2. Zone some land
 
@@ -106,7 +109,7 @@ desktop's screenshot tool. Please take:
 | `[Architecte] Template … keywords=[…] texture properties: […]` | Whether `ENABLE_VT` is on in the template (answers Q2) |
 | `[Architecte] DB: registered private database …` | The asset database is ready |
 | `[Architecte] Render Architecte_Test_G1 Mesh: verts=… bounds=…` | Each of the three meshes was created |
-| `[Architecte] Status: Test building registered …` | Registration finished |
+| `[Architecte] Test building registered: …` | The test building's prefabs were added |
 | `[Architecte] Registration finished in N ms` | Registration time. This must appear **before** the game's own save-loading lines in `Player.log` |
 | `[Architecte] ===== Diagnostics after city load =====` | Appears about 30 frames after a city loads. It lists our prefabs with their entity, lot size, geometry size, level, households and `spawnGroup=yes` |
 | `[Architecte] Architecte buildings in city: X of Y buildings (L1=… L5=…)` | Repeats every 5 real minutes |

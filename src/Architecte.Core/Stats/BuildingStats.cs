@@ -6,7 +6,10 @@ namespace Architecte.Core.Stats
 {
     /// <summary>Zone values the game uses in its household / worker formulas (read from the ZonePrefab's
     /// ZoneProperties at runtime by the game layer). Our prefabs override ResidentialProperties and
-    /// SpaceMultiplier through a BuildingProperties component; ScaleResidentials still comes from the zone.</summary>
+    /// SpaceMultiplier through a BuildingProperties component.
+    /// IMPORTANT (verified, decompiled BuildingProperties/ZoneProperties): when a prefab HAS BuildingProperties the game uses
+    /// m_ResidentialProperties VERBATIM as the household count (no level/lot scaling) and also takes the allowed resources
+    /// from it, so the game layer writes BuildingStats.Households (not ResidentialProperties) and copies the zone's resources.</summary>
     public struct ZoneParams
     {
         public int ResidentialProperties;

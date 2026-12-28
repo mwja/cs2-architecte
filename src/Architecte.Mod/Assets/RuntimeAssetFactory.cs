@@ -23,12 +23,19 @@ namespace Architecte.Mod.Assets
 
         /// <summary>Texture -> TextureAsset (+Save). The source Texture2D is destroyed afterwards; the game
         /// reloads the asset from disk on demand.</summary>
-        public static TextureAsset CreateTexture(string folder, string name, TextureImage image, bool linear)
+        public static TextureAsset CreateTexture(string folder, string name, TextureImage image, bool linear, bool compress = false)
         {
             var db = ArchitecteDatabase.Get();
             var tex = UnityConverters.ToTexture(image, name, linear);
+            if (compress)
+            {
+                // BC3/DXT5: 4x smaller on disk and in VRAM. Falls back to RGBA32 if the runtime can't compress.
+                try { tex.Compress(highQuality: false); }
+                catch (Exception e) { Mod.Log.Warn($"[Architecte] Texture {name}: Compress failed ({e.Message}); keeping RGBA32"); }
+            }
             var asset = db.AddAsset<TextureAsset, Texture>(AssetDataPath.Create($"{kRoot}/{folder}", name), tex, Guid(folder, name, ".Texture"));
             asset.Save(0, force: true);
+            Mod.Log.Info($"[Architecte] Texture {folder}/{name}: {image.Width}x{image.Height} format={asset.format} mips={asset.mipsCount}");
             // Drops our refcounts: frees the CPU copy and destroys tex (TextureAsset.Unload).
             asset.Unload();
             return asset;

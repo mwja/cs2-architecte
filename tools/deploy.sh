@@ -36,7 +36,9 @@ if [[ $INSTALL -eq 1 ]] && game_running; then
 fi
 
 echo "== Building Release"
-"$DOTNET" build "$ROOT/src/Architecte.Mod" -c Release --artifacts-path "$BUILD_ART" -nologo -v quiet
+UI_PROP=""
+[[ $WITH_UI -eq 0 ]] && UI_PROP="-p:SkipUI=true"
+"$DOTNET" build "$ROOT/src/Architecte.Mod" -c Release --artifacts-path "$BUILD_ART" -nologo -v quiet $UI_PROP
 BIN="$BUILD_ART/bin/Architecte.Mod/release"
 [[ -f "$BIN/Architecte.dll" && -f "$BIN/Architecte.Core.dll" ]] || { echo "Build output missing in $BIN" >&2; exit 1; }
 

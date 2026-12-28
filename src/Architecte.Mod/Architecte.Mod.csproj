@@ -39,4 +39,24 @@
     <Reference Include="Colossal.IO"><HintPath>$(CS2Managed)/Colossal.IO.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(CS2Managed)/UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
+
+  <!-- Architecte UI module (Gameface): build with webpack, copy Architecte.mjs/.css + images next to the dll. -->
+  <PropertyGroup>
+    <ArchitecteUIDir>$(MSBuildProjectDirectory)/UI</ArchitecteUIDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="UI/**" />
+    <None Remove="UI/**" />
+    <ArchitecteUISources Include="$(ArchitecteUIDir)/src/**/*;$(ArchitecteUIDir)/types/**/*;$(ArchitecteUIDir)/webpack.config.js;$(ArchitecteUIDir)/package.json;$(ArchitecteUIDir)/mod.json" />
+  </ItemGroup>
+  <Target Name="ArchitecteBuildUI" BeforeTargets="Build" Condition="'$(SkipUI)' != 'true'" Inputs="@(ArchitecteUISources)" Outputs="$(ArchitecteUIDir)/build/Architecte.mjs">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(ArchitecteUIDir)" Condition="!Exists('$(ArchitecteUIDir)/node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(ArchitecteUIDir)" />
+  </Target>
+  <Target Name="ArchitecteCopyUI" AfterTargets="Build" Condition="'$(SkipUI)' != 'true'">
+    <ItemGroup>
+      <ArchitecteUIOutput Include="$(ArchitecteUIDir)/build/**/*" Exclude="$(ArchitecteUIDir)/build/*.LICENSE.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ArchitecteUIOutput)" DestinationFiles="@(ArchitecteUIOutput->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

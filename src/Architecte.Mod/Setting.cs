@@ -20,11 +20,16 @@ namespace Architecte.Mod
         [SettingsUISection(kSection, kGroupDev)]
         public bool RegisterTestBuilding { get; set; }
 
+        /// <summary>Writes the sample designs to the library (and registers them right away once the game has loaded).</summary>
+        [SettingsUISection(kSection, kGroupDev)]
+        [SettingsUIButton]
+        public bool AddSampleDesigns { set { Library.SampleDesigns.AddAll(); } }
+
         /// <summary>Read-only status line (get-only string = text field in the options UI).</summary>
         [SettingsUISection(kSection, kGroupDev)]
         public string Status => Mod.Status;
 
-        public override void SetDefaults() { RegisterTestBuilding = true; }
+        public override void SetDefaults() { RegisterTestBuilding = false; }
     }
 
     public class LocaleEN : IDictionarySource
@@ -41,7 +46,10 @@ namespace Architecte.Mod
                 { m_Setting.GetOptionGroupLocaleID(Setting.kGroupDev), "Development" },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RegisterTestBuilding)), "Register the test building" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.RegisterTestBuilding)),
-                    "Adds a simple brick test building (2x2 lot, levels 1 to 5) to the residential medium zones, to check that Architecte's generated buildings grow in game. Takes effect after restarting the game." },
+                    "Development check: adds a plain brick test box (2x2 lot, levels 1 to 5, red door facing the road) to the residential medium zones. Takes effect after restarting the game." },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.AddSampleDesigns)), "Add sample designs" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.AddSampleDesigns)),
+                    "Adds four sample buildings to your design library: brick apartments (residential medium), a podium mixed-use block (mixed use), a terrace tower (residential high) and a podium office (office high). They can grow in those zones straight away. Pressing it again just refreshes them." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.Status)), "Status" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.Status)), "What Architecte registered when the game started. Details are in Logs/Architecte.log." },
             };

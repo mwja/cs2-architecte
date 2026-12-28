@@ -1,4 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using Architecte.Core.Styles;
+using Architecte.Mod.Library;
+using Architecte.Mod.Services;
 using Architecte.Mod.Systems;
 using Colossal.IO.AssetDatabase;
 using Colossal.Logging;
@@ -47,9 +52,22 @@ namespace Architecte.Mod
 
             GameManager.instance.onWorldReady += OnWorldReady;
 
+            try
+            {
+                ArchitecteServices.Library = DesignLibrary.Create();
+                ArchitecteServices.Previewer = new DesignPreviewer();
+                ArchitecteServices.StyleProvider = () => StyleRegistry.Default.Styles.Select(s => new KeyValuePair<string, string>(s.Id, s.DisplayName)).ToList();
+            }
+            catch (Exception e)
+            {
+                Log.Error(e, "[Architecte] Design library setup failed; the UI will show 'not ready'");
+            }
+
             updateSystem.UpdateBefore<ArchitectePrefabSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateBefore<ArchitecteLevelupRemapSystem, BuildingConstructionSystem>(SystemUpdatePhase.GameSimulation);
             updateSystem.UpdateAt<ArchitecteDiagnosticsSystem>(SystemUpdatePhase.MainLoop);
+            updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);
+            updateSystem.UpdateAt<Architecte.Mod.Systems.UI.ArchitecteUISystem>(SystemUpdatePhase.UIUpdate);
         }
 
         private static void OnWorldReady()

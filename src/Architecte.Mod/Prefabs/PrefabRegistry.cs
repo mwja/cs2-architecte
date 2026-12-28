@@ -7,7 +7,10 @@ namespace Architecte.Mod.Prefabs
     /// <summary>One registered design variant: five BuildingPrefabs "{DesignId}_L1".."_L5" (same lot, same zone).</summary>
     public sealed class RegisteredDesign
     {
+        /// <summary>Variant id = prefab base name: "{configId}_{zoneSlug}" (test design: "Architecte_Test_{zoneSlug}").</summary>
         public string DesignId;
+        /// <summary>BuildingConfig.Id, or null for the phase-1 test design.</summary>
+        public string ConfigId;
         public string ZoneName;
         public int LotWidth, LotDepth;
         /// <summary>Index 0..4 = level 1..5.</summary>
@@ -35,6 +38,13 @@ namespace Architecte.Mod.Prefabs
         }
 
         public static bool TryGet(string designId, out RegisteredDesign d) => s_Designs.TryGetValue(designId, out d);
+
+        public static List<RegisteredDesign> ForConfig(string configId)
+        {
+            var list = new List<RegisteredDesign>();
+            foreach (var d in s_Designs.Values) if (d.ConfigId == configId) list.Add(d);
+            return list;
+        }
 
         public static void InvalidateEntityMap() => s_MapDirty = true;
 

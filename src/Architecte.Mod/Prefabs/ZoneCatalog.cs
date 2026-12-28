@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Architecte.Core.Config;
+using Architecte.Core.Stats;
+using Game.Buildings;
+using Game.Economy;
 using Game.Prefabs;
 using Game.Zones;
 using Unity.Collections;
@@ -13,6 +17,7 @@ namespace Architecte.Mod.Prefabs
         public ZonePrefab Prefab;
         public Entity Entity;
         public string Name;
+        public string Slug;
         public string Theme;
         public AreaType Area;
         public bool Office;
@@ -20,20 +25,35 @@ namespace Architecte.Mod.Prefabs
         public ZonePropertiesData Props;
         public bool HasZoneData;
         public ZoneData Data;
+        public ZoneDensity GameDensity;
+        /// <summary>Our classification (null = not a zone Architecte builds for).</summary>
+        public ZoneKind? Kind;
+        public string ClassifyNote = "";
+
+        public ZoneParams Params => HasProps
+            ? new ZoneParams(Math.Max(0, (int)Math.Round(Props.m_ResidentialProperties)), Props.m_SpaceMultiplier, Props.m_ScaleResidentials)
+            : new ZoneParams(1, 1f, false);
 
         public string Describe()
         {
             var sb = new StringBuilder();
             sb.Append($"'{Name}' theme='{Theme}' area={Area} office={Office} entity={Entity.Index}");
             if (HasZoneData) sb.Append($" maxHeight={Data.m_MaxHeight} flags={Data.m_ZoneFlags}");
-            if (HasProps) sb.Append($" residentialProps={Props.m_ResidentialProperties} spaceMult={Props.m_SpaceMultiplier} scaleResidentials={Props.m_ScaleResidentials} ignoreLandValue={Props.m_IgnoreLandValue}");
+            if (HasProps) sb.Append($" residentialProps={Props.m_ResidentialProperties} spaceMult={Props.m_SpaceMultiplier} scaleResidentials={Props.m_ScaleResidentials} ignoreLandValue={Props.m_IgnoreLandValue} sold={Props.m_AllowedSold}");
+            sb.Append($" gameDensity={GameDensity} -> architecte={(Kind.HasValue ? Kind.Value.ToString() : "none")} {ClassifyNote}");
             return sb.ToString();
         }
     }
 
-    /// <summary>Reads all ZonePrefabs (names are only known at runtime: see INGAME_TEST_1 open questions).</summary>
+    /// <summary>Reads all ZonePrefabs and maps BuildingConfig (ZoneKind, Density) to the matching zones of
+    /// every theme. Classification uses the zone's own data where the game does (PropertyUtils.GetZoneDensity:
+    /// residential density from ZonePropertiesData, office from ZoneFlags, commercial from space multiplier),
+    /// plus name heuristics for the cases data can't tell apart (LowRent, Mixed).</summary>
     public static class ZoneCatalog
     {
+        /// <summary>Snapshot taken at registration (main thread), used by the previewer and the registrar.</summary>
+        public static List<ZoneInfo> Snapshot { get; set; } = new List<ZoneInfo>();
+
         public static List<ZoneInfo> Read(EntityManager em, PrefabSystem prefabSystem, EntityQuery zoneQuery)
         {
             var list = new List<ZoneInfo>();
@@ -44,11 +64,12 @@ namespace Architecte.Mod.Prefabs
                     if (!prefabSystem.TryGetPrefab<ZonePrefab>(e, out var zone) || zone == null) continue;
                     var info = new ZoneInfo
                     {
-                        Prefab = zone, Entity = e, Name = zone.name, Area = zone.m_AreaType, Office = zone.m_Office,
+                        Prefab = zone, Entity = e, Name = zone.name, Slug = Slug(zone.name), Area = zone.m_AreaType, Office = zone.m_Office,
                         Theme = zone.TryGet<ThemeObject>(out var theme) && theme.m_Theme != null ? theme.m_Theme.name : "",
                     };
                     if (em.HasComponent<ZonePropertiesData>(e)) { info.HasProps = true; info.Props = em.GetComponentData<ZonePropertiesData>(e); }
                     if (em.HasComponent<ZoneData>(e)) { info.HasZoneData = true; info.Data = em.GetComponentData<ZoneData>(e); }
+                    Classify(info);
                     list.Add(info);
                 }
             }
@@ -56,13 +77,56 @@ namespace Architecte.Mod.Prefabs
             return list;
         }
 
-        /// <summary>Residential medium zones (by name; one or more per theme incl. "Row" variants). Spike choice.</summary>
-        public static List<ZoneInfo> ResidentialMedium(List<ZoneInfo> all)
+        private static bool NameHas(ZoneInfo z, string s) => z.Name.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static void Classify(ZoneInfo z)
+        {
+            if (!z.HasZoneData || !z.HasProps || z.Area == AreaType.None) { z.ClassifyNote = "(no zone data)"; return; }
+            try { z.GameDensity = PropertyUtils.GetZoneDensity(z.Data, z.Props); } catch { z.GameDensity = ZoneDensity.Low; }
+
+            if (z.Area == AreaType.Residential)
+            {
+                if (NameHas(z, "LowRent")) { z.ClassifyNote = "(low-rent housing: skipped)"; return; }
+                if (z.Props.m_AllowedSold != Resource.NoResource || NameHas(z, "Mixed")) { z.Kind = ZoneKind.MixedUse; return; }
+                z.Kind = ZoneKind.Residential;
+            }
+            else if (z.Area == AreaType.Commercial) z.Kind = ZoneKind.Commercial;
+            else if (z.Area == AreaType.Industrial) z.Kind = z.Data.IsOffice() || z.Office ? ZoneKind.Office : ZoneKind.Industrial;
+        }
+
+        /// <summary>Does this zone accept a design of the given kind/density?
+        /// Residential: exact density. Mixed use: any mixed zone. Commercial/office: Low -> low zones,
+        /// Medium/High -> high zones. Industrial: any (the game has one industrial density).</summary>
+        public static bool Matches(ZoneInfo z, ZoneKind kind, Density density)
+        {
+            if (z.Kind != kind) return false;
+            switch (kind)
+            {
+                case ZoneKind.Residential:
+                    return (int)z.GameDensity == (int)density; // ZoneDensity and Density are both Low/Medium/High
+                case ZoneKind.Commercial:
+                case ZoneKind.Office:
+                    return density == Density.Low ? z.GameDensity == ZoneDensity.Low : z.GameDensity == ZoneDensity.High;
+                default:
+                    return true;
+            }
+        }
+
+        public static List<ZoneInfo> For(IEnumerable<ZoneInfo> all, ZoneKind kind, Density density)
         {
             var result = new List<ZoneInfo>();
+            foreach (var z in all) if (Matches(z, kind, density)) result.Add(z);
+            return result;
+        }
+
+        /// <summary>Residential medium zones (spike test building).</summary>
+        public static List<ZoneInfo> ResidentialMedium(List<ZoneInfo> all)
+        {
+            var result = For(all, ZoneKind.Residential, Density.Medium);
+            if (result.Count > 0) return result;
+            // Fallback to the phase-1 name heuristic.
             foreach (var z in all)
-                if (z.Area == AreaType.Residential && !z.Office && z.Name.IndexOf("Medium", StringComparison.OrdinalIgnoreCase) >= 0)
-                    result.Add(z);
+                if (z.Area == AreaType.Residential && !z.Office && NameHas(z, "Medium")) result.Add(z);
             return result;
         }
 

@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Architecte.Core.Config;
 using Architecte.Core.Math;
 using Architecte.Mod.Assets;
 using Architecte.Mod.Prefabs;
 using Architecte.Mod.Spike;
 using Colossal.IO.AssetDatabase;
 using Game;
+using Game.Companies;
 using Game.Prefabs;
 using Game.Zones;
 using Unity.Collections;
@@ -24,10 +26,26 @@ namespace Architecte.Mod.Systems
         private PrefabSystem m_PrefabSystem;
         private EntityQuery m_ZoneQuery;
         private EntityQuery m_GrowableQuery;
+        private EntityQuery m_ServiceCompanyQuery;
+        private EntityQuery m_ProcessQuery;
         private int m_WaitFrames;
+        private List<ZoneInfo> m_Zones = new List<ZoneInfo>();
+
+        // Library saves waiting for registration, and prefabs waiting for UpdatePrefab (never in the frame
+        // their new RenderPrefabs were added: same-frame use crashes, research §9.3).
+        private static readonly List<BuildingConfig> s_Queue = new List<BuildingConfig>();
+        private readonly List<(BuildingPrefab prefab, int frames)> m_PendingUpdates = new List<(BuildingPrefab, int)>();
 
         public static SurfaceTemplate MainTemplate { get; private set; }
         public static bool Done { get; private set; }
+
+        /// <summary>Main thread. Before boot registration the config is simply registered with the library at boot.</summary>
+        public static void EnqueueRegistration(BuildingConfig cfg)
+        {
+            if (!Done) return; // boot registration reads the whole library
+            s_Queue.RemoveAll(c => c.Id == cfg.Id);
+            s_Queue.Add(cfg);
+        }
 
         protected override void OnCreate()
         {
@@ -35,12 +53,18 @@ namespace Architecte.Mod.Systems
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             m_ZoneQuery = GetEntityQuery(ComponentType.ReadOnly<ZoneData>(), ComponentType.ReadOnly<PrefabData>());
             m_GrowableQuery = GetEntityQuery(ComponentType.ReadOnly<SpawnableBuildingData>(), ComponentType.ReadOnly<BuildingData>(), ComponentType.ReadOnly<PrefabData>());
+            m_ServiceCompanyQuery = GetEntityQuery(ComponentType.ReadOnly<ServiceCompanyData>(), ComponentType.ReadOnly<PrefabData>());
+            m_ProcessQuery = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<IndustrialProcessData>(), ComponentType.ReadOnly<PrefabData>() },
+                None = new[] { ComponentType.ReadOnly<ServiceCompanyData>() },
+            });
             Mod.Log.Info("[Architecte] PrefabSystem created (waiting for onWorldReady)");
         }
 
         protected override void OnUpdate()
         {
-            if (Done) { Enabled = false; return; }
+            if (Done) { ProcessQueues(); return; }
             // onWorldReady fires 4 frames after the state becomes WorldReady; either means vanilla prefabs are in.
             if (!Mod.WorldReady && Game.SceneFlow.GameManager.instance?.state != Game.SceneFlow.GameManager.State.WorldReady) return;
             if (m_ZoneQuery.IsEmptyIgnoreFilter)
@@ -50,7 +74,6 @@ namespace Architecte.Mod.Systems
             }
 
             Done = true;
-            Enabled = false;
             var t0 = DateTime.UtcNow;
             try
             {
@@ -62,25 +85,111 @@ namespace Architecte.Mod.Systems
                 Mod.SetStatus("Registration FAILED: " + e.GetType().Name + ": " + e.Message);
                 Mod.Log.Error(e, "[Architecte] Registration failed; Architecte buildings are disabled for this session");
             }
+            Library.DesignLibrary.Instance?.RaiseChanged();
+        }
+
+        private void ProcessQueues()
+        {
+            for (var i = m_PendingUpdates.Count - 1; i >= 0; i--)
+            {
+                var (prefab, frames) = m_PendingUpdates[i];
+                if (frames > 0) { m_PendingUpdates[i] = (prefab, frames - 1); continue; }
+                m_PendingUpdates.RemoveAt(i);
+                try
+                {
+                    m_PrefabSystem.UpdatePrefab(prefab);
+                    Mod.Log.Info($"[Architecte] UpdatePrefab {prefab.name}");
+                }
+                catch (Exception e) { Mod.Log.Error(e, $"[Architecte] UpdatePrefab {prefab.name} failed"); }
+            }
+            if (s_Queue.Count == 0) return;
+            var cfg = s_Queue[0]; // one design per frame keeps hitches short
+            s_Queue.RemoveAt(0);
+            try
+            {
+                var r = DesignRegistrar.Register(cfg, m_PrefabSystem, m_Zones);
+                foreach (var p in r.ToUpdate) m_PendingUpdates.Add((p, 2));
+                Mod.SetStatus(r.Skipped != null ? $"Design '{cfg.Name}' saved but not registered: {r.Skipped}."
+                    : r.RestartRequired ? $"Design '{cfg.Name}' saved. Its lot size changed: restart the game to apply it."
+                    : $"Design '{cfg.Name}' registered in {r.Zones} zone(s).");
+            }
+            catch (Exception e)
+            {
+                Mod.SetStatus($"Design '{cfg.Name}' could not be registered: {e.Message}");
+                Mod.Log.Error(e, $"[Architecte] Registering design '{cfg.Id}' failed");
+            }
         }
 
         private void RegisterAll()
         {
             LogMaterialLibrary();
             var zones = ZoneCatalog.Read(EntityManager, m_PrefabSystem, m_ZoneQuery);
+            m_Zones = zones;
+            ZoneCatalog.Snapshot = zones;
             var sb = new StringBuilder($"[Architecte] Zone prefabs ({zones.Count}):");
             foreach (var z in zones) sb.Append("\n    ").Append(z.Describe());
             Mod.Log.Info(sb.ToString());
+            LogZoneMapping(zones);
+            ReadCompanyWorkers();
 
             MainTemplate = FindVanillaMainTemplate();
             Mod.Log.Info($"[Architecte] Main surface template: {MainTemplate}");
 
-            if (Mod.Settings != null && !Mod.Settings.RegisterTestBuilding)
+            var parts = new List<string>();
+            if (Mod.Settings != null && Mod.Settings.RegisterTestBuilding) RegisterTestDesign(zones);
+            else Mod.Log.Info("[Architecte] Test building disabled in settings");
+
+            var lib = Library.DesignLibrary.Instance;
+            int ok = 0, skipped = 0, failed = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            if (lib != null)
+                foreach (var cfg in lib.StoredConfigs)
+                {
+                    try
+                    {
+                        var r = DesignRegistrar.Register(cfg, m_PrefabSystem, zones);
+                        if (r.Skipped != null) skipped++; else ok++;
+                    }
+                    catch (Exception e)
+                    {
+                        failed++;
+                        Mod.Log.Error(e, $"[Architecte] Registering design '{cfg.Id}' failed; skipped");
+                    }
+                }
+            Mod.Log.Info($"[Architecte] Library registration: {ok} registered, {skipped} skipped (no zone), {failed} failed in {sw.ElapsedMilliseconds} ms; {ThemeAssets.Count} theme(s)");
+            parts.Add($"{ok} design(s) registered" + (skipped > 0 ? $", {skipped} without a matching zone" : "") + (failed > 0 ? $", {failed} FAILED (see log)" : ""));
+            if (Mod.Settings != null && Mod.Settings.RegisterTestBuilding) parts.Add("test building on");
+            parts.Add($"database {ArchitecteDatabase.DiskBytes() / 1024} KiB");
+            Mod.SetStatus(string.Join("; ", parts) + ".");
+        }
+
+        private static void LogZoneMapping(List<ZoneInfo> zones)
+        {
+            var sb = new StringBuilder("[Architecte] Zone mapping (BuildingConfig zone/density -> zones):");
+            foreach (ZoneKind kind in new[] { ZoneKind.Residential, ZoneKind.MixedUse, ZoneKind.Commercial, ZoneKind.Office, ZoneKind.Industrial })
+                foreach (Density d in new[] { Density.Low, Density.Medium, Density.High })
+                    sb.Append($"\n    {kind}/{d}: [{string.Join(", ", ZoneCatalog.For(zones, kind, d).Select(z => z.Name))}]");
+            Mod.Log.Info(sb.ToString());
+        }
+
+        private void ReadCompanyWorkers()
+        {
+            try
             {
-                Mod.SetStatus("Test building disabled in settings; nothing registered.");
-                return;
+                float Avg(EntityQuery q, Func<Entity, float> get, out int n)
+                {
+                    n = 0; float sum = 0;
+                    using (var es = q.ToEntityArray(Allocator.Temp))
+                        foreach (var e in es) { var v = get(e); if (v > 0) { sum += v; n++; } }
+                    return n > 0 ? sum / n : 0f;
+                }
+                var com = Avg(m_ServiceCompanyQuery, e => EntityManager.GetComponentData<ServiceCompanyData>(e).m_MaxWorkersPerCell, out var nc);
+                var ind = Avg(m_ProcessQuery, e => EntityManager.GetComponentData<IndustrialProcessData>(e).m_MaxWorkersPerCell, out var ni);
+                if (com > 0) CompanyWorkers.Commercial = com;
+                if (ind > 0) { CompanyWorkers.Industrial = ind; CompanyWorkers.Office = ind; }
+                Mod.Log.Info($"[Architecte] TypicalMaxWorkersPerCell: commercial={CompanyWorkers.Commercial:0.###} (avg of {nc} service companies), industrial/office={CompanyWorkers.Industrial:0.###} (avg of {ni} process companies; office not separated yet)");
             }
-            RegisterTestDesign(zones);
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Could not read company workers per cell; using defaults"); }
         }
 
         // ------------------------------------------------------------------ spike test design
@@ -91,7 +200,6 @@ namespace Architecte.Mod.Systems
             Mod.Log.Info($"[Architecte] Test design target zones: [{string.Join(", ", targets.Select(z => z.Name))}]");
             if (targets.Count == 0)
             {
-                Mod.SetStatus("No residential medium zone found; test building not registered (see log for zone names).");
                 Mod.Log.Warn("[Architecte] No zone matched Residential + name contains 'Medium'");
                 return;
             }
@@ -142,8 +250,7 @@ namespace Architecte.Mod.Systems
             }
             PrefabRegistry.InvalidateEntityMap();
 
-            var bytes = ArchitecteDatabase.DiskBytes();
-            Mod.SetStatus($"Test building registered: {count} building prefabs in {targets.Count} zone(s), {renders.Count} meshes; database {bytes / 1024} KiB.");
+            Mod.Log.Info($"[Architecte] Test building registered: {count} building prefabs in {targets.Count} zone(s), {renders.Count} meshes");
         }
 
         /// <summary>Minimal growable: BuildingPrefab (lot, access, mesh) + SpawnableBuilding (zone, level). No
