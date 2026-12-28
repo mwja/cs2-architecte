@@ -63,11 +63,11 @@ namespace Architecte.Mod.Prefabs
             // pedestrian link too: LaneConnection.m_EndLane needs a pedestrian lane among the building's sub-nets).
             var preferred = DriveNetNames.Select(n => pathways.FirstOrDefault(x => x.name == n)).Where(p => p != null && IsUsableDriveNet(p)).ToList();
             DriveNet = preferred.FirstOrDefault(p => NetLanes(p).Any(l => l.Has<Game.Prefabs.PedestrianLane>())) ?? preferred.FirstOrDefault();
-            if (DriveNet == null) // renamed in a patch? any invisible, non-marker pathway with car lanes
+            if (DriveNet == null) // renamed in a patch? any invisible pathway with car lanes
                 DriveNet = pathways.Where(p => p.name.IndexOf("Invisible", StringComparison.OrdinalIgnoreCase) >= 0 && IsUsableDriveNet(p))
                     .OrderByDescending(p => NetLanes(p).Any(l => l.Has<Game.Prefabs.PedestrianLane>())).FirstOrDefault();
             DriveNetHasPedestrian = DriveNet != null && NetLanes(DriveNet).Any(l => l.Has<Game.Prefabs.PedestrianLane>());
-            PedestrianNet = pathways.FirstOrDefault(p => p.name == PedestrianNetName && !p.Has<MarkerNet>());
+            PedestrianNet = pathways.FirstOrDefault(p => p.name == PedestrianNetName);
 
             // The parking lane vanilla itself uses in its perpendicular parking decal; then by name; then any
             // geometry-less (= invisible) 90° car parking lane.
@@ -95,8 +95,11 @@ namespace Architecte.Mod.Prefabs
 
         private static bool IsOurs(PrefabBase p) => p.name != null && p.name.StartsWith("Architecte", StringComparison.Ordinal);
 
+        // NOTE: vanilla's invisible pathways ARE MarkerNet prefabs, and 1640 vanilla growables use them as
+        // ObjectSubNets (in-game diagnostics 2026-12-28, "Invisible Road Path - 1xTwoway" x1492). The marker flag
+        // only hides them from the normal net tool, so it must not disqualify them here.
         private static bool IsUsableDriveNet(PathwayPrefab p) =>
-            !p.Has<MarkerNet>() && NetLanes(p).Any(l => l.TryGet<Game.Prefabs.CarLane>(out var c) && (c.m_RoadType & Game.Net.RoadTypes.Car) != 0 && !c.m_BusLane);
+            NetLanes(p).Any(l => l.TryGet<Game.Prefabs.CarLane>(out var c) && (c.m_RoadType & Game.Net.RoadTypes.Car) != 0 && !c.m_BusLane);
 
         private static bool IsCarParking90(NetLanePrefab p) =>
             p != null && p.TryGet<Game.Prefabs.ParkingLane>(out var pl) && (pl.m_RoadType & Game.Net.RoadTypes.Car) != 0 && !pl.m_SpecialVehicles
