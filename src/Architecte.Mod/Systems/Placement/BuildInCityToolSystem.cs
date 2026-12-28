@@ -90,6 +90,10 @@ namespace Architecte.Mod.Systems.Placement
         private (Entity block, int x0, int w, int d) m_LastKey;
         private int m_Frame;
         private LotOrder m_PendingOrder;
+        // AutoTest uiTour: a scripted hover replaces the mouse while picking (off in normal play).
+        private bool m_Scripted;
+        private Entity m_ScriptBlock;
+        private int m_ScriptX0, m_ScriptW;
 
         protected override void OnCreate()
         {
@@ -209,6 +213,16 @@ namespace Architecte.Mod.Systems.Placement
                 return inputDeps;
             }
 
+            if (m_Scripted)
+            {
+                // AutoTest uiTour: the hovered lot is fixed by the harness; the mouse and clicks are ignored.
+                m_Dragging = false;
+                if (m_ScriptBlock != Entity.Null && EntityManager.Exists(m_ScriptBlock)) Refresh(m_ScriptBlock, m_ScriptX0, m_ScriptW, TargetDepth, force: (m_Frame % 30) == 0);
+                else if (Lot != null) ClearLot();
+                Draw(inputDeps, locked: false);
+                return inputDeps;
+            }
+
             var hit = GetCell(out var block, out var cellX);
             if (m_Dragging && block != m_AnchorBlock) hit = false; // dragging stays on the anchor's block
             if (hit)
@@ -312,6 +326,25 @@ namespace Architecte.Mod.Systems.Placement
             }
             Lock(" (scripted)");
             return true;
+        }
+
+        /// <summary>AutoTest uiTour: while picking, show this lot as hovered instead of the one under the mouse
+        /// (<paramref name="block"/> Null = no lot at all, whatever the mouse is over).</summary>
+        public void SetScriptedHover(Entity block, int x0, int width)
+        {
+            m_Scripted = true;
+            m_ScriptBlock = block;
+            m_ScriptX0 = x0;
+            m_ScriptW = width;
+            m_LastKey = default;
+            if (block == Entity.Null) ClearLot();
+        }
+
+        /// <summary>AutoTest uiTour: back to the mouse.</summary>
+        public void ClearScriptedHover()
+        {
+            m_Scripted = false;
+            m_LastKey = default;
         }
 
         public static string Describe(PickedLot l) => l == null ? "none"

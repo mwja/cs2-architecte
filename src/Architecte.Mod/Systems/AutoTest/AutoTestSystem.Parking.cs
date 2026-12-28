@@ -49,7 +49,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private float m_SimSpeed = 1f;
         private bool m_SaveOnly;
 
-        private bool ParkingMode => !string.IsNullOrEmpty(m_Options.LoadSave);
+        private bool ParkingMode => !string.IsNullOrEmpty(m_Options.LoadSave) && !m_Options.UiTour; // the UI tour needs its own road on a new map
 
         private void StartLoadUserSave()
         {

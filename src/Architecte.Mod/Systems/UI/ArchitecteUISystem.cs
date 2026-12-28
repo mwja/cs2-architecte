@@ -25,6 +25,7 @@ namespace Architecte.Mod.Systems.UI
         private ValueBindingHelper<StyleDto[]> _styles;
         private ValueBindingHelper<string> _shareCode;
         private ValueBindingHelper<StatusDto> _status;
+        private ValueBindingHelper<string> _uiTour;
 #nullable enable
 
         /// <summary>The config being edited. Carries fields the UI does not edit (StyleOptions, versions).</summary>
@@ -52,6 +53,7 @@ namespace Architecte.Mod.Systems.UI
             _styles = CreateBinding("Styles", new StyleDto[0]);
             _shareCode = CreateBinding("ShareCode", "");
             _status = CreateBinding<StatusDto>("Status", null!);
+            _uiTour = CreateBinding("UiTour", ""); // AutoTest uiTour only; "" = the UI changes nothing
 
             CreateTrigger<bool>("SetPanelOpen", open => _panelOpen.Value = open);
             CreateTrigger("TogglePanel", () => _panelOpen.Value = !_panelOpen.Value);
@@ -147,6 +149,24 @@ namespace Architecte.Mod.Systems.UI
 
         /// <summary>AutoTest: open/close the panel as the player would (the build tool ends while it's closed).</summary>
         public void SetPanelOpenForTest(bool open) => _panelOpen.Value = open;
+
+        /// <summary>AutoTest uiTour: UI state that lives only in the TS side ("tab=new;open=more,share"; "" = none,
+        /// the normal-play value; see UI/src/tour.ts).</summary>
+        public void SetUiTourForTest(string state) => _uiTour.Value = state ?? "";
+
+        /// <summary>AutoTest uiTour: replaces the draft and bumps the revision, so an open editor shows it (a plain
+        /// SetDraftConfig keeps the UI's local copy).</summary>
+        public void ReplaceDraftForTest(BuildingConfig config) => ReplaceDraft(Copy(config));
+
+        /// <summary>AutoTest uiTour: true while the preview of the current draft has not been recomputed yet.</summary>
+        public bool PreviewPendingForTest => _previewDirty;
+
+        /// <summary>AutoTest uiTour: select a design (as "Edit" does) and fill the share code field (as "Export" does).</summary>
+        public void ShowShareCodeForTest(string id) => Guard(() =>
+        {
+            EditDesign(id);
+            ExportCode(id);
+        });
 
         /// <summary>A lot was locked for a new building: the draft becomes a fresh, unsaved design of exactly that
         /// size. Zone / density / style / massing / growth carry over from the previous draft (the player's last

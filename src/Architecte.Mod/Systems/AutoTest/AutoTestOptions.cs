@@ -80,6 +80,16 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>At most this many designs (one zone variant each) are placed.</summary>
         public int ParkingMax = 6;
 
+        // ---- UI tour (AutoTestSystem.UiTour.cs)
+        /// <summary>Walk the panel through the whole user flow on a new map, one still UI state per step, for an
+        /// external screen capture (the UI stays visible). Excludes the other modes (and "loadSave").</summary>
+        public bool UiTour;
+        /// <summary>Minimum seconds between a step's state change and its ready file (the camera must also have
+        /// been still for at least 1 s, and the step's own readiness reached).</summary>
+        public float UiTourHoldSeconds = 4f;
+        /// <summary>Seconds to wait for uitour_ack.txt before going on anyway.</summary>
+        public float UiTourAckTimeout = 30f;
+
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
@@ -154,6 +164,9 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildNewDensity = Str(root, "buildNewDensity") ?? o.BuildNewDensity;
                 o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
                 o.LoadSave = Str(root, "loadSave");
+                o.UiTour = Bool(root, "uiTour", o.UiTour);
+                o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
+                o.UiTourAckTimeout = Math.Max(0f, Num(root, "uiTourAckTimeout", o.UiTourAckTimeout) ?? o.UiTourAckTimeout);
                 o.ParkingMinutes = Math.Max(0f, Num(root, "parkingMinutes", o.ParkingMinutes) ?? o.ParkingMinutes);
                 o.ParkingSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "parkingSpeed", o.ParkingSpeed) ?? o.ParkingSpeed)));
                 o.ParkingMax = Math.Max(1, (int)(Num(root, "parkingMax", o.ParkingMax) ?? o.ParkingMax));
@@ -169,6 +182,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
             $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle}) " +
+            $"uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax}";
 
         private static bool Bool(JsonValue o, string key, bool def)

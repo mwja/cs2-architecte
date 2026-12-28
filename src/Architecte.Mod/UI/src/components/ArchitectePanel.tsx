@@ -14,6 +14,7 @@ import { LibraryList } from "./LibraryList";
 import { Section } from "./Section";
 import { SharePanel } from "./SharePanel";
 import { StatusLine } from "./StatusLine";
+import { parseTour, uiTour$ } from "tour";
 import { Stepper } from "./Stepper";
 import { TextField } from "./TextField";
 import styles from "../Architecte.module.scss";
@@ -64,10 +65,21 @@ const Body = () => {
     else if (next === "place" && state.Mode === BuildMode.New && state.Phase !== BuildPhase.Off) stopBuildTool();
   };
 
-  // Opening the panel on "New building" starts picking straight away.
+  // Opening the panel on "New building" starts picking straight away (not during the AutoTest uiTour: the
+  // harness drives the tool itself).
+  const tour = useValue(uiTour$);
   useEffect(() => {
-    if (tab === "new" && state.Phase === BuildPhase.Off) startNewBuilding();
+    if (tab === "new" && state.Phase === BuildPhase.Off && !parseTour(tour).active) startNewBuilding();
   }, []);
+
+  // AutoTest uiTour: switch tabs without the tool side effects of a click (the harness sets the tool state).
+  useEffect(() => {
+    const want = parseTour(tour).tab;
+    if (want && (TABS as string[]).includes(want) && want !== tab) {
+      lastTab = want as Tab;
+      setTabState(want as Tab);
+    }
+  }, [tour]);
 
   return (
     <>
@@ -119,7 +131,7 @@ const LibraryTab = () => {
           setEditing(true);
         }}
       />
-      <Collapsible title={t("Section.Share")}>
+      <Collapsible title={t("Section.Share")} tourKey="share">
         <SharePanel designId={m.draft?.Id ?? ""} />
       </Collapsible>
       <StatusLine />
@@ -174,7 +186,7 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
           </div>
         </div>
         <ZonePickers m={m} />
-        <Collapsible title={t("Build.MoreOptions")}>
+        <Collapsible title={t("Build.MoreOptions")} tourKey="more">
           <SeedRow m={m} />
           <GrowthPicker m={m} />
           <BasementPicker m={m} />

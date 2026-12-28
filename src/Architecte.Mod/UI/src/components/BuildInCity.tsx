@@ -184,6 +184,7 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
             <ZonePickers m={m} />
             <Collapsible
               title={t("Build.MoreOptions")}
+              tourKey="more"
               badge={warnings > 0 ? <div className={styles.badge}>{t("Build.WarningsN", warnings)}</div> : undefined}
             >
               <SeedRow m={m} />

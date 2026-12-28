@@ -2,10 +2,11 @@
 import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Tooltip } from "cs2/ui";
-import { PropsWithChildren, ReactNode, useMemo, useState } from "react";
+import { PropsWithChildren, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { preview$, styles$ } from "bindings";
 import { CellFunction, Density, DraftDto, PreviewDto, ZoneKind, randomSeed, resizeCells } from "domain";
 import { hasEnglish, useT } from "l10n";
+import { parseTour, uiTour$ } from "tour";
 import { Select, SelectOption } from "./Select";
 import { useDraft } from "./useDraft";
 import styles from "../Architecte.module.scss";
@@ -193,11 +194,33 @@ export const WarningsList = ({ preview }: { preview: PreviewDto | null }) => {
   );
 };
 
-/** A collapsible block (secondary options, details). */
-export const Collapsible = ({ title, badge, defaultOpen, children }: PropsWithChildren<{ title: string; badge?: ReactNode; defaultOpen?: boolean }>) => {
+/** A collapsible block (secondary options, details). `tourKey`: the AutoTest uiTour may open/close it. */
+export const Collapsible = ({
+  title,
+  badge,
+  defaultOpen,
+  tourKey,
+  children,
+}: PropsWithChildren<{ title: string; badge?: ReactNode; defaultOpen?: boolean; tourKey?: string }>) => {
   const [open, setOpen] = useState(!!defaultOpen);
+  const tour = useValue(uiTour$);
+  const root = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const st = parseTour(tour);
+    if (!tourKey || !st.active) return; // normal play: the binding is "" and nothing changes
+    const want = st.open.includes(tourKey);
+    setOpen(want);
+    if (want)
+      window.setTimeout(() => {
+        try {
+          root.current?.scrollIntoView?.();
+        } catch {
+          /* not supported by Gameface: the section may need scrolling */
+        }
+      }, 50);
+  }, [tour]);
   return (
-    <div className={styles.collapsible}>
+    <div className={styles.collapsible} ref={root}>
       <div className={styles.collapsibleHeader} onClick={() => setOpen(!open)}>
         <div className={classNames(styles.chevron, open && styles.chevronOpen)} />
         <div className={styles.collapsibleTitle}>{title}</div>
