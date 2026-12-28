@@ -30,7 +30,11 @@ namespace Architecte.Mod.Systems.AutoTest
     {
         private enum Phase
         {
-            Off, WaitMenu, LoadingNewGame, Settle, Site, Place, VerifyPlace, Shots,
+            Off, WaitMenu, LoadingNewGame, Settle, Site,
+            Roads, WaitRoads, Zone, WaitZone,
+            Place, VerifyPlace,
+            BuildTool, BuildToolChoose, BuildToolRun, LotTest, LotTestWait,
+            Shots,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
         }
 
@@ -143,9 +147,13 @@ namespace Architecte.Mod.Systems.AutoTest
             m_PhaseFrames++;
             try
             {
-                // Keep the simulation paused while we're in the city (the game sets speed 1 after loading).
+                // Keep the simulation paused while we're in the city (the game sets speed 1 after loading), except in
+                // simulation windows (construction / level-ups; the embedded lot test sets its own speed).
                 if (m_Phase >= Phase.Settle && m_Phase < Phase.Quit && GameManager.instance.gameMode == GameMode.Game && m_Phase != Phase.LoadingSave)
-                    m_SimulationSystem.selectedSpeed = 0f;
+                {
+                    if (!m_SimWindow) m_SimulationSystem.selectedSpeed = 0f;
+                    else if (m_SimForce) m_SimulationSystem.selectedSpeed = 1f;
+                }
                 if (m_Phase >= Phase.Settle && m_Phase <= Phase.VerifyReload && m_Phase != Phase.Saving && m_Phase != Phase.LoadingSave
                     && !GameManager.instance.isGameLoading && GameManager.instance.gameMode != GameMode.Game)
                 {
@@ -168,6 +176,24 @@ namespace Architecte.Mod.Systems.AutoTest
                         break;
                     case Phase.Shots:
                         m_ShotStage = 0; m_Shot = null; m_Capture = null; m_ShotFailures++;
+                        break;
+                    case Phase.Roads:
+                    case Phase.WaitRoads:
+                    case Phase.Zone:
+                    case Phase.WaitZone:
+                        Enter(Phase.Place);
+                        break;
+                    case Phase.BuildTool:
+                    case Phase.BuildToolChoose:
+                    case Phase.BuildToolRun:
+                        try { m_Tool?.Deactivate(); } catch { /* best effort */ }
+                        m_BuildStage = 99;
+                        SimWindow(false);
+                        AfterVerify();
+                        break;
+                    case Phase.LotTest:
+                    case Phase.LotTestWait:
+                        ToShots();
                         break;
                     case Phase.Saving:
                     case Phase.LoadingSave:
@@ -192,6 +218,15 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.LoadingNewGame: TickLoading(600f, "new game", Phase.Settle); break;
                 case Phase.Settle: TickSettle(); break;
                 case Phase.Site: TickSite(); break;
+                case Phase.Roads: TickRoads(); break;
+                case Phase.WaitRoads: TickWaitRoads(); break;
+                case Phase.Zone: TickZone(); break;
+                case Phase.WaitZone: TickWaitZone(); break;
+                case Phase.BuildTool: TickBuildTool(); break;
+                case Phase.BuildToolChoose: TickBuildToolChoose(); break;
+                case Phase.BuildToolRun: TickBuildToolRun(); break;
+                case Phase.LotTest: TickLotTest(); break;
+                case Phase.LotTestWait: TickLotTestWait(); break;
                 case Phase.Place: TickPlace(); break;
                 case Phase.VerifyPlace: TickVerify(false); break;
                 case Phase.Shots: TickShots(); break;
@@ -355,18 +390,29 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Rows = AutoTestWorld.BuildRows(EntityManager, m_PrefabSystem, designs, m_Options, out var notes);
             foreach (var n in notes) AutoTestResult.Info(n);
             if (m_Rows.Count == 0) { m_Result.Step("rows", false, "nothing to place"); Enter(Phase.Finish); return; }
-            var size = AutoTestWorld.LayoutSize(m_Rows, out _, out _, out _);
+            if (RoadsWanted) PlanRoads(designs);
+            var onRoad = RoadsWanted && m_Options.PlaceOnRoad && m_Roads.Count > 0;
+            // Bare-land rows in the north part of the site, roads in the south part.
+            var rowsSize = onRoad ? float2.zero : AutoTestWorld.LayoutSize(m_Rows, out _, out _, out _);
+            var roadsSize = AutoTestRoads.AreaSize(m_Roads);
+            var size = new float2(math.max(rowsSize.x, roadsSize.x), rowsSize.y + roadsSize.y);
             var centre = AutoTestWorld.ChooseSite(EntityManager, m_TerrainSystem, m_WaterSystem, size, out var sdet);
             var hd = m_TerrainSystem.GetHeightData(true);
-            AutoTestWorld.Layout(m_Rows, centre, ref hd);
+            if (!onRoad) AutoTestWorld.Layout(m_Rows, centre + new float2(0f, roadsSize.y * 0.5f), ref hd);
+            if (m_Roads.Count > 0) AutoTestRoads.Layout(m_Roads, centre - new float2(0f, rowsSize.y * 0.5f), ref hd);
             var cleared = AutoTestWorld.ClearTrees(EntityManager, centre, size);
             m_Result.Fact("site", $"{centre.x:0},{centre.y:0}");
-            m_Result.Step("site", true, $"{sdet}; rows={m_Rows.Count}; trees cleared={cleared}");
-            Enter(Phase.Place);
+            m_Result.Step("site", true, $"{sdet}; rows={m_Rows.Count}{(onRoad ? " (on the road)" : "")}; roads={m_Roads.Count}; trees cleared={cleared}");
+            Enter(m_Roads.Count > 0 ? Phase.Roads : Phase.Place);
         }
 
         private void TickPlace()
         {
+            if (RoadsWanted && m_Options.PlaceOnRoad && m_Roads.Count > 0)
+            {
+                LayoutRowsOnRoad();
+                if (m_Rows.Count == 0) { m_Result.Step("place", false, "no row item got a lot on the road"); AfterVerify(); return; }
+            }
             var n = 0;
             var seed = 12345;
             foreach (var row in m_Rows)
@@ -406,6 +452,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Fact(reload ? "oursParkingLinkedAfterReload" : "oursParkingLinked", linked);
             m_Result.Fact(reload ? "oursParkingSlotsAfterReload" : "oursParkingSlots", slots);
             AutoTestResult.Info($"meshes: loaded={m_BatchMeshSystem.loadedMeshCount} loadingRemaining={m_BatchMeshSystem.loadingRemaining} memory={m_BatchMeshSystem.totalSizeInMemory / (1024 * 1024)} MiB");
+            if (!reload && RoadsWanted) { AfterVerify(); return; } // build tool / lot test first, then the shots
             QueueShots(reload);
             Enter(Phase.Shots);
         }
@@ -432,6 +479,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     m_Shots.Enqueue(new Shot { Name = $"{p.PrefabName}_aerial", Pivot = pivot, Yaw = 145f, Pitch = 45f, Zoom = zoom * 1.2f });
                 }
             }
+            if (RoadsWanted) QueueRoadShots(prefix);
             if (!reload && m_Options.TimeOfDay.HasValue && m_Options.NightHour.HasValue)
                 foreach (var row in m_Rows)
                     m_Shots.Enqueue(new Shot { Name = row.DesignId + "_night", Pivot = row.Center, Yaw = 180f, Pitch = 22f, Zoom = AutoTestWorld.OverviewZoom(row.Width, row.MaxHeight), Hour = m_Options.NightHour });
@@ -617,6 +665,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void TickFinish()
         {
+            CleanUpRoadRun();
             RestoreEnvironment();
             var status = m_Result.Failures == 0 ? "passed" : "completed with failures";
             m_Result.Finish(status);

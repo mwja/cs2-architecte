@@ -219,6 +219,24 @@ namespace Architecte.Mod.Systems.Placement
             Version++;
         }
 
+        /// <summary>Choose a lot without the mouse, exactly as a click/drag release on it would (AutoTest harness):
+        /// the same LotAnalyzer.Pick, then the Choosing phase. Returns false (lot stays unchosen) when it can't be built on.</summary>
+        public bool ChooseLot(Entity block, int anchorX, int x0, int width)
+        {
+            m_Dragging = false;
+            Refresh(block, anchorX, x0, width, force: true);
+            if (Lot == null || !Lot.Selection.CanBuild)
+            {
+                SetMessage("Build.Msg.CantBuild", Lot?.Selection.Status.ToString() ?? "gone");
+                return false;
+            }
+            m_PreferredWidth = Lot.Selection.Width;
+            SetMessage("", "");
+            SetPhase(BuildToolPhase.Choosing);
+            Mod.Log.Info($"[Architecte] Build in city: lot chosen (scripted) {Describe(Lot)}");
+            return true;
+        }
+
         public static string Describe(PickedLot l) => l == null ? "none"
             : $"block {l.Block.Index}:{l.Block.Version} {l.Selection} zone '{l.Zone?.Name ?? "-"}' growables {l.Growables.Count} others {l.Others}";
 

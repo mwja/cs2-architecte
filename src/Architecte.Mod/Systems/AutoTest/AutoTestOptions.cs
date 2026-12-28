@@ -38,6 +38,28 @@ namespace Architecte.Mod.Systems.AutoTest
         public int ShotMaxFrames = 1200;
         public int FirstShotMinFrames = 300;
 
+        // ---- roads + zoning (see AutoTestRoads / AutoTestSystem.Roads.cs)
+        /// <summary>Build straight vanilla roads (one per zone needed) and zone their blocks before placing.</summary>
+        public bool Roads;
+        /// <summary>Road prefab name (a RoadPrefab with zoning).</summary>
+        public string RoadPrefab = "Small Road";
+        /// <summary>Put the design rows on the zoned road (south side, facing the road) instead of bare land. Implies roads.</summary>
+        public bool PlaceOnRoad;
+        /// <summary>Run the LotTestSystem checks on the zoned road (no lottest.json needed). Implies roads.</summary>
+        public bool LotTest;
+        /// <summary>Exercise the Build-in-city tool end to end on the zoned road. Implies roads.</summary>
+        public bool BuildTool;
+        /// <summary>Design for the lot test / build tool (variant DesignId or config id); null = first place-only selected design, else the first selected.</summary>
+        public string LotTestDesign;
+        public string BuildDesign;
+        /// <summary>Level the build-tool building is forced up to (1 = no level-up).</summary>
+        public int BuildToolLevel = 3;
+        /// <summary>Let ZoneSpawnSystem run while the harness unpauses (it then fills the free zoned lots with
+        /// random growables). Default false: ZoneSpawnSystem is disabled during the harness's simulation windows.</summary>
+        public bool ZoneSpawns;
+
+        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool;
+
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
         public static bool WantsSiteLanes()
         {
@@ -94,6 +116,15 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ShotMinFrames = Math.Max(10, (int)(Num(root, "shotMinFrames", o.ShotMinFrames) ?? o.ShotMinFrames));
                 o.ShotMaxFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "shotMaxFrames", o.ShotMaxFrames) ?? o.ShotMaxFrames));
                 o.FirstShotMinFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "firstShotMinFrames", o.FirstShotMinFrames) ?? o.FirstShotMinFrames));
+                o.Roads = Bool(root, "roads", o.Roads);
+                o.RoadPrefab = Str(root, "roadPrefab") ?? o.RoadPrefab;
+                o.PlaceOnRoad = Bool(root, "placeOnRoad", o.PlaceOnRoad);
+                o.LotTest = Bool(root, "lotTest", o.LotTest);
+                o.BuildTool = Bool(root, "buildTool", o.BuildTool);
+                o.LotTestDesign = Str(root, "lotTestDesign");
+                o.BuildDesign = Str(root, "buildDesign");
+                o.BuildToolLevel = Math.Max(1, Math.Min(5, (int)(Num(root, "buildToolLevel", o.BuildToolLevel) ?? o.BuildToolLevel)));
+                o.ZoneSpawns = Bool(root, "zoneSpawns", o.ZoneSpawns);
             }
             catch (Exception e) { error = "option error (partially applied): " + e.Message; }
             return o;
@@ -102,7 +133,9 @@ namespace Architecte.Mod.Systems.AutoTest
         public override string ToString() =>
             $"enabled={Enabled} map={(Map ?? "<first vanilla>")} designs={(Designs == null || Designs.Count == 0 ? "<all>" : string.Join(",", Designs))} " +
             $"levels=[{string.Join(",", Levels)}] quitWhenDone={QuitWhenDone} saveLoadTest={SaveLoadTest} timeOfDay={(TimeOfDay?.ToString() ?? "-")} " +
-            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames}";
+            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
+            $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
+            $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns}";
 
         private static bool Bool(JsonValue o, string key, bool def)
         {

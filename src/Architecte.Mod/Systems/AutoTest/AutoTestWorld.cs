@@ -28,6 +28,9 @@ namespace Architecte.Mod.Systems.AutoTest
         public int LotWidth, LotDepth;
         public float Height;
         public float3 Position;       // Transform position (lot centre, ground)
+        public quaternion Rotation = quaternion.identity; // identity = road side +Z (bare-land rows); a block's rotation on a road
+        public Entity Block;          // zone block when placed on a road (placeOnRoad), else Null
+        public int BlockX0;
         public Entity Building;       // matched after creation
     }
 
@@ -314,7 +317,7 @@ namespace Architecte.Mod.Systems.AutoTest
         /// (+ Deleted so the definition itself is cleaned up), picked up by GenerateObjectsSystem
         /// (Modification1, runs while paused). Permanent and without Construction = a finished building.</summary>
         public static void CreateDefinition(EntityManager em, Placement p, int seed)
-            => global::Architecte.Mod.Systems.Placement.LotSpawner.CreateDefinition(em, p.Prefab, p.Position, quaternion.identity, seed, construction: false);
+            => global::Architecte.Mod.Systems.Placement.LotSpawner.CreateDefinition(em, p.Prefab, p.Position, p.Rotation, seed, construction: false);
 
         /// <summary>Find each placement's building (same prefab, within 1.5 m) and count buildings by kind.</summary>
         public static string Match(EntityManager em, PrefabSystem ps, List<Row> rows, bool requireSameEntity)

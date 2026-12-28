@@ -35,11 +35,23 @@ namespace Architecte.Mod.Systems.Placement
     ///   "forceLevelUp": true    emulate BuildingUpkeepSystem's level-up pick (a random candidate, vanilla if possible), check we end on our L2
     ///   "guardTest": true       give a vanilla L1 of the same zone/lot our place-only L2 as its level-up target, check the guard re-rolls it
     ///   "fastLeveling": false   real level-up path: BuildingUpkeepSystem.debugFastLeveling until our building reaches the next level (needs a working economy)
-    ///   "unpause": true         set simulation speed 1 while the test runs
-    ///   "timeoutFrames": 6000</summary>
+    ///   "unpause": true         set simulation speed 1 once our building stands (spawning works paused)
+    ///   "spawnVanilla": false   guard test: when the city has no vanilla L1 of the zone/lot, spawn one on a free lot first
+    ///   "timeoutFrames": 6000
+    ///
+    /// The AutoTest harness drives the same checks without lottest.json (autotest.json "lotTest": true) through
+    /// <see cref="StartEmbedded"/>, on the road it built and zoned; it then reads <see cref="Results"/>.</summary>
     public partial class LotTestSystem : GameSystemBase
     {
-        private enum Step { Off, WaitCity, Audit, Place, WaitBuilding, Checks, ForceLevelUp, WaitLevelUp, GuardTest, WaitGuard, FastLevel, WaitFastLevel, Finish, Done }
+        private enum Step { Off, WaitCity, Audit, Place, WaitBuilding, Checks, ForceLevelUp, WaitLevelUp, GuardTest, WaitGuardSpawn, WaitGuard, FastLevel, WaitFastLevel, Finish, Done }
+
+        /// <summary>One PASS/FAIL line of the run.</summary>
+        public sealed class CheckResult
+        {
+            public string Name;
+            public bool Ok;
+            public string Detail;
+        }
 
         private const string FileName = "lottest.json";
         private static string FilePath => Path.Combine(ArchitecteDatabase.ModsDataPath, FileName);
@@ -52,7 +64,20 @@ namespace Architecte.Mod.Systems.Placement
 
         // options
         private string m_Design;
-        private bool m_Construction, m_ForceLevelUp = true, m_GuardTest = true, m_FastLeveling, m_Unpause = true;
+        private bool m_Construction, m_ForceLevelUp = true, m_GuardTest = true, m_FastLeveling, m_Unpause = true, m_SpawnVanilla;
+        private bool m_Embedded;
+        private readonly List<CheckResult> m_Checks = new List<CheckResult>();
+
+        /// <summary>Embedded run (AutoTest) finished: <see cref="Results"/>, <see cref="Building"/> are final.</summary>
+        public bool IsDone => m_Step == Step.Done;
+        public bool IsRunning => m_Step != Step.Off && m_Step != Step.Done;
+        public IReadOnlyList<CheckResult> Results => m_Checks;
+        public int Passed => m_Pass;
+        public int Failed => m_Fail;
+        /// <summary>The building the test placed (Null if none).</summary>
+        public Entity Building => m_Building;
+        public Entity GuardBuilding => m_GuardBuilding;
+        public string DesignId => m_Variant?.DesignId;
         private int m_Timeout = 6000;
 
         // run state
@@ -61,7 +86,7 @@ namespace Architecte.Mod.Systems.Placement
         private BuildingUpkeepSystem m_Upkeep;
         private float m_SpeedBefore;
         private RegisteredDesign m_Variant;
-        private LotOrder m_Order;
+        private LotOrder m_Order, m_GuardOrder;
         private Entity m_Building, m_GuardBuilding, m_GuardTarget;
         private int m_LevelBefore;
         private Dictionary<Entity, int> m_PlaceOnlyBaseline;
@@ -72,6 +97,7 @@ namespace Architecte.Mod.Systems.Placement
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             m_Sim = World.GetOrCreateSystemManaged<SimulationSystem>();
             m_Upkeep = World.GetOrCreateSystemManaged<BuildingUpkeepSystem>();
+            if (m_Embedded) return; // StartEmbedded ran first (system created on demand)
             bool exists;
             try { exists = File.Exists(FilePath); } catch { exists = false; }
             if (!exists) { Enabled = false; return; }
@@ -94,15 +120,48 @@ namespace Architecte.Mod.Systems.Placement
                 m_GuardTest = B("guardTest", m_GuardTest);
                 m_FastLeveling = B("fastLeveling", m_FastLeveling);
                 m_Unpause = B("unpause", m_Unpause);
+                m_SpawnVanilla = B("spawnVanilla", m_SpawnVanilla);
                 var t = root["timeoutFrames"];
                 if (t != null && t.Kind == JsonKind.Number && t.TryGetInt64(out var tv)) m_Timeout = (int)Math.Max(600, tv);
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] LotTest: bad lottest.json, using defaults"); }
         }
 
+        /// <summary>Starts the checks from code (AutoTest harness), in the current city, without lottest.json.
+        /// Construction off, forced level-up + guard test on, the guard's vanilla building spawned when missing,
+        /// simulation unpaused once our building stands. Poll <see cref="IsDone"/>.</summary>
+        public void StartEmbedded(string design, int timeoutFrames = 6000)
+        {
+            if (IsRunning) { Mod.Log.Warn("[Architecte] LotTest: StartEmbedded while a run is active; ignored"); return; }
+            m_Embedded = true;
+            m_Design = design;
+            m_Construction = false;
+            m_ForceLevelUp = true;
+            m_GuardTest = true;
+            m_FastLeveling = false;
+            m_Unpause = true;
+            m_SpawnVanilla = true;
+            m_Timeout = Math.Max(600, timeoutFrames);
+            m_Out.Clear();
+            m_Checks.Clear();
+            m_Pass = m_Fail = 0;
+            m_Frames = 0;
+            m_Variant = null; m_Order = null; m_GuardOrder = null;
+            m_Building = m_GuardBuilding = m_GuardTarget = Entity.Null;
+            m_PlaceOnlyBaseline = null;
+            Enabled = true;
+            Go(Step.WaitCity);
+            Mod.Log.Info($"[Architecte] LotTest started by the AutoTest harness: design={m_Design ?? "<auto>"} timeout={m_Timeout}");
+        }
+
         private void Go(Step s) { m_Step = s; m_StepFrames = 0; }
         private void Line(string s) { m_Out.AppendLine(s); Mod.Log.Info("[Architecte] LotTest " + s); }
-        private void Check(string name, bool ok, string detail) { if (ok) m_Pass++; else m_Fail++; Line($"{(ok ? "PASS" : "FAIL")} {name}: {detail}"); }
+        private void Check(string name, bool ok, string detail)
+        {
+            if (ok) m_Pass++; else m_Fail++;
+            m_Checks.Add(new CheckResult { Name = name, Ok = ok, Detail = detail });
+            Line($"{(ok ? "PASS" : "FAIL")} {name}: {detail}");
+        }
 
         protected override void OnUpdate()
         {
@@ -124,11 +183,13 @@ namespace Architecte.Mod.Systems.Placement
             {
                 case Step.WaitCity:
                     if (Game.SceneFlow.GameManager.instance?.gameMode != GameMode.Game || !ArchitectePrefabSystem.Done) { m_StepFrames = 0; return; }
-                    if (m_StepFrames < 300) return; // let the city settle
-                    try { File.Move(FilePath, FilePath + ".done"); } catch (Exception e) { Mod.Log.Warn($"[Architecte] LotTest: could not rename {FileName}: {e.Message}"); }
+                    if (!m_Embedded)
+                    {
+                        if (m_StepFrames < 300) return; // let the city settle
+                        try { File.Move(FilePath, FilePath + ".done"); } catch (Exception e) { Mod.Log.Warn($"[Architecte] LotTest: could not rename {FileName}: {e.Message}"); }
+                    }
                     m_SpeedBefore = m_Sim.selectedSpeed;
-                    if (m_Unpause) m_Sim.selectedSpeed = 1f;
-                    Line($"start: {PrefabRegistry.Count} registered variant(s)");
+                    Line($"start: {PrefabRegistry.Count} registered variant(s){(m_Embedded ? " (AutoTest)" : "")}");
                     Go(Step.Audit);
                     return;
                 case Step.Audit: Audit(); Go(Step.Place); return;
@@ -138,6 +199,7 @@ namespace Architecte.Mod.Systems.Placement
                 case Step.ForceLevelUp: ForceLevelUp(); return;
                 case Step.WaitLevelUp: WaitLevelUp(); return;
                 case Step.GuardTest: GuardTest(); return;
+                case Step.WaitGuardSpawn: WaitGuardSpawn(); return;
                 case Step.WaitGuard: WaitGuard(); return;
                 case Step.FastLevel: FastLevel(); return;
                 case Step.WaitFastLevel: WaitFastLevel(); return;
@@ -242,6 +304,8 @@ namespace Architecte.Mod.Systems.Placement
                     {
                         m_Building = ents[i];
                         Check("spawned", true, $"building {m_Building.Index}:{m_Building.Version} '{m_Order.PrefabName}' at ({m_Order.Position.x:0.0},{m_Order.Position.z:0.0}) after {m_StepFrames} frames");
+                        // Spawning works paused (GenerateObjectsSystem); construction / level-ups need the simulation.
+                        if (m_Unpause) { m_Sim.selectedSpeed = 1f; Line("simulation speed 1 (unpause)"); }
                         Go(Step.Checks);
                         return;
                     }
@@ -271,8 +335,12 @@ namespace Architecte.Mod.Systems.Placement
             return EntityManager.HasComponent<SpawnableBuildingData>(p) ? EntityManager.GetComponentData<SpawnableBuildingData>(p).m_Level : 0;
         }
 
-        /// <summary>BuildingUpkeepSystem.LevelupJob.SelectSpawnableBuilding's filter (minus the zone height limit).</summary>
         private List<Entity> LevelUpCandidates(Entity building, out bool ourNextIncluded, out string detail)
+            => LevelUpCandidates(EntityManager, m_PrefabSystem, building, out ourNextIncluded, out detail);
+
+        /// <summary>BuildingUpkeepSystem.LevelupJob.SelectSpawnableBuilding's filter (minus the zone height limit).
+        /// Shared with the AutoTest harness (build-tool level-ups).</summary>
+        public static List<Entity> LevelUpCandidates(EntityManager EntityManager, PrefabSystem m_PrefabSystem, Entity building, out bool ourNextIncluded, out string detail)
         {
             var list = new List<Entity>();
             var prefab = EntityManager.GetComponentData<PrefabRef>(building).m_Prefab;
@@ -339,7 +407,6 @@ namespace Architecte.Mod.Systems.Placement
         private void GuardTest()
         {
             if (SpawnPolicy.IsNatural(m_Variant)) { Line("guard test skipped: the design grows naturally"); Go(m_FastLeveling ? Step.FastLevel : Step.Finish); return; }
-            var ourL2 = PrefabRegistry.GetLevelEntity(m_PrefabSystem, m_Variant, 2);
             var ourL1 = PrefabRegistry.GetLevelEntity(m_PrefabSystem, m_Variant, 1);
             var zonePrefab = EntityManager.GetComponentData<SpawnableBuildingData>(ourL1).m_ZonePrefab;
             var lot = EntityManager.GetComponentData<BuildingData>(ourL1).m_LotSize;
@@ -355,11 +422,93 @@ namespace Architecte.Mod.Systems.Placement
                     if (s.m_ZonePrefab != zonePrefab || s.m_Level != 1 || !EntityManager.GetComponentData<BuildingData>(p).m_LotSize.Equals(lot)) continue;
                     m_GuardBuilding = ents[i];
                 }
+            if (m_GuardBuilding == Entity.Null && m_SpawnVanilla && SpawnGuardVanilla(zonePrefab, lot)) { Go(Step.WaitGuardSpawn); return; }
             if (m_GuardBuilding == Entity.Null) { Line($"guard test skipped: no vanilla L1 building of zone '{m_Variant.ZoneName}' with lot {lot.x}x{lot.y} in this city"); Go(m_FastLeveling ? Step.FastLevel : Step.Finish); return; }
+            StartGuard();
+        }
+
+        private void StartGuard()
+        {
+            var ourL2 = PrefabRegistry.GetLevelEntity(m_PrefabSystem, m_Variant, 2);
             m_GuardTarget = ourL2;
             Line($"guard test: vanilla building {m_GuardBuilding.Index}:{m_GuardBuilding.Version} '{m_PrefabSystem.GetPrefabName(EntityManager.GetComponentData<PrefabRef>(m_GuardBuilding).m_Prefab)}' gets UnderConstruction(m_NewPrefab='{m_PrefabSystem.GetPrefabName(ourL2)}')");
             EntityManager.AddComponentData(m_GuardBuilding, new UnderConstruction { m_NewPrefab = ourL2, m_Progress = byte.MaxValue });
             Go(Step.WaitGuard);
+        }
+
+        /// <summary>No vanilla L1 of the zone/lot in the city (a fresh AutoTest city): spawn one on a free lot of
+        /// the same zone, through the same LotSpawnSystem path as our building.</summary>
+        private bool SpawnGuardVanilla(Entity zonePrefab, int2 lot)
+        {
+            Entity pick = Entity.Null;
+            string pickName = null;
+            PrefabRegistry.EnsureEntityMap(m_PrefabSystem);
+            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<SpawnableBuildingData>(), ComponentType.ReadOnly<BuildingData>(), ComponentType.ReadOnly<PrefabData>()))
+            using (var ents = q.ToEntityArray(Allocator.Temp))
+                foreach (var e in ents)
+                {
+                    if (PrefabRegistry.TryGetByEntity(e, out _, out _) || !EntityManager.IsComponentEnabled<PrefabData>(e)) continue;
+                    if (EntityManager.HasComponent<SignatureBuildingData>(e) || EntityManager.HasComponent<PlaceableZonedBuildingData>(e)) continue;
+                    var s = EntityManager.GetComponentData<SpawnableBuildingData>(e);
+                    if (s.m_ZonePrefab != zonePrefab || s.m_Level != 1 || !EntityManager.GetComponentData<BuildingData>(e).m_LotSize.Equals(lot)) continue;
+                    var name = m_PrefabSystem.GetPrefabName(e);
+                    if (pickName == null || string.CompareOrdinal(name, pickName) < 0) { pick = e; pickName = name; }
+                }
+            if (pick == Entity.Null) { Line($"guard test: no vanilla L1 prefab of zone '{m_Variant.ZoneName}' with lot {lot.x}x{lot.y} to spawn"); return false; }
+            var zoneIndex = EntityManager.GetComponentData<ZoneData>(zonePrefab).m_ZoneType.m_Index;
+            if (!FindFreeLot(zoneIndex, lot.x, lot.y, out var block, out var x0)) { Line($"guard test: no free zoned lot {lot.x}x{lot.y} for a vanilla '{pickName}'"); return false; }
+            m_GuardOrder = new LotOrder { Prefab = pick, PrefabName = pickName, Block = block, X0 = x0, Width = lot.x, Depth = lot.y, Construction = false, Seed = 54321, Source = "lottest-guard" };
+            LotSpawnSystem.Enqueue(m_GuardOrder);
+            Line($"guard test: spawning vanilla L1 '{pickName}' on block {block.Index}:{block.Version} x{x0}+{lot.x} (the city has none)");
+            return true;
+        }
+
+        /// <summary>First free lot (whole width zoned with the zone, unoccupied, deep enough) on any zone block.</summary>
+        private bool FindFreeLot(int zoneIndex, int w, int d, out Entity block, out int x0)
+        {
+            block = Entity.Null;
+            x0 = -1;
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Block>(), ComponentType.ReadOnly<Cell>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() } }))
+            using (var blocks = q.ToEntityArray(Allocator.Temp))
+                foreach (var b in blocks)
+                {
+                    if (!LotAnalyzer.TryReadGrid(EntityManager, b, out _, out var grid)) continue;
+                    for (var x = 0; x + w <= grid.Width; x++)
+                    {
+                        var pre = LotPicker.Evaluate(grid, x, w, zoneIndex, false);
+                        if (pre.Status != LotStatus.Ok || pre.AvailableDepth < d || grid[x, 0].Zone != zoneIndex) continue;
+                        var lot = LotAnalyzer.Pick(EntityManager, b, x, x, w);
+                        if (lot == null || lot.Selection.Status != LotStatus.Ok) continue;
+                        block = b;
+                        x0 = x;
+                        return true;
+                    }
+                }
+            return false;
+        }
+
+        private void WaitGuardSpawn()
+        {
+            if (m_StepFrames < 5) return;
+            if (m_GuardBuilding == Entity.Null)
+            {
+                using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() } }))
+                using (var ents = q.ToEntityArray(Allocator.Temp))
+                using (var refs = q.ToComponentDataArray<PrefabRef>(Allocator.Temp))
+                using (var ts = q.ToComponentDataArray<Transform>(Allocator.Temp))
+                    for (var i = 0; i < ents.Length; i++)
+                        if (refs[i].m_Prefab == m_GuardOrder.Prefab && math.distance(ts[i].m_Position.xz, m_GuardOrder.Position.xz) < 2f) { m_GuardBuilding = ents[i]; m_StepFrames = 0; break; }
+                if (m_GuardBuilding == Entity.Null)
+                {
+                    if (m_StepFrames > 600) { Line("guard test skipped: the spawned vanilla building did not appear within 600 frames"); Go(m_FastLeveling ? Step.FastLevel : Step.Finish); }
+                    return;
+                }
+                Line($"guard test: vanilla building {m_GuardBuilding.Index}:{m_GuardBuilding.Version} '{m_GuardOrder.PrefabName}' stands");
+                return;
+            }
+            if (m_StepFrames < 120) return; // zone check / cell occupy settle
+            if (!EntityManager.Exists(m_GuardBuilding) || EntityManager.HasComponent<Condemned>(m_GuardBuilding)) { Line("guard test skipped: the spawned vanilla building was condemned or removed"); Go(m_FastLeveling ? Step.FastLevel : Step.Finish); return; }
+            StartGuard();
         }
 
         private void WaitGuard()
@@ -414,7 +563,8 @@ namespace Architecte.Mod.Systems.Placement
             }
             if (m_Unpause) m_Sim.selectedSpeed = m_SpeedBefore;
             Line($"DONE: {m_Pass} passed, {m_Fail} failed");
-            try { File.WriteAllText(ResultPath, m_Out.ToString()); } catch (Exception e) { Mod.Log.Warn($"[Architecte] LotTest: could not write {ResultPath}: {e.Message}"); }
+            if (!m_Embedded)
+                try { File.WriteAllText(ResultPath, m_Out.ToString()); } catch (Exception e) { Mod.Log.Warn($"[Architecte] LotTest: could not write {ResultPath}: {e.Message}"); }
             Go(Step.Done);
             Enabled = false;
         }
