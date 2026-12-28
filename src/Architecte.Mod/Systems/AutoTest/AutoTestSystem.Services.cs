@@ -44,7 +44,23 @@ namespace Architecte.Mod.Systems.AutoTest
             public bool Ok;
         }
 
+        /// <summary>A vanilla control building (electricity diagnostics), see <see cref="StartControls"/>.</summary>
+        private sealed class ControlRun
+        {
+            public string Variant;
+            public Entity Block;
+            public int X0;
+            public float3 Position;
+            public quaternion Rotation;
+            public Entity Building;
+            public bool Emitted, Touched;
+            public int SubNetDefs;
+        }
+
         private readonly List<ServiceRun> m_Services = new List<ServiceRun>();
+        private readonly List<ControlRun> m_Controls = new List<ControlRun>();
+        private bool m_ControlsStarted;
+        private Entity m_ControlPrefab;
         private int m_ServiceIndex = -1, m_ServiceStage, m_ServiceFrames;
         private bool m_ServicesDone, m_ServiceMoneyWasUnlimited;
         private RoadPlan m_ServiceRoad;
@@ -52,7 +68,15 @@ namespace Architecte.Mod.Systems.AutoTest
         private ServiceRun CurrentService => m_ServiceIndex >= 0 && m_ServiceIndex < m_Services.Count ? m_Services[m_ServiceIndex] : null;
 
         /// <summary>Road cells the services run needs (PlanRoads).</summary>
-        private int ServiceRoadCells() => m_Options.ServiceTypes.Sum(id => LotFor(id).x + 2) + 8;
+        private int ServiceRoadCells() => m_Options.ServiceTypes.Sum(id => LotFor(id).x + 2) + 8 + (ControlsWanted() ? 3 * (ControlLotWidth() + 2) : 0);
+
+        private bool ControlsWanted() => m_Options.ServicesControls && m_Options.ServiceTypes.Any(id => id.StartsWith("power", StringComparison.Ordinal));
+
+        private int ControlLotWidth()
+        {
+            var p = VanillaPrefabIndex.Built ? VanillaPrefabIndex.Find<BuildingPrefab>(m_Options.ServicesControlPrefab) : null;
+            return p != null ? Math.Max(1, Math.Min(8, p.m_LotWidth)) : 3;
+        }
 
         private int2 LotFor(string id)
             => id.StartsWith("power", StringComparison.Ordinal) ? new int2(m_Options.ServicesPowerWidth, m_Options.ServicesPowerDepth) : new int2(m_Options.ServicesWidth, m_Options.ServicesDepth);
@@ -121,7 +145,12 @@ namespace Architecte.Mod.Systems.AutoTest
         private void StartService()
         {
             var s = CurrentService;
-            if (s == null) { ServicesSimulate(); return; }
+            if (s == null)
+            {
+                if (!m_ControlsStarted && StartControls()) return;
+                ServicesSimulate();
+                return;
+            }
             if (!AutoTestRoads.TryAllocateUnzoned(EntityManager, m_ServiceRoad, s.W, s.D, out s.Block, out s.X0))
             {
                 m_Result.Step($"services.{s.Type.Id}.lot", false, $"no free unzoned {s.W}x{s.D} lot on road#{m_ServiceRoad.Index}");
@@ -160,6 +189,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_ServiceFrames++;
             var s = CurrentService;
             if (m_ServiceStage == 10) { TickServicesSimulate(); return; }
+            if (m_ServiceStage >= 20) { TickControls(); return; }
             if (s == null) return;
             var main = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
             var ui = World.GetOrCreateSystemManaged<BuildInCityUISystem>();
@@ -331,40 +361,32 @@ namespace Architecte.Mod.Systems.AutoTest
             var powerLines = new List<string>();
             var powerOk = true;
             var anyProducer = false;
+            var sun = AutoTestElectricity.SunFactor(World);
+            AutoTestResult.Info($"services electricity: {sun}; SiteNetSystem electricity nudges this session={SiteNetSystem.ElectricityTouches}");
             foreach (var s in m_Services)
             {
                 if (s.Building == Entity.Null || !EntityManager.Exists(s.Building)) continue;
                 var e = s.Building;
-                var conn = EntityManager.HasComponent<ElectricityBuildingConnection>(e);
-                var edges = 0;
-                var flowNote = "";
-                if (conn)
-                {
-                    var c = EntityManager.GetComponentData<ElectricityBuildingConnection>(e);
-                    if (c.m_TransformerNode != Entity.Null && EntityManager.HasBuffer<ConnectedFlowEdge>(c.m_TransformerNode))
-                        edges = EntityManager.GetBuffer<ConnectedFlowEdge>(c.m_TransformerNode, true).Length;
-                    if (c.m_ProducerEdge != Entity.Null && EntityManager.HasComponent<ElectricityFlowEdge>(c.m_ProducerEdge))
-                    {
-                        var fe = EntityManager.GetComponentData<ElectricityFlowEdge>(c.m_ProducerEdge);
-                        flowNote = $" producerEdge cap={fe.m_Capacity} flow={fe.m_Flow} disconnected={fe.isDisconnected}";
-                    }
-                }
+                AutoTestResult.Info($"services.{s.Type.Id} electricity: {AutoTestElectricity.Describe(EntityManager, e, m_PrefabSystem)}");
+                var sum = AutoTestElectricity.Summarize(EntityManager, e);
                 if (EntityManager.HasComponent<ElectricityProducer>(e))
                 {
                     anyProducer = true;
-                    var pr = EntityManager.GetComponentData<ElectricityProducer>(e);
-                    // The transformer node has the producer edge plus one edge per marker connection to the road grid.
-                    var ok = conn && pr.m_Capacity > 0 && edges >= 2 && pr.m_LastProduction > 0;
+                    // Grid: connection built, a marker linked to the road's flow node, the producer node wired
+                    // (source edge + valve edge), a capacity (sun at timeOfDay) and production drawn by the consumers.
+                    var ok = sum.Connection && sum.MarkersLinkedToRoad > 0 && sum.ProducerNodeEdges >= 2 && sum.Capacity > 0 && sum.LastProduction > 0;
                     powerOk &= ok;
-                    powerLines.Add($"{s.Type.Id}: producer capacity={pr.m_Capacity} lastProduction={pr.m_LastProduction} buildingConnection={conn} transformerEdges={edges}{flowNote}");
-                    m_Result.Step($"services.{s.Type.Id}.grid", ok, powerLines[powerLines.Count - 1]);
+                    powerLines.Add($"{s.Type.Id}: producer {sum}");
+                    m_Result.Step($"services.{s.Type.Id}.grid", ok, powerLines[powerLines.Count - 1] + $"; {sun}");
                 }
                 if (EntityManager.HasComponent<ElectricityConsumer>(e))
                 {
                     var cons = EntityManager.GetComponentData<ElectricityConsumer>(e);
-                    powerLines.Add($"{s.Type.Id}: consumer wanted={cons.m_WantedConsumption} fulfilled={cons.m_FulfilledConsumption} connected={cons.electricityConnected}");
+                    // "connected" = fulfilled >= wanted (DispatchElectricitySystem.cs:118), i.e. supplied, not wired.
+                    powerLines.Add($"{s.Type.Id}: consumer wanted={cons.m_WantedConsumption} fulfilled={cons.m_FulfilledConsumption} supplied={cons.electricityConnected}");
                 }
             }
+            ReportControls();
             if (anyProducer)
             {
                 var consumers = m_Services.Where(x => x.Building != Entity.Null && EntityManager.Exists(x.Building) && EntityManager.HasComponent<ElectricityConsumer>(x.Building)).ToList();
@@ -374,6 +396,108 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             else m_Result.Step("services.power", true, "no power plant in this run; " + string.Join("; ", powerLines));
             FinishServices();
+        }
+
+        // ------------------------------------------------------------------ vanilla controls
+
+        /// <summary>Vanilla controls for the electricity diagnostics, on the same road: the vanilla producer
+        /// <c>servicesControlPrefab</c> (default WindTurbine03, 3x3, one low-voltage marker) spawned by the same
+        /// Permanent CreationDefinition path as our lot tool, three ways:
+        /// "ownerdef" = sub-nets in the same frame via OwnerDefinition (ZoneSpawnSystem.Spawn, the vanilla way);
+        /// "late" = sub-nets ~10 frames later via m_Owner (what SiteNetSystem did before the fix), no nudge;
+        /// "lateTouch" = like late, then the building marked Updated (what SiteNetSystem does now).
+        /// The vanilla object tool path needs mouse raycasts and is not driven here.</summary>
+        private bool StartControls()
+        {
+            m_ControlsStarted = true;
+            if (!ControlsWanted()) return false;
+            var prefab = VanillaPrefabIndex.Built ? VanillaPrefabIndex.Find<BuildingPrefab>(m_Options.ServicesControlPrefab) : null;
+            if (prefab == null || !m_PrefabSystem.TryGetEntity(prefab, out m_ControlPrefab))
+            {
+                m_Result.Step("services.controls", false, $"control prefab '{m_Options.ServicesControlPrefab}' not found");
+                return false;
+            }
+            var lot = EntityManager.GetComponentData<BuildingData>(m_ControlPrefab).m_LotSize;
+            var hd = m_TerrainSystem.GetHeightData(true);
+            var seed = 7100;
+            foreach (var variant in new[] { "ownerdef", "late", "lateTouch" })
+            {
+                if (!AutoTestRoads.TryAllocateUnzoned(EntityManager, m_ServiceRoad, lot.x, lot.y, out var block, out var x0))
+                {
+                    m_Result.Step($"services.control.{variant}", false, $"no free unzoned {lot.x}x{lot.y} lot on road#{m_ServiceRoad.Index}");
+                    continue;
+                }
+                var t = LotSpawner.LotTransform(EntityManager.GetComponentData<Block>(block), x0, lot.x, lot.y, ref hd);
+                var c = new ControlRun { Variant = variant, Block = block, X0 = x0, Position = t.m_Position, Rotation = t.m_Rotation };
+                LotSpawner.CreateDefinition(EntityManager, m_ControlPrefab, t.m_Position, t.m_Rotation, seed++, construction: false);
+                if (variant == "ownerdef") c.SubNetDefs = LotSpawner.CreateSubNetDefinitions(EntityManager, m_ControlPrefab, t.m_Position, t.m_Rotation, seed++);
+                m_Controls.Add(c);
+            }
+            AutoTestResult.Info($"services.controls: '{prefab.name}' lot {lot.x}x{lot.y}: {string.Join(", ", m_Controls.Select(c => $"{c.Variant} x0={c.X0}"))}");
+            if (m_Controls.Count == 0) return false;
+            m_ServiceStage = 20;
+            m_ServiceFrames = 0;
+            return true;
+        }
+
+        private void TickControls()
+        {
+            if (m_ServiceStage == 20)
+            {
+                if (m_ServiceFrames < 10) return;
+                var all = true;
+                foreach (var c in m_Controls)
+                {
+                    if (c.Building == Entity.Null) c.Building = FindBuilding(m_ControlPrefab, c.Position, 2f);
+                    if (c.Building == Entity.Null) { all = false; continue; }
+                    if (c.Variant != "ownerdef" && !c.Emitted)
+                    {
+                        c.SubNetDefs = SiteNetSystem.EmitSubNetDefinitions(EntityManager, c.Building, m_ControlPrefab);
+                        c.Emitted = true;
+                    }
+                }
+                if (!all && m_ServiceFrames < 120) return;
+                m_ServiceStage = 21;
+                m_ServiceFrames = 0;
+                return;
+            }
+            if (m_ServiceFrames < 12) return;
+            foreach (var c in m_Controls)
+            {
+                if (c.Variant != "lateTouch" || c.Building == Entity.Null || c.Touched) continue;
+                var markers = SiteNetSystem.CountMarkerNodes(EntityManager, c.Building);
+                if (markers == 0 && m_ServiceFrames < 60) return; // sub-nets not live yet
+                EntityManager.AddComponent<Updated>(c.Building);
+                c.Touched = true;
+                AutoTestResult.Info($"services.control.lateTouch: {markers} marker node(s) live; building marked Updated");
+            }
+            foreach (var c in m_Controls)
+                AutoTestResult.Info($"services.control.{c.Variant} before the simulation: building={(c.Building == Entity.Null ? "none" : $"{c.Building.Index}:{c.Building.Version}")} subNetDefs={c.SubNetDefs} {(c.Building != Entity.Null ? AutoTestElectricity.Summarize(EntityManager, c.Building).ToString() : "")}");
+            ServicesSimulate();
+        }
+
+        private void ReportControls()
+        {
+            foreach (var c in m_Controls)
+            {
+                if (c.Building == Entity.Null || !EntityManager.Exists(c.Building))
+                {
+                    m_Result.Step($"services.control.{c.Variant}", false, $"'{m_Options.ServicesControlPrefab}' control building was not spawned");
+                    continue;
+                }
+                var sum = AutoTestElectricity.Summarize(EntityManager, c.Building);
+                AutoTestResult.Info($"services.control.{c.Variant} electricity: {AutoTestElectricity.Describe(EntityManager, c.Building, m_PrefabSystem)}");
+                var wired = sum.Connection && sum.MarkersLinkedToRoad > 0;
+                string expect;
+                bool ok;
+                switch (c.Variant)
+                {
+                    case "late": ok = true; expect = $"informational: wired={wired}; False confirms that sub-nets arriving after the Created frame are never seen without an Updated nudge"; break;
+                    case "ownerdef": ok = wired; expect = "vanilla ZoneSpawnSystem path, expected wired (if not, the road/harness is the problem, not our clone)"; break;
+                    default: ok = wired; expect = "late sub-nets + Updated nudge (the fix), expected wired"; break;
+                }
+                m_Result.Step($"services.control.{c.Variant}", ok, $"'{m_Options.ServicesControlPrefab}' {sum} subNetDefs={c.SubNetDefs}; {expect}");
+            }
         }
 
         private void FinishServices()

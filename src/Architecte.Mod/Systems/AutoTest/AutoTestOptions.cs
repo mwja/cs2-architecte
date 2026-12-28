@@ -116,6 +116,12 @@ namespace Architecte.Mod.Systems.AutoTest
         public int ServicesPowerWidth = 8, ServicesPowerDepth = 6;
         /// <summary>Simulated frames after the last service building before the electricity checks.</summary>
         public int ServicesSimFrames = 1500;
+        /// <summary>Vanilla control buildings placed on the same road when a power plant is in the run (electricity
+        /// diagnostics): "<see cref="ServicesControlPrefab"/>" spawned three ways (sub-nets in the same frame via
+        /// OwnerDefinition = ZoneSpawnSystem; sub-nets a few frames later via m_Owner without / with an Updated nudge).</summary>
+        public bool ServicesControls = true;
+        /// <summary>Vanilla producer for the controls (small lot, low-voltage marker); WindTurbine03 = 3x3.</summary>
+        public string ServicesControlPrefab = "WindTurbine03";
         /// <summary>uiTour: also the city service steps (police menu with the Architecte tile, the tile's preset
         /// designer, the built police station with its inspector).</summary>
         public bool UiTourServices = true;
@@ -203,6 +209,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ServicesPowerWidth = Math.Max(1, Math.Min(8, (int)(Num(root, "servicesPowerWidth", o.ServicesPowerWidth) ?? o.ServicesPowerWidth)));
                 o.ServicesPowerDepth = Math.Max(1, Math.Min(6, (int)(Num(root, "servicesPowerDepth", o.ServicesPowerDepth) ?? o.ServicesPowerDepth)));
                 o.ServicesSimFrames = Math.Max(60, (int)(Num(root, "servicesSimFrames", o.ServicesSimFrames) ?? o.ServicesSimFrames));
+                o.ServicesControls = Bool(root, "servicesControls", o.ServicesControls);
+                o.ServicesControlPrefab = Str(root, "servicesControlPrefab") ?? o.ServicesControlPrefab;
                 o.UiTour = Bool(root, "uiTour", o.UiTour);
                 o.UiTourServices = Bool(root, "uiTourServices", o.UiTourServices);
                 o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
@@ -229,7 +237,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
             $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
-            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f) " +
+            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}') " +
             $"uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";

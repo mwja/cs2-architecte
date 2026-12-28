@@ -28,7 +28,17 @@ namespace Architecte.Mod.Systems
     /// (CreationDefinition.m_Owner = the building, Permanent, NetCourse in world space; :401-470). Buildings that
     /// already have live sub-nets (zone spawn, saves, level-ups) are left alone.
     ///
-    /// Runs in MainLoop before ModificationSystem, so the definitions are generated in the same frame.</summary>
+    /// Runs in MainLoop before ModificationSystem, so the definitions are generated in the same frame.
+    ///
+    /// Electricity (service designs with marker sub-nets, docs/SERVICES_DESIGN.md "Power plants and the grid"):
+    /// ElectricityBuildingGraphSystem only builds a building's grid connection (ElectricityBuildingConnection, the
+    /// producer/valve/marker flow nodes and the marker → road edge flow edge) when the building is Created or
+    /// Updated (ElectricityBuildingGraphSystem.cs:554-580, FindMarkerNodes :201). Our marker sub-nets arrive
+    /// <see cref="GraceFrames"/>+ frames after the building's Created frame, so without a nudge it never sees them
+    /// and PowerPlantAISystem (query requires ElectricityBuildingConnection) never gives the plant a capacity.
+    /// Vanilla BuildingConstructionSystem marks the building Updated in the frame it emits sub-net definitions
+    /// (BuildingConstructionSystem.cs:225, :342); we do the same, and once more after the sub-nets are live if the
+    /// building still has marker nodes but no connection (also heals plants placed before this fix).</summary>
     public partial class SiteNetSystem : GameSystemBase
     {
         /// <summary>Frames a building must exist without sub-nets before we add them (lets a zone spawn's own
@@ -47,6 +57,10 @@ namespace Architecte.Mod.Systems
         private readonly Dictionary<Entity, int> m_FirstSeen = new Dictionary<Entity, int>();
         private readonly HashSet<Entity> m_Emitted = new HashSet<Entity>();
         private readonly Dictionary<Entity, string> m_LastStatus = new Dictionary<Entity, string>();
+        /// <summary>Electricity nudges per building (count, last frame): at most <see cref="MaxElectricityTouches"/>.</summary>
+        private readonly Dictionary<Entity, int2> m_ElectricityTouches = new Dictionary<Entity, int2>();
+        private const int MaxElectricityTouches = 3;
+        private const int ElectricityTouchGap = 32;
         private int m_Frame;
         private bool m_Failed;
 
@@ -100,6 +114,7 @@ namespace Architecte.Mod.Systems
                     if (HasLiveSubNets(e))
                     {
                         m_FirstSeen.Remove(e);
+                        if (design.IsService) TouchForElectricity(e, design.DesignId);
                         if (logStatus && statusLines++ < 12) LogStatus(e, design.DesignId, level); // each one scans all cars: cap it
                         continue;
                     }
@@ -108,7 +123,10 @@ namespace Architecte.Mod.Systems
                         continue; // level-up in progress: BuildingConstructionSystem recreates the sub-nets
                     if (!m_FirstSeen.TryGetValue(e, out var first)) { m_FirstSeen[e] = m_Frame; continue; }
                     if (m_Frame - first < GraceFrames) continue;
-                    var n = EmitSubNets(e, prefab);
+                    var n = EmitSubNetDefinitions(EntityManager, e, prefab);
+                    // BuildingConstructionSystem.UpdatePrefab: the owner is Updated in the frame its sub-nets are
+                    // emitted, so the graph systems (electricity markers) look at it again.
+                    if (design.IsService) EntityManager.AddComponent<Updated>(e);
                     m_Emitted.Add(e);
                     m_FirstSeen.Remove(e);
                     SubNetsEmitted += n;
@@ -119,7 +137,8 @@ namespace Architecte.Mod.Systems
                 var stale = new List<Entity>();
                 foreach (var k in m_FirstSeen.Keys) if (!alive.Contains(k)) stale.Add(k);
                 foreach (var k in m_LastStatus.Keys) if (!alive.Contains(k)) stale.Add(k);
-                foreach (var k in stale) { m_FirstSeen.Remove(k); m_LastStatus.Remove(k); }
+                foreach (var k in m_ElectricityTouches.Keys) if (!alive.Contains(k)) stale.Add(k);
+                foreach (var k in stale) { m_FirstSeen.Remove(k); m_LastStatus.Remove(k); m_ElectricityTouches.Remove(k); }
             }
         }
 
@@ -132,8 +151,44 @@ namespace Architecte.Mod.Systems
             return false;
         }
 
-        /// <summary>BuildingConstructionSystem.CreateNets / CreateSubNet for an existing owner.</summary>
-        private int EmitSubNets(Entity building, Entity prefab)
+        /// <summary>Marks a service building Updated (bounded) while it has live electricity marker nodes but no
+        /// ElectricityBuildingConnection although it is a producer, battery, transformer or consumer.</summary>
+        private void TouchForElectricity(Entity building, string designId)
+        {
+            if (EntityManager.HasComponent<ElectricityBuildingConnection>(building)) return;
+            if (!EntityManager.HasComponent<ElectricityProducer>(building) && !EntityManager.HasComponent<Game.Buildings.Battery>(building)
+                && !EntityManager.HasComponent<Game.Buildings.Transformer>(building) && !EntityManager.HasComponent<ElectricityConsumer>(building)) return;
+            m_ElectricityTouches.TryGetValue(building, out var t);
+            if (t.x >= MaxElectricityTouches || (t.x > 0 && m_Frame - t.y < ElectricityTouchGap)) return;
+            var markers = CountMarkerNodes(EntityManager, building);
+            if (markers == 0) return;
+            EntityManager.AddComponent<Updated>(building);
+            m_ElectricityTouches[building] = new int2(t.x + 1, m_Frame);
+            ElectricityTouches++;
+            Mod.Log.Info($"[Architecte][SiteNets] {designId} building={building.Index}:{building.Version}: {markers} electricity marker node(s) live but no ElectricityBuildingConnection: marked Updated (nudge {t.x + 1}/{MaxElectricityTouches})");
+        }
+
+        /// <summary>Electricity nudges done this session (AutoTest diagnostics).</summary>
+        public static int ElectricityTouches { get; private set; }
+
+        /// <summary>Live sub-net nodes of <paramref name="building"/> whose net prefab has ElectricityConnectionData.</summary>
+        public static int CountMarkerNodes(EntityManager em, Entity building)
+        {
+            if (!em.HasBuffer<Game.Net.SubNet>(building)) return 0;
+            var buf = em.GetBuffer<Game.Net.SubNet>(building, true);
+            var n = 0;
+            for (var i = 0; i < buf.Length; i++)
+            {
+                var sn = buf[i].m_SubNet;
+                if (!em.Exists(sn) || em.HasComponent<Deleted>(sn) || !em.HasComponent<Game.Net.Node>(sn) || !em.HasComponent<PrefabRef>(sn)) continue;
+                if (em.HasComponent<ElectricityConnectionData>(em.GetComponentData<PrefabRef>(sn).m_Prefab)) n++;
+            }
+            return n;
+        }
+
+        /// <summary>BuildingConstructionSystem.CreateNets / CreateSubNet for an existing owner (Permanent definitions
+        /// with m_Owner = the building, generated this frame). Does not mark the owner Updated.</summary>
+        public static int EmitSubNetDefinitions(EntityManager EntityManager, Entity building, Entity prefab)
         {
             var subNets = new List<Game.Prefabs.SubNet>();
             var pbuf = EntityManager.GetBuffer<Game.Prefabs.SubNet>(prefab, true);

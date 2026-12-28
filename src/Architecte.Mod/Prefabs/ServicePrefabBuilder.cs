@@ -138,7 +138,7 @@ namespace Architecte.Mod.Prefabs
             var f = new ServiceFigures { Template = t };
             if (t == null || gen.Service == null) return f;
             f.RawRatio = RawRatio(cfg, gen, t);
-            f.Ratio = ServiceScaling.Clamp(f.RawRatio);
+            f.Ratio = ServiceScaling.Clamp(gen.Service, f.RawRatio);
             var r = f.Ratio;
             int I(string comp, string field) => ServiceScaling.Scale(ReadInt(t.Prefab, comp, field), r);
             void Add(string key, double v, string text) { if (v > 0) f.Stats.Add(new ServiceStat { Key = key, Value = v, Text = text }); }

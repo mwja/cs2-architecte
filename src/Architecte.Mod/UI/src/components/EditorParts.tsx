@@ -264,7 +264,7 @@ const ServicePreviewCard = ({ preview }: { preview: PreviewDto | null }) => {
           <div className={styles.statsRow}>
             <span>{t("Stats.Floors", l1.Floors)}</span>
             <span className={styles.dim}>{`${l1.HeightMeters.toFixed(0)} m`}</span>
-            {preview?.ServiceTemplate ? <span className={styles.dim}>{t("Service.Scale", Math.round((preview.ServiceRatio ?? 1) * 100))}</span> : null}
+            {preview?.ServiceTemplate ? <span className={styles.dim}>{t("Service.Scale", scalePercent(preview.ServiceRatio ?? 1))}</span> : null}
           </div>
           {stats.map((s) => (
             <div key={s.Key} className={styles.statsRow}>
@@ -326,3 +326,9 @@ export const Collapsible = ({
     </div>
   );
 };
+
+/** Template scale in percent: one decimal below 10 % (small power plants are ~1-2 % of the vanilla lot). */
+function scalePercent(ratio: number): number {
+  const pct = ratio * 100;
+  return pct < 10 ? Math.round(pct * 10) / 10 : Math.round(pct);
+}

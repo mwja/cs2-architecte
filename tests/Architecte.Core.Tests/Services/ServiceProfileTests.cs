@@ -195,16 +195,40 @@ namespace Architecte.Core.Tests.Services
         public void Scale_RoundsAndKeepsAtLeastOne(int v, float r, int expected) => Assert.Equal(expected, ServiceScaling.Scale(v, r));
 
         [Fact]
-        public void Ratio_IsClampedToHalfAndDouble()
+        public void Ratio_Civic_IsClampedToHalfAndDouble()
         {
-            // Solar: an 8x6 lot against a 36x69 plant is far below 0.5.
-            Assert.Equal(0.5f, ServiceScaling.Ratio(ServiceTypes.Solar, 8, 6, 100f, 36, 69));
-            Assert.True(ServiceScaling.RawRatio(ServiceTypes.Solar, 8, 6, 100f, 36, 69) < 0.05f);
             // Civic: the template's estimated floor area gives exactly 1.
             var templateFloor = 25 * ServiceScaling.CellArea * ServiceScaling.TemplateFloorAreaPerLotArea;
             Assert.Equal(1f, ServiceScaling.Ratio(ServiceTypes.Police, 4, 4, templateFloor, 5, 5), 3);
             Assert.Equal(2f, ServiceScaling.Ratio(ServiceTypes.Police, 8, 6, templateFloor * 5, 5, 5));
             Assert.Equal(0.5f, ServiceScaling.Ratio(ServiceTypes.Fire, 1, 1, 10f, 5, 5));
+            Assert.Equal(0.5f, ServiceScaling.Ratio(ServiceTypes.Clinic, 1, 1, 0f, 5, 5));
+            Assert.Equal(0.5f, ServiceScaling.Clamp(ServiceTypes.Police, 0.01f));
+            Assert.Equal(0.5f, ServiceScaling.Clamp(0.01f)); // untyped clamp = civic
+        }
+
+        [Fact]
+        public void Ratio_Plants_FollowLotAreaSoOutputPerCellMatchesTheTemplate()
+        {
+            // Solar: an 8x6 lot against the 36x69 plant is its raw area ratio, not a 0.5 floor.
+            var raw = ServiceScaling.RawRatio(ServiceTypes.Solar, 8, 6, 100f, 36, 69);
+            Assert.Equal(48f / (36 * 69), raw, 5);
+            Assert.Equal(raw, ServiceScaling.Ratio(ServiceTypes.Solar, 8, 6, 100f, 36, 69), 5);
+            // 6x6 solar: ~1.45 % of 200 MW (2 000 000 game units) = ~2.9 MW, same MW per cell as vanilla.
+            var r66 = ServiceScaling.Ratio(ServiceTypes.Solar, 6, 6, 100f, 36, 69);
+            var mw = ServiceScaling.Scale(2000000, r66);
+            Assert.InRange(mw, 28000, 30000);
+            Assert.Equal(2000000.0 / (36 * 69), mw / 36.0, 0); // per cell, rounded
+            Assert.InRange(ServiceScaling.Scale(1500000, r66), 21000, 22500); // cost
+            Assert.Equal(1, ServiceScaling.Scale(32, r66)); // workers never 0
+            // Floor: a 1x1 "plant" stops at PlantMinRatio, far below the civic 0.5.
+            Assert.Equal(ServiceScaling.PlantMinRatio, ServiceScaling.Ratio(ServiceTypes.Solar, 1, 1, 1f, 36, 69));
+            Assert.True(ServiceScaling.PlantMinRatio < 0.05f);
+            Assert.Equal(ServiceScaling.PlantMinRatio, ServiceScaling.MinFor(ServiceTypes.Gas));
+            Assert.Equal(ServiceScaling.MinRatio, ServiceScaling.MinFor(ServiceTypes.Police));
+            // Still capped at 2 and NaN-safe.
+            Assert.Equal(2f, ServiceScaling.Ratio(ServiceTypes.Gas, 80, 80, 1f, 8, 6));
+            Assert.Equal(ServiceScaling.PlantMinRatio, ServiceScaling.Clamp(ServiceTypes.Solar, float.NaN));
             // Lot basis ignores the floor area.
             Assert.Equal(ServiceScaling.Ratio(ServiceTypes.Gas, 8, 6, 1f, 8, 6), ServiceScaling.Ratio(ServiceTypes.Gas, 8, 6, 1e6f, 8, 6));
         }

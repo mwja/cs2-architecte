@@ -94,6 +94,63 @@ namespace Architecte.Mod.Systems.Placement
             return e;
         }
 
+        /// <summary>The prefab's sub-nets as Permanent definitions owned by the building that the definition at
+        /// (<paramref name="position"/>, <paramref name="rotation"/>) creates in the same frame: ZoneSpawnSystem.Spawn /
+        /// CreateSubNet (OwnerDefinition, not m_Owner), the vanilla way a spawned building gets its sub-nets together
+        /// with its Created frame. Returns the number of definitions.</summary>
+        public static int CreateSubNetDefinitions(EntityManager em, Entity prefab, float3 position, quaternion rotation, int seed)
+        {
+            if (!em.HasBuffer<Game.Prefabs.SubNet>(prefab)) return 0;
+            var buf = em.GetBuffer<Game.Prefabs.SubNet>(prefab, true);
+            var subNets = new List<Game.Prefabs.SubNet>();
+            for (var i = 0; i < buf.Length; i++) subNets.Add(buf[i]);
+            var owner = new OwnerDefinition { m_Prefab = prefab, m_Position = position, m_Rotation = rotation };
+            var nodes = new List<float4>();
+            void AddNode(int index, float3 p)
+            {
+                if (index < 0) return;
+                while (nodes.Count <= index) nodes.Add(default);
+                nodes[index] += new float4(p, 1f);
+            }
+            foreach (var s in subNets) { AddNode(s.m_NodeIndex.x, s.m_Curve.a); AddNode(s.m_NodeIndex.y, s.m_Curve.d); }
+            for (var j = 0; j < nodes.Count; j++) nodes[j] /= math.max(1f, nodes[j].w);
+            var random = new Unity.Mathematics.Random((uint)seed | 1u);
+            foreach (var s in subNets)
+            {
+                var e = em.CreateEntity();
+                em.AddComponentData(e, new CreationDefinition { m_Prefab = s.m_Prefab, m_RandomSeed = random.NextInt(), m_Flags = CreationFlags.Permanent });
+                em.AddComponentData(e, default(Updated));
+                em.AddComponentData(e, owner);
+                var c = default(Game.Tools.NetCourse);
+                c.m_Curve = ObjectUtils.LocalToWorld(position, rotation, s.m_Curve);
+                c.m_StartPosition.m_Position = c.m_Curve.a;
+                c.m_StartPosition.m_Rotation = Game.Net.NetUtils.GetNodeRotation(Colossal.Mathematics.MathUtils.StartTangent(c.m_Curve), rotation);
+                c.m_StartPosition.m_CourseDelta = 0f;
+                c.m_StartPosition.m_Elevation = new float2(s.m_Curve.a.y);
+                c.m_StartPosition.m_ParentMesh = s.m_ParentMesh.x;
+                if (s.m_NodeIndex.x >= 0) c.m_StartPosition.m_Position = ObjectUtils.LocalToWorld(position, rotation, nodes[s.m_NodeIndex.x].xyz);
+                c.m_EndPosition.m_Position = c.m_Curve.d;
+                c.m_EndPosition.m_Rotation = Game.Net.NetUtils.GetNodeRotation(Colossal.Mathematics.MathUtils.EndTangent(c.m_Curve), rotation);
+                c.m_EndPosition.m_CourseDelta = 1f;
+                c.m_EndPosition.m_Elevation = new float2(s.m_Curve.d.y);
+                c.m_EndPosition.m_ParentMesh = s.m_ParentMesh.y;
+                if (s.m_NodeIndex.y >= 0) c.m_EndPosition.m_Position = ObjectUtils.LocalToWorld(position, rotation, nodes[s.m_NodeIndex.y].xyz);
+                c.m_Length = Colossal.Mathematics.MathUtils.Length(c.m_Curve);
+                c.m_FixedIndex = -1;
+                c.m_StartPosition.m_Flags |= Game.Tools.CoursePosFlags.IsFirst | Game.Tools.CoursePosFlags.DisableMerge;
+                c.m_EndPosition.m_Flags |= Game.Tools.CoursePosFlags.IsLast | Game.Tools.CoursePosFlags.DisableMerge;
+                if (c.m_StartPosition.m_Position.Equals(c.m_EndPosition.m_Position))
+                {
+                    c.m_StartPosition.m_Flags |= Game.Tools.CoursePosFlags.IsLast;
+                    c.m_EndPosition.m_Flags |= Game.Tools.CoursePosFlags.IsFirst;
+                }
+                em.AddComponentData(e, c);
+                if (s.m_Upgrades != default(Game.Prefabs.CompositionFlags))
+                    em.AddComponentData(e, new Game.Net.Upgraded { m_Flags = s.m_Upgrades });
+            }
+            return subNets.Count;
+        }
+
         /// <summary>Transform of a lot covering cells [x0, x0+w) x [0, d) of the block, the ZoneSpawnSystem way.</summary>
         public static Transform LotTransform(Block block, int x0, int w, int d, ref TerrainHeightData terrain, float placementOffsetY = 0f)
         {

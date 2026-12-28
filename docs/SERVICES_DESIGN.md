@@ -15,11 +15,13 @@ civic, industrial low for power). Road cells are vehicle bays, Parking cells sta
 become a panel field (Garden cells + tilted panel rows, `Geometry/SolarArray.cs`, trees dropped there).
 
 **Lot size**: kept at ≤ 8×6 cells for the MVP (the lot tool, preview and share-code validation all assume it).
-A solar plant is therefore much smaller than the vanilla 36×69 one; its figures scale by lot area, clamped at
-0.5× (so an 8×6 solar plant gives half the vanilla production for half the cost). Bigger lots are phase C.
+A solar plant is therefore much smaller than the vanilla 36×69 one; its figures scale by lot area with a floor of
+only 0.01 (`ServiceScaling.PlantMinRatio`), so MW, cost, workers and upkeep per lot cell match the template: a 6×6
+solar plant is 36/2484 ≈ 1.45 % of SolarPowerStation01 → ~2.9 MW, ¢21.7k, 1 worker. (The first cut clamped at 0.5×,
+which made a 6×6 plant 100 MW for ¢750k, ~35× vanilla per cell.) Bigger lots are phase C.
 
-**Scaling** (`Stats/ServiceScaling.cs`): r = floor area / template floor area (civic) or lot area ratio (power),
-clamped to [0.5, 2]; applied to vehicles, capacities, production, battery, workers, upkeep (+ upkeep items),
+**Scaling** (`Stats/ServiceScaling.cs`): r = floor area / template floor area (civic, clamped to [0.5, 2]) or lot
+area ratio (power, clamped to [0.01, 2], `ServiceScaling.Clamp(type, r)`); applied to vehicles, capacities, production, battery, workers, upkeep (+ upkeep items),
 consumption, coverage capacity, pollution and construction cost. Ranges, efficiencies, XP are not scaled.
 
 **Prefab** (`Prefabs/ServicePrefabBuilder.cs`, `DesignRegistrar.RegisterService`): one `BuildingPrefab
@@ -31,6 +33,24 @@ low-voltage markers on the lot's front edge (they LocalConnect to the road's low
 markers kept relative to the template's front edge, clamped into our lot. `UIObject` in the template's toolbar
 category, priority template+1, our thumbnail. Names via `Prefabs/PrefabLocale.cs` (Assets.NAME/DESCRIPTION,
 LocalizationManager.ReloadActiveLocale by reflection).
+
+**Power plants and the grid** (in-game autotest 2026-12-28: solar plant "capacity=0, no
+ElectricityBuildingConnection"). Vanilla chain: `ElectricityBuildingGraphSystem` (Modification4B) looks at a
+building only when it is Created/Updated; it collects its marker sub-net nodes (Node + net prefab with
+ElectricityConnectionData, orphan or already valved; `FindMarkerNodes`), creates `ElectricityBuildingConnection`
+(producer edge source → producer node; consumer/charge/discharge/transformer nodes as applicable), a valve + flow node
+per marker, edges producer node → valve → marker node, and marker node → the flow node of every net edge in the
+marker's ConnectedEdge buffer (the road edge the low-voltage marker LocalConnected to: search radius road half-width
++ marker half-width + 4 m, +8 m on zoning roads). `PowerPlantAISystem` (every 128 frames) only ticks producers that
+have the connection; it sets capacity = production × efficiency (× sun factor for solar:
+max(0, −sun.forward.y) × intensity / 110000 × cloudiness penalty, so 0 at night) and lastProduction = the producer
+edge's flow (what the consumers draw). A consumer's "connected" flag means fulfilled ≥ wanted (supplied), not wired.
+Root cause of the failure (decompile, not yet confirmed in game): our marker sub-nets are emitted by `SiteNetSystem`
+≥ 6 frames after the building's Created frame and nothing marked the building Updated afterwards, so the graph system
+never saw them. Vanilla `BuildingConstructionSystem` marks the building Updated in the frame it emits sub-nets; we now
+do the same, plus a bounded follow-up nudge (≤ 3, 32 frames apart) while a service building has live marker nodes
+but no connection (also heals plants placed before the fix). Our template has no Transformer component (vanilla
+solar has none either): the old test's "transformerEdges" check was wrong.
 
 **Placement**: New building flow (our lot tool) → `LotSpawnSystem.TryResolveService`: no zoning, no construction
 phase (the vanilla object tool builds service buildings finished too), construction cost subtracted from
@@ -63,6 +83,17 @@ inspector section shows "City service: Police station".
   "servicesWidth": 4, "servicesDepth": 4, "servicesPowerWidth": 8, "servicesPowerDepth": 6,
   "servicesSimFrames": 1500, "quitWhenDone": true }
 ```
+
+Electricity diagnostics (same run; `servicesControls` default true when a power type is in the run,
+`servicesControlPrefab` default `WindTurbine03`): three vanilla control buildings on the same road, spawned by the
+same Permanent CreationDefinition path: `ownerdef` (sub-nets in the same frame via OwnerDefinition, the
+ZoneSpawnSystem way), `late` (sub-nets ~10 frames later via m_Owner, no nudge: expected NOT wired if the root cause
+holds; informational step), `lateTouch` (late + Updated nudge: expected wired). Steps `services.control.<variant>`.
+After the simulation window each service building and control gets an `Info` dump (`AutoTestElectricity.Describe`:
+components, prefab BuildingData flags and marker sub-nets, ElectricityBuildingConnection nodes/edges with
+capacity/flow, each marker's valve/flow node edges and ConnectedEdge list, the road edge's flow node and edges incl.
+the sink edge) plus the sun factor. `services.<id>.grid` passes on connection + a marker linked to the road + producer
+node wired + capacity > 0 + lastProduction > 0. The vanilla object tool path needs mouse raycasts and is not driven.
 
 Steps: `services.shortcutTiles`, then per type `services.<id>.shortcut` (tile → our tool, panel, draft preset),
 `.draftPreset`, `.build`, `.prefab` (ECS data = expected scaled figures), `.toolbar`, `.placed` (lot centre,
