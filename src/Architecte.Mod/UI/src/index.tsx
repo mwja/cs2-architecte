@@ -4,6 +4,7 @@ import { setRegistry } from "vanilla";
 import { ModButton } from "components/ModButton";
 import { ArchitectePanelHost } from "components/ArchitectePanel";
 import { ArchitecteToolOptions, TOOL_OPTIONS_PANEL } from "components/ToolOptions";
+import { addArchitecteInfoSection, SELECTED_INFO_SECTIONS } from "components/InfoSection";
 
 const register: ModRegistrar = (moduleRegistry) => {
   setRegistry(moduleRegistry);
@@ -15,6 +16,12 @@ const register: ModRegistrar = (moduleRegistry) => {
     moduleRegistry.extend(TOOL_OPTIONS_PANEL, "ToolOptionsPanel", ArchitecteToolOptions);
   } catch (e) {
     console.warn(`${mod.id}: tool options not added`, e);
+  }
+  // "Architecte" section (name + Edit design) in the selected-info panel of our buildings.
+  try {
+    moduleRegistry.extend(SELECTED_INFO_SECTIONS, "selectedInfoSectionComponents", addArchitecteInfoSection as any);
+  } catch (e) {
+    console.warn(`${mod.id}: selected-info section not added`, e);
   }
   console.log(`${mod.id} UI module registered`);
 };

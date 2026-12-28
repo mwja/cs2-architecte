@@ -16,6 +16,8 @@ export const designs$ = bindValue<DesignSummaryDto[]>(G, "Designs", []);
 export const styles$ = bindValue<StyleDto[]>(G, "Styles", []);
 export const shareCode$ = bindValue<string>(G, "ShareCode", "");
 export const status$ = bindValue<StatusDto | null>(G, "Status", null);
+/** Bumped by C# (OpenDesignEditor) to show Library → Edit on the current draft. */
+export const editRequest$ = bindValue<number>(G, "EditRequest", 0);
 
 export const setPanelOpen = (open: boolean) => trigger(G, "SetPanelOpen", open);
 export const togglePanel = () => trigger(G, "TogglePanel");
@@ -29,3 +31,5 @@ export const deleteDesign = (id: string) => trigger(G, "DeleteDesign", id);
 export const saveDraft = (asNew: boolean) => trigger(G, "SaveDraft", asNew);
 export const exportCode = (id: string) => trigger(G, "ExportCode", id);
 export const importCode = (code: string) => trigger(G, "ImportCode", code);
+/** Selected-info panel "Edit design": opens the panel on Library → Edit for that design. */
+export const editDesignFromInfo = (id: string) => trigger(G, "EditDesignFromInfo", id);

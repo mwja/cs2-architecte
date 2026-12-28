@@ -26,6 +26,7 @@ namespace Architecte.Mod.Systems.UI
         private ValueBindingHelper<string> _shareCode;
         private ValueBindingHelper<StatusDto> _status;
         private ValueBindingHelper<string> _uiTour;
+        private ValueBindingHelper<int> _editRequest;
 #nullable enable
 
         /// <summary>The config being edited. Carries fields the UI does not edit (StyleOptions, versions).</summary>
@@ -54,6 +55,8 @@ namespace Architecte.Mod.Systems.UI
             _shareCode = CreateBinding("ShareCode", "");
             _status = CreateBinding<StatusDto>("Status", null!);
             _uiTour = CreateBinding("UiTour", ""); // AutoTest uiTour only; "" = the UI changes nothing
+            // Bumped when C# asks the panel to show the Library editor on the current draft (see OpenDesignEditor).
+            _editRequest = CreateBinding("EditRequest", 0);
 
             CreateTrigger<bool>("SetPanelOpen", open => _panelOpen.Value = open);
             CreateTrigger("TogglePanel", () => _panelOpen.Value = !_panelOpen.Value);
@@ -65,6 +68,7 @@ namespace Architecte.Mod.Systems.UI
             CreateTrigger<bool>("SaveDraft", asNew => Guard(() => SaveDraft(asNew)));
             CreateTrigger<string>("ExportCode", id => Guard(() => ExportCode(id)));
             CreateTrigger<string>("ImportCode", code => Guard(() => ImportCode(code)));
+            CreateTrigger<string>("EditDesignFromInfo", id => Guard(() => OpenDesignEditor(id)));
         }
 
         protected override void OnDestroy()
@@ -167,6 +171,31 @@ namespace Architecte.Mod.Systems.UI
             EditDesign(id);
             ExportCode(id);
         });
+
+        /// <summary>Opens the panel on Library → Edit for a saved design (the "Edit design" button of the
+        /// selected-info panel's Architecte section). Saving there regenerates the prefabs in place, so every placed
+        /// copy updates. Clears the selection: the inspector would sit under the panel. False when the design is not
+        /// in the library.</summary>
+        public bool OpenDesignEditor(string id, bool clearSelection = true)
+        {
+            var library = RequireLibrary();
+            if (library == null) return false;
+            if (string.IsNullOrEmpty(id) || library.Get(id) == null)
+            {
+                Status("Status.NotFound", true, id ?? "");
+                return false;
+            }
+
+            EditDesign(id);
+            _editRequest.Value = _editRequest.Value + 1;
+            _panelOpen.Value = true;
+            if (clearSelection)
+            {
+                World.GetOrCreateSystemManaged<Game.Tools.ToolSystem>().selected = Unity.Entities.Entity.Null;
+            }
+
+            return true;
+        }
 
         /// <summary>A lot was locked for a new building: the draft becomes a fresh, unsaved design of exactly that
         /// size. Zone / density / style / massing / growth carry over from the previous draft (the player's last

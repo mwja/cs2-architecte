@@ -2,7 +2,7 @@ import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Panel, Scrollable, Tooltip } from "cs2/ui";
 import { useEffect, useState } from "react";
-import { deleteDesign, designs$, editDesign, newDesign, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
+import { deleteDesign, designs$, editDesign, editRequest$, newDesign, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
 import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } from "buildTool";
 import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH } from "domain";
 import { useT } from "l10n";
@@ -28,13 +28,19 @@ export const setInitialTab = (tab: string) => {
   if ((TABS as string[]).includes(tab)) lastTab = tab as Tab;
 };
 
+// Last EditRequest (C# OpenDesignEditor, e.g. the inspector's "Edit design") the panel has acted on.
+let handledEditRequest = 0;
+
 /** Mounted in "Game"; renders nothing while closed. */
 export const ArchitectePanelHost = () => {
   const open = useValue(panelOpen$);
-  return open ? <ArchitectePanel /> : null;
+  const editRequest = useValue(editRequest$);
+  // Requests made before this UI loaded (e.g. a UI reload) are old news.
+  const [baseline] = useState(editRequest);
+  return open ? <ArchitectePanel editRequest={editRequest > baseline ? editRequest : 0} /> : null;
 };
 
-const ArchitectePanel = () => {
+const ArchitectePanel = ({ editRequest }: { editRequest: number }) => {
   const t = useT();
   const ready = useValue(ready$);
   return (
@@ -45,20 +51,23 @@ const ArchitectePanel = () => {
         header={<div className={styles.panelTitle}>{t("Title")}</div>}
         onClose={() => setPanelOpen(false)}
       >
-        {ready ? <Body /> : <div className={styles.notReady}>{t("NotReady")}</div>}
+        {ready ? <Body editRequest={editRequest} /> : <div className={styles.notReady}>{t("NotReady")}</div>}
       </Panel>
     </div>
   );
 };
 
-const Body = () => {
+const Body = ({ editRequest }: { editRequest: number }) => {
   const t = useT();
   const state = useValue(buildTool$);
-  const [tab, setTabState] = useState<Tab>(lastTab);
+  const pendingEdit = editRequest > handledEditRequest;
+  const [tab, setTabState] = useState<Tab>(pendingEdit ? "library" : lastTab);
+  const [libraryEditing, setLibraryEditing] = useState(pendingEdit);
 
   const setTab = (next: Tab) => {
     lastTab = next;
     setTabState(next);
+    if (next !== "library") setLibraryEditing(false);
     // The lot tool belongs to the first two tabs; the library doesn't use it.
     if (next === "new") startNewBuilding();
     else if (next === "library" && state.Phase !== BuildPhase.Off) stopBuildTool();
@@ -72,12 +81,23 @@ const Body = () => {
     if (tab === "new" && state.Phase === BuildPhase.Off && !parseTour(tour).active) startNewBuilding();
   }, []);
 
+  // C# asked for Library → Edit (the draft is already that design): no build tool there.
+  useEffect(() => {
+    if (editRequest <= handledEditRequest) return;
+    handledEditRequest = editRequest;
+    lastTab = "library";
+    setTabState("library");
+    setLibraryEditing(true);
+    stopBuildTool(); // unconditional: a just-mounted "New building" tab may have started it this frame
+  }, [editRequest]);
+
   // AutoTest uiTour: switch tabs without the tool side effects of a click (the harness sets the tool state).
   useEffect(() => {
     const want = parseTour(tour).tab;
     if (want && (TABS as string[]).includes(want) && want !== tab) {
       lastTab = want as Tab;
       setTabState(want as Tab);
+      if (want !== "library") setLibraryEditing(false);
     }
   }, [tour]);
 
@@ -92,17 +112,16 @@ const Body = () => {
       </div>
       {tab === "new" && <NewBuildingTab state={state} />}
       {tab === "place" && <PlaceTab state={state} />}
-      {tab === "library" && <LibraryTab />}
+      {tab === "library" && <LibraryTab editing={libraryEditing} setEditing={setLibraryEditing} />}
     </>
   );
 };
 
 // ------------------------------------------------------------------ Library
 
-const LibraryTab = () => {
+const LibraryTab = ({ editing, setEditing }: { editing: boolean; setEditing: (editing: boolean) => void }) => {
   const t = useT();
   const designs = useValue(designs$);
-  const [editing, setEditing] = useState(false);
   const m = useEditorModel();
   if (editing) return <DesignEditor onBack={() => setEditing(false)} />;
   return (

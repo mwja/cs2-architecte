@@ -11,6 +11,7 @@ using Architecte.Mod.Systems.UI;
 using Game.Objects;
 using Game.Prefabs;
 using Game.Tools;
+using Game.UI.InGame;
 using Game.Zones;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -335,6 +336,50 @@ namespace Architecte.Mod.Systems.AutoTest
             });
             m_Tour.Add(new TourStep
             {
+                Name = "info_panel",
+                Shows = "the built building selected, Architecte panel closed: the game's inspector with the 'Architecte' section (design name, size · zone · density, 'Edit design' button)",
+                Ui = "",
+                Apply = f =>
+                {
+                    m_Tool.Deactivate();
+                    m_TourUi.SetPanelOpenForTest(false);
+                    if (m_TourBuilding == Entity.Null || !EntityManager.Exists(m_TourBuilding))
+                    {
+                        m_Result.Step("uiTour.infoSection", false, "no building to select");
+                        return true;
+                    }
+                    World.GetOrCreateSystemManaged<ToolSystem>().selected = m_TourBuilding;
+                    return true;
+                },
+                Pose = builtPose,
+                Ready = () => m_TourBuilding == Entity.Null || TourInfoSectionShown(),
+                Exit = () =>
+                {
+                    if (m_TourBuilding == Entity.Null) return;
+                    var info = World.GetOrCreateSystemManaged<ArchitecteInfoSection>();
+                    var ok = TourInfoSectionShown();
+                    m_Result.Step("uiTour.infoSection", ok, $"selected {World.GetOrCreateSystemManaged<SelectedInfoUISystem>().selectedEntity}; section visible={info.visible} design '{info.ConfigId}' (expected '{m_TourConfigId}') name '{info.DesignName}' L{info.Level} inLibrary={info.InLibrary}");
+                },
+            });
+            m_Tour.Add(new TourStep
+            {
+                Name = "info_edit",
+                Shows = "after 'Edit design' in the inspector: inspector closed, the Architecte panel on Library → Edit with the built design (name, grid, preview, 'Saving updates every placed copy.')",
+                Ui = "tab=library",
+                Apply = f =>
+                {
+                    if (string.IsNullOrEmpty(m_TourConfigId)) { m_TourUi.SetPanelOpenForTest(true); return true; }
+                    var ok = m_TourUi.OpenDesignEditor(m_TourConfigId);
+                    AutoTestResult.Info(TourLog + $"Edit design from the inspector ('{m_TourConfigId}') -> {ok}");
+                    if (!ok) m_Result.Step("uiTour.infoEdit", false, $"OpenDesignEditor('{m_TourConfigId}') refused");
+                    return true;
+                },
+                Pose = builtPose,
+                Ready = () => m_TourUi.IsPanelOpen && !m_TourUi.PreviewPendingForTest &&
+                              (string.IsNullOrEmpty(m_TourConfigId) || (m_TourUi.CurrentDraft.Id == m_TourConfigId && World.GetOrCreateSystemManaged<ToolSystem>().selected == Entity.Null)),
+            });
+            m_Tour.Add(new TourStep
+            {
                 Name = "place_list",
                 Shows = "'Place existing' tab: intro + design cards (thumbnail, name, size · zone · density); the built building on the map",
                 Ui = "tab=place",
@@ -407,6 +452,14 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             if (m_SimWindow) { SimWindow(false); AutoTestResult.Info(TourLog + $"construction finished ({f} frames); paused again"); }
             return true;
+        }
+
+        /// <summary>"info_panel" step: the inspector shows our section for the tour building's design.</summary>
+        private bool TourInfoSectionShown()
+        {
+            var selectedInfo = World.GetOrCreateSystemManaged<SelectedInfoUISystem>();
+            var info = World.GetOrCreateSystemManaged<ArchitecteInfoSection>();
+            return selectedInfo.selectedEntity == m_TourBuilding && info.visible && info.ConfigId == m_TourConfigId;
         }
 
         /// <summary>"place_preview" step: the Place tool with the built design (or any), hovering the next free lot.</summary>
