@@ -63,7 +63,21 @@ namespace Architecte.Mod.Prefabs
             IncludeLods = lods,
             ZoneParams = zone?.Params,
             TypicalMaxWorkersPerCell = CompanyWorkers.For(cfg.Zone),
+            Tuning = TuningFor(cfg, zone),
         };
+
+        /// <summary>Clamp references from the zone's REAL values, so a design never exceeds ~1.5x what a vanilla
+        /// building of the same zone, lot and level would house/employ (the core's built-in references are placeholders).</summary>
+        public static StatsTuning TuningFor(BuildingConfig cfg, ZoneInfo zone)
+        {
+            var t = new StatsTuning();
+            if (zone == null || !zone.HasProps) return t;
+            if (zone.Props.m_ResidentialProperties > 0)
+                t.ReferenceHighDensityResidentialProperties = Math.Max(1, (int)Math.Ceiling(zone.Props.m_ResidentialProperties));
+            var wpc = CompanyWorkers.For(cfg.Zone) * Math.Max(0.01f, zone.Props.m_SpaceMultiplier);
+            if (wpc > 0) t.ReferenceHighDensityWorkersPerCell = wpc;
+            return t;
+        }
 
         public static Result Register(BuildingConfig cfg, PrefabSystem prefabSystem, List<ZoneInfo> allZones)
         {
@@ -112,7 +126,7 @@ namespace Architecte.Mod.Prefabs
             foreach (var zone in zones)
             {
                 var stats = zone == zones[0] ? gen.Stats
-                    : FloorAreaStats.ComputeLevels(massingByLevel, cfg.Width, cfg.Depth, cfg.Zone, cfg.Density, zone.Params, CompanyWorkers.For(cfg.Zone));
+                    : FloorAreaStats.ComputeLevels(massingByLevel, cfg.Width, cfg.Depth, cfg.Zone, cfg.Density, zone.Params, CompanyWorkers.For(cfg.Zone), TuningFor(cfg, zone));
                 var variantId = $"{cfg.Id}_{zone.Slug}";
                 PrefabRegistry.TryGet(variantId, out var design);
                 var lotChanged = design != null && (design.LotWidth != cfg.Width || design.LotDepth != cfg.Depth);
