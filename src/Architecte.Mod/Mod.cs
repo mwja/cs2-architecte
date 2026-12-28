@@ -79,6 +79,9 @@ namespace Architecte.Mod
             updateSystem.UpdateAt<ArchitecteDiagnosticsSystem>(SystemUpdatePhase.MainLoop);
             updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);
             updateSystem.UpdateAt<Architecte.Mod.Systems.UI.ArchitecteUISystem>(SystemUpdatePhase.UIUpdate);
+            // In-game visual test harness: inert (disables itself) unless ModsData/Architecte/autotest.json exists.
+            // Before ModificationSystem so the object definitions it creates are generated in the same frame.
+            updateSystem.UpdateBefore<Architecte.Mod.Systems.AutoTest.AutoTestSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
         }
 
         private static void OnWorldReady()

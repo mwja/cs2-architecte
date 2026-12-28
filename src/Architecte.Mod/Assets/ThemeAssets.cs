@@ -20,14 +20,21 @@ namespace Architecte.Mod.Assets
 
         public static int Count => s_Surfaces.Count;
 
-        public static SurfaceAsset GetSurface(string themeId)
+        /// <summary>Dev/experiment hook: config.StyleOptions["dev.mask"] selects a material variant so different
+        /// channel interpretations can be compared side by side in game (see ApplyVariant). Empty = shipping look.</summary>
+        public const string VariantOption = "dev.mask";
+
+        public static SurfaceAsset GetSurface(string themeId, string variant = "")
         {
-            if (s_Surfaces.TryGetValue(themeId, out var existing)) return existing;
+            variant = variant ?? "";
+            var cacheKey = variant.Length == 0 ? themeId : themeId + "#" + variant;
+            if (s_Surfaces.TryGetValue(cacheKey, out var existing)) return existing;
             var sw = Stopwatch.StartNew();
             var set = s_Themes.Generate(themeId, TileSize);
+            if (variant.Length > 0) ApplyVariant(set, variant);
             var genMs = sw.ElapsedMilliseconds;
-            var folder = "Themes/" + themeId;
-            var key = "Theme_" + themeId.Replace('-', '_');
+            var folder = "Themes/" + themeId + (variant.Length > 0 ? "_" + variant : "");
+            var key = "Theme_" + themeId.Replace('-', '_') + (variant.Length > 0 ? "_" + variant : "");
             var textures = new Dictionary<string, TextureAsset>
             {
                 { "_BaseColorMap", RuntimeAssetFactory.CreateTexture(folder, key + "_BaseColor", set.Albedo, linear: false, compress: true) },
@@ -42,9 +49,35 @@ namespace Architecte.Mod.Assets
             };
             var template = ArchitectePrefabSystem.MainTemplate ?? SurfaceTemplate.FromLibrary("Default");
             var surface = RuntimeAssetFactory.CreateSurface(folder, key + "_Main", template, textures);
-            s_Surfaces[themeId] = surface;
-            Mod.Log.Info($"[Architecte] Theme '{themeId}': atlas {set.Albedo.Width}px generated in {genMs} ms, uploaded+saved in {sw.ElapsedMilliseconds - genMs} ms");
+            s_Surfaces[cacheKey] = surface;
+            Mod.Log.Info($"[Architecte] Theme '{cacheKey}': atlas {set.Albedo.Width}px generated in {genMs} ms, uploaded+saved in {sw.ElapsedMilliseconds - genMs} ms");
             return surface;
+        }
+
+        /// <summary>Material experiments. Tokens joined by '+': g0 (mask G=0), b0 (mask B=0), r0 (mask R=0),
+        /// s50 (smoothness x0.5), s25, dark (albedo x0.8), darker (albedo x0.65).</summary>
+        private static void ApplyVariant(TextureSet set, string variant)
+        {
+            foreach (var token in variant.Split('+'))
+            {
+                switch (token)
+                {
+                    case "g0": Channel(set.Mask, 1, v => 0); break;
+                    case "b0": Channel(set.Mask, 2, v => 0); break;
+                    case "r0": Channel(set.Mask, 0, v => 0); break;
+                    case "s50": Channel(set.Mask, 3, v => v / 2); break;
+                    case "s25": Channel(set.Mask, 3, v => v / 4); break;
+                    case "dark": for (var c = 0; c < 3; c++) Channel(set.Albedo, c, v => v * 4 / 5); break;
+                    case "darker": for (var c = 0; c < 3; c++) Channel(set.Albedo, c, v => v * 13 / 20); break;
+                    default: Mod.Log.Warn($"[Architecte] Unknown material variant token '{token}'"); break;
+                }
+            }
+        }
+
+        private static void Channel(TextureImage img, int channel, Func<int, int> f)
+        {
+            var px = img.Pixels;
+            for (var i = channel; i < px.Length; i += 4) px[i] = (byte)Math.Max(0, Math.Min(255, f(px[i])));
         }
 
         private static TextureImage Solid(int size, Rgba32 c)

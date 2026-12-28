@@ -96,7 +96,7 @@ namespace Architecte.Mod.Prefabs
             r.GenerateMs = sw.ElapsedMilliseconds;
 
             sw.Restart();
-            var surface = ThemeAssets.GetSurface(gen.TextureThemeId);
+            var surface = ThemeAssets.GetSurface(gen.TextureThemeId, cfg.StyleOptions != null && cfg.StyleOptions.TryGetValue(ThemeAssets.VariantOption, out var mv) ? mv : "");
             s_Revisions.TryGetValue(cfg.Id, out var rev);
             var isUpdate = PrefabRegistry.ForConfig(cfg.Id).Count > 0;
             if (isUpdate) rev++;
