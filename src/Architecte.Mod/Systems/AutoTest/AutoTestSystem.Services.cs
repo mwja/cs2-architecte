@@ -349,7 +349,8 @@ namespace Architecte.Mod.Systems.AutoTest
             if (LotAnalyzer.TryReadGrid(EntityManager, s.Block, out _, out var grid))
                 for (var x = s.X0; x < s.X0 + s.W; x++)
                     for (var y = 0; y < s.D; y++) if (grid[x, y].Zone != 0) zoned++;
-            m_Result.Step($"services.{id}.noZoning", zoned == s.ZonedBefore && !uc, $"{zoned} lot cell(s) zoned (want {s.ZonedBefore}: the build leaves the zoning as it was); underConstruction={uc} (want false)");
+            // We never zone for a service; the game itself blocks the cells under a building, so 0 is fine too.
+            m_Result.Step($"services.{id}.noZoning", (zoned == 0 || zoned == s.ZonedBefore) && !uc, $"{zoned} lot cell(s) zoned (before {s.ZonedBefore}; we add none, the game may block the cells under the building); underConstruction={uc} (want false)");
 
             var after = CityMoney();
             var charged = s.MoneyBefore - after;

@@ -122,7 +122,32 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 catch (Exception e) { AutoTestResult.Warn("runOnce rename failed: " + e.Message); }
             }
+            SuspendAutoSave(true);
             Enter(Phase.WaitMenu);
+        }
+
+        // The game's autosave would write the test city (e.g. the Benchmark city with our test buildings and test
+        // fires) into the user's Saves folder every few minutes. Switch the AutoSaveSystem itself off for the run
+        // (not the user's autosave setting, so nothing persists) and back on when the run ends.
+        private bool m_AutoSaveSuspended;
+        private void SuspendAutoSave(bool suspend)
+        {
+            try
+            {
+                var autoSave = World.GetExistingSystemManaged<Game.AutoSaveSystem>();
+                if (autoSave == null) { if (suspend) AutoTestResult.Warn("AutoSaveSystem not found; autosave stays on"); return; }
+                if (suspend == m_AutoSaveSuspended) return;
+                autoSave.Enabled = !suspend;
+                m_AutoSaveSuspended = suspend;
+                AutoTestResult.Info(suspend ? "autosave suspended for the run" : "autosave restored");
+            }
+            catch (Exception e) { AutoTestResult.Warn("autosave suspend/restore failed: " + e.Message); }
+        }
+
+        protected override void OnDestroy()
+        {
+            SuspendAutoSave(false);
+            base.OnDestroy();
         }
 
         protected override void OnGameLoadingComplete(Purpose purpose, GameMode mode)
@@ -744,6 +769,7 @@ namespace Architecte.Mod.Systems.AutoTest
             CleanUpUiTour();
             CleanUpRoadRun();
             RestoreEnvironment();
+            SuspendAutoSave(false);
             var status = m_Result.Failures == 0 ? "passed" : "completed with failures";
             m_Result.Finish(status);
             AutoTestResult.Info($"DONE ({status}, {m_Result.Failures} failure(s)); result: {Path.Combine(AutoTestOptions.OutputFolder, "result.json")}");
