@@ -19,9 +19,9 @@ import {
   startPlace,
   stopBuildTool,
 } from "buildTool";
-import { CellFunction, DesignSummaryDto } from "domain";
+import { CellFunction, DesignSummaryDto, ParkingMode } from "domain";
 import { useT } from "l10n";
-import { Collapsible, GrowthPicker, BasementPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
+import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
 import { LevelsStrip } from "./LevelsStrip";
 import { Stepper } from "./Stepper";
@@ -169,6 +169,7 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
                   brush={brush}
                   onBrushChange={setBrush}
                   onPaint={paint}
+                  hideParking={draft.ParkingMode === ParkingMode.Underground}
                   compact
                 />
                 <Tooltip tooltip={t("AutoLayoutTooltip")}>
@@ -178,10 +179,11 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
                 </Tooltip>
               </div>
               <div className={base.editorRight}>
-                <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} />
+                <PreviewCard preview={previewMatches ? preview : null} zone={draft.Zone} parkingMode={draft.ParkingMode} />
               </div>
             </div>
             <ZonePickers m={m} />
+            <ParkingPicker m={m} />
             <Collapsible
               title={t("Build.MoreOptions")}
               tourKey="more"
@@ -189,9 +191,8 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
             >
               <SeedRow m={m} />
               <GrowthPicker m={m} />
-              <BasementPicker m={m} />
               <div className={styles.subTitle}>{t("Section.Levels")}</div>
-              <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
+              <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} parkingMode={draft.ParkingMode} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
               <div className={styles.subTitle}>{t("Section.Warnings")}</div>
               <WarningsList preview={preview} />
             </Collapsible>

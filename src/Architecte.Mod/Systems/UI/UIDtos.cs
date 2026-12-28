@@ -22,8 +22,12 @@ namespace Architecte.Mod.Systems.UI
         public bool Stepped { get; set; } = true;
         /// <summary>StyleOptions growth=natural: the zone spawner may also pick it. False = place-only (default).</summary>
         public bool GrowNaturally { get; set; }
-        /// <summary>StyleOptions basementParking: -1 Auto (default), 0 Off, 1..3 basement levels.</summary>
+        /// <summary>Basement level count when ParkingMode is Underground: -1 Auto (default), 1..3 (StyleOptions
+        /// basementParking). 0 (Off) is what a Surface design reports.</summary>
         public int BasementParking { get; set; } = -1;
+        /// <summary>Core ParkingMode: 0 Surface, 1 Underground (StyleOptions parking; legacy designs report their
+        /// mapped mode). -1 = not sent: keep the base config's choice.</summary>
+        public int ParkingMode { get; set; } = -1;
     }
 
     public sealed class LevelPreviewDto

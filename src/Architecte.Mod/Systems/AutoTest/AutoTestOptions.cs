@@ -68,6 +68,9 @@ namespace Architecte.Mod.Systems.AutoTest
         public string BuildNewZone = "Residential";
         public string BuildNewDensity = "Medium";
         public string BuildNewStyle = "vanilla";
+        /// <summary>"surface" or "underground" (set explicitly on the draft); absent = the zone's default
+        /// (core ParkingModes.DefaultFor). Run once with each to exercise surface lots and the basement garage.</summary>
+        public string BuildNewParking = "";
 
         // ---- populated-city parking test (AutoTestSystem.Parking.cs)
         /// <summary>Name of an existing save to load instead of a new map (display name or asset name). It is only
@@ -163,6 +166,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildNewZone = Str(root, "buildNewZone") ?? o.BuildNewZone;
                 o.BuildNewDensity = Str(root, "buildNewDensity") ?? o.BuildNewDensity;
                 o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
+                o.BuildNewParking = Str(root, "buildNewParking") ?? o.BuildNewParking;
                 o.LoadSave = Str(root, "loadSave");
                 o.UiTour = Bool(root, "uiTour", o.UiTour);
                 o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
@@ -181,7 +185,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
-            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle}) " +
+            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
             $"uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax}";
 

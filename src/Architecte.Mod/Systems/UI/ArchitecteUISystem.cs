@@ -484,7 +484,7 @@ namespace Architecte.Mod.Systems.UI
 
         private static BuildingConfig NewConfig()
         {
-            return new BuildingConfig
+            var c = new BuildingConfig
             {
                 Width = 2,
                 Depth = 3,
@@ -494,6 +494,9 @@ namespace Architecte.Mod.Systems.UI
                 Seed = RandomSeed(),
                 LayoutMode = LayoutMode.Auto,
             };
+            // New designs always store the choice (the UI re-picks the zone's default while it's untouched).
+            Architecte.Core.Layout.ParkingModes.Set(c, Architecte.Core.Layout.ParkingModes.DefaultFor(c.Zone, c.Density));
+            return c;
         }
 
         /// <summary>UI-only randomness (choosing a seed), not part of generation.</summary>
@@ -524,6 +527,7 @@ namespace Architecte.Mod.Systems.UI
         {
             var count = c.Width * c.Depth;
             var cells = new int[count];
+            var parking = Architecte.Core.Layout.ParkingModes.Resolve(c); // legacy designs: their mapped mode
             if (c.LayoutMode == LayoutMode.Manual && c.Cells != null)
             {
                 for (var i = 0; i < count && i < c.Cells.Length; i++)
@@ -547,7 +551,8 @@ namespace Architecte.Mod.Systems.UI
                 GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
                 Stepped = !Architecte.Core.Styles.StyleBase.IsVertical(c),
                 GrowNaturally = Architecte.Core.Placement.GrowthPolicy.IsNatural(c),
-                BasementParking = Architecte.Core.Layout.BasementParking.GetSetting(c),
+                ParkingMode = (int)parking,
+                BasementParking = Architecte.Core.Layout.ParkingModes.LevelsSetting(c, parking),
             };
         }
 
@@ -569,7 +574,17 @@ namespace Architecte.Mod.Systems.UI
             if (dto.Stepped) c.StyleOptions.Remove(Architecte.Core.Styles.StyleBase.MassingOptionKey);
             else c.StyleOptions[Architecte.Core.Styles.StyleBase.MassingOptionKey] = Architecte.Core.Styles.StyleBase.MassingVertical;
             Architecte.Core.Placement.GrowthPolicy.Set(c, dto.GrowNaturally);
-            Architecte.Core.Layout.BasementParking.SetSetting(c, Clamp(dto.BasementParking, -1, Architecte.Core.Layout.BasementParking.MaxLevels));
+            if (dto.ParkingMode == (int)Architecte.Core.Layout.ParkingMode.Surface || dto.ParkingMode == (int)Architecte.Core.Layout.ParkingMode.Underground)
+            {
+                // Cells are not converted here: the UI converts Parking cells when switching to Underground; any left
+                // (shared JSON) are built as open space with a warning (core ParkingModes / AutoLayoutGenerator).
+                Architecte.Core.Layout.ParkingModes.Set(c, (Architecte.Core.Layout.ParkingMode)dto.ParkingMode,
+                    Clamp(dto.BasementParking, -1, Architecte.Core.Layout.BasementParking.MaxLevels));
+            }
+            else
+            {
+                Architecte.Core.Layout.BasementParking.SetSetting(c, Clamp(dto.BasementParking, -1, Architecte.Core.Layout.BasementParking.MaxLevels));
+            }
 
             if (ulong.TryParse(dto.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
             {

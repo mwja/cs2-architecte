@@ -168,10 +168,24 @@ namespace Architecte.Mod.Systems.AutoTest
                 m_Park.Add(item);
                 LotSpawnSystem.Enqueue(item.Order);
                 var bpos = EntityManager.GetComponentData<Block>(foundBlock).m_Position;
-                m_Result.Step("park.lot " + d.DesignId, true, $"block {foundBlock.Index}:{foundBlock.Version} x{foundX}+{w} depth {dp} at ({bpos.x:0},{bpos.z:0}), {math.distance(bpos.xz, centre):0} m from the centre");
+                m_Result.Step("park.lot " + d.DesignId, true, $"block {foundBlock.Index}:{foundBlock.Version} x{foundX}+{w} depth {dp} at ({bpos.x:0},{bpos.z:0}), {math.distance(bpos.xz, centre):0} m from the centre; parking {ParkingModeOf(d)}");
             }
             if (m_Park.Count == 0) { Enter(Phase.Finish); return; }
             Enter(Phase.ParkSpawn);
+        }
+
+        /// <summary>The design's parking mode (explicit, or mapped for legacy designs): the report needs both kinds
+        /// (pick designs with "designs" in autotest.json; set the mode in the editor's Parking toggle).</summary>
+        private static string ParkingModeOf(RegisteredDesign d)
+        {
+            try
+            {
+                var cfg = d.ConfigId != null ? Architecte.Mod.Library.DesignLibrary.Instance?.Get(d.ConfigId) : null;
+                if (cfg == null) return "?";
+                var explicitMode = Architecte.Core.Layout.ParkingModes.GetExplicit(cfg);
+                return explicitMode.HasValue ? explicitMode.Value.ToString() : Architecte.Core.Layout.ParkingModes.Resolve(cfg) + " (legacy)";
+            }
+            catch (Exception e) { return "? " + e.Message; }
         }
 
         private void TickParkSpawn()

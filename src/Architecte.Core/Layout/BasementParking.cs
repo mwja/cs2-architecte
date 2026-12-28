@@ -46,8 +46,9 @@ namespace Architecte.Core.Layout
     /// max(1, round(SpaceMultiplier)) cars per marker, is free and private to the building (decomp
     /// ParkingLaneDataSystem.GetParkingStats, RoadConnectionSystem.UpdateLanes). So basement parking = N markers +
     /// one pedestrian spawn; nothing is modelled or drawn. Pure and deterministic.
-    /// <para>The per-design setting lives in <see cref="BuildingConfig.StyleOptions"/> ("basementParking" = "off",
-    /// "1", "2" or "3"; absent = Auto), like the growth policy, so the config format is unchanged and old designs are Auto.</para></summary>
+    /// <para>Whether a design has a basement at all is its <see cref="ParkingMode"/> (<see cref="ParkingModes"/>, "parking"
+    /// style option; Surface = none). The level count lives in <see cref="BuildingConfig.StyleOptions"/> ("basementParking"
+    /// = "1", "2" or "3"; absent = Auto; "off" is what Surface stores), so the config format is unchanged.</para></summary>
     public static class BasementParking
     {
         public const string OptionKey = "basementParking";
@@ -139,14 +140,16 @@ namespace Architecte.Core.Layout
             }
         }
 
-        /// <summary>Basement levels for the design: the explicit setting, or for Auto the fewest levels (1..3) that
-        /// hold the largest need over all building levels (0 when Auto is off or nothing is needed).</summary>
-        public static int EffectiveLevels(BuildingConfig config, int spacesPerLevel, int maxNeed)
+        /// <summary>Basement levels for the design: none for <see cref="ParkingMode.Surface"/>; for Underground the explicit
+        /// setting, or for Auto the fewest levels (1..3) that hold the largest need over all building levels (0 when
+        /// nothing is needed). (Before the Surface/Underground choice, Auto also required <see cref="AutoEnabled"/>; the
+        /// legacy mapping in <see cref="ParkingModes.LegacyMode"/> keeps that rule for old designs.)</summary>
+        public static int EffectiveLevels(BuildingConfig config, ParkingMode mode, int spacesPerLevel, int maxNeed)
         {
+            if (mode == ParkingMode.Surface || spacesPerLevel <= 0) return 0;
             var s = GetSetting(config);
-            if (s == Off || spacesPerLevel <= 0) return 0;
             if (s > 0) return s;
-            if (!AutoEnabled(config) || maxNeed <= 0) return 0;
+            if (maxNeed <= 0) return 0;
             return System.Math.Min(MaxLevels, System.Math.Max(1, (maxNeed + spacesPerLevel - 1) / spacesPerLevel));
         }
 
@@ -172,7 +175,7 @@ namespace Architecte.Core.Layout
                 targets[i] = TargetSpaces(config.Zone, config.Density, stats[i]?.Households ?? 0, stats[i]?.Jobs ?? 0);
                 maxNeed = System.Math.Max(maxNeed, targets[i] - surface);
             }
-            var levels = EffectiveLevels(config, perLevel, maxNeed);
+            var levels = EffectiveLevels(config, ParkingModes.Resolve(config, layout), perLevel, maxNeed);
             var maxCap = levels * perLevel;
             var anchor = MarkerAnchor(layout, site);
             var spawnAt = PedestrianSpawnPoint(layout, site);

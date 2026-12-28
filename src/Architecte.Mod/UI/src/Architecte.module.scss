@@ -455,6 +455,23 @@ $cellMargin: 2rem;
 }
 
 .pickers { display: flex; flex-direction: row; }
+
+// Parking: Surface | Underground segmented control (two flat buttons, the selected one in the accent colour).
+.parkingPicker { margin-top: 6rem; margin-bottom: 4rem; }
+.segmented { display: flex; flex-direction: row; flex: 1 1 auto; }
+.segment {
+  flex: 1 1 0;
+  padding: 4rem 10rem;
+  min-height: 28rem;
+  font-size: 13rem;
+  text-align: center;
+  justify-content: center;
+  &:first-child { margin-right: 2rem; }
+}
+.segmentSelected {
+  background-color: var(--accentColorNormal, #3d8dd6) !important;
+  color: var(--textColor, white) !important;
+}
 .pickerCol {
   flex: 1 1 0;
   display: flex;

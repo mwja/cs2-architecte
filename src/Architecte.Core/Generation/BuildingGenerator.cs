@@ -142,12 +142,29 @@ namespace Architecte.Core.Generation
                 Config = config,
                 Layout = layout,
                 Style = style,
-                LayoutIssues = LayoutValidator.Validate(layout),
+                LayoutIssues = Issues(config, layout),
                 Site = SiteLanes.Plan(layout),
                 Geometries = geometries,
                 Stats = stats,
                 Envelopes = envelopes,
             };
+        }
+
+        /// <summary>The layout the generator builds for <paramref name="config"/> (same rng stream as <see cref="Generate"/>),
+        /// without meshes or stats.</summary>
+        public static LotLayout LayoutFor(BuildingConfig config)
+        {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            return new AutoLayoutGenerator().Generate(config, new DeterministicRandom(config.Seed).Fork(SaltLayout));
+        }
+
+        /// <summary>Validator issues plus the Underground "Parking cells ignored" warning (the layout no longer has them).</summary>
+        private static List<LayoutIssue> Issues(BuildingConfig config, LotLayout layout)
+        {
+            var issues = LayoutValidator.Validate(layout);
+            var ignored = ParkingModes.IgnoredParkingIssue(config);
+            if (ignored != null) issues.Add(ignored);
+            return issues;
         }
 
         private static int MaxFloors(BuildingMassing m)

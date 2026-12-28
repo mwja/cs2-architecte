@@ -103,12 +103,17 @@ namespace Architecte.Core.Tests.Layout
         [Fact]
         public void Auto_DenseResidential_OneSpacePerHousehold_MinusSurface()
         {
-            // 3x3, 7 building cells = 448 m² -> 14 spaces per basement level
+            // 3x3, 7 building cells = 448 m² -> 14 spaces per basement level.
+            // Explicit Underground: a legacy design with Parking cells now resolves to Surface (no basement), see
+            // ParkingModeTests. Spots still present in a site plan are subtracted (the generator never leaves any in
+            // Underground; this keeps the sizing rule visible).
             var layout = L("171/131/111");
             var site = SiteLanes.Plan(layout);
             Assert.Equal(2, site.ParkingSpotCount);
             Assert.Equal(14, BasementParking.SpacesPerLevel(layout));
-            var plan = BasementParking.Plan(Cfg(ZoneKind.Residential, Density.High, 3, 3), layout, site,
+            var cfg = Cfg(ZoneKind.Residential, Density.High, 3, 3);
+            ParkingModes.Set(cfg, ParkingMode.Underground);
+            var plan = BasementParking.Plan(cfg, layout, site,
                 Stats((10, 0), (12, 0), (14, 0), (16, 0), (18, 0)), Per1);
             Assert.Equal(2, plan[0].BasementLevels); // max need 16 over 14 per level -> 2 levels
             Assert.Equal(8, plan[0].WantedCapacity);
@@ -234,9 +239,11 @@ namespace Architecte.Core.Tests.Layout
         {
             var gen = new BuildingGenerator();
             var cfg = new BuildingConfig { Id = "g", Name = "g", Zone = ZoneKind.Residential, Density = Density.High, Width = 4, Depth = 4, Seed = 42 };
+            ParkingModes.Set(cfg, ParkingMode.Underground); // this seed's legacy layout has surface parking -> would be Surface
             var g = gen.Generate(cfg, new GenerationOptions { IncludeMeshes = false });
             var plan = BasementParking.PlanFromStats(cfg, g.Layout, g.Site, g.Stats);
             Assert.Equal(5, plan.Length);
+            Assert.Equal(0, g.Layout.Count(CellFunction.Parking));
             Assert.True(plan[4].Capacity > 0);
             Assert.True(plan[4].Capacity <= plan[4].MaxCapacity || plan[4].MarkerCount == 1);
             Assert.True(plan[4].Capacity >= plan[0].Capacity || plan[4].PerMarker != plan[0].PerMarker);

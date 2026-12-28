@@ -30,6 +30,9 @@ namespace Architecte.Core.Layout
             if (config == null) throw new ArgumentNullException(nameof(config));
             if (rng == null) throw new ArgumentNullException(nameof(rng));
             var start = new LotLayout(config.Width, config.Depth); // throws on invalid size
+            // Only an explicit Underground choice changes the layout: legacy designs resolve to Underground only when
+            // their layout has no Parking cell (ParkingModes.LegacyMode), so they generate exactly as before.
+            var underground = ParkingModes.GetExplicit(config) == ParkingMode.Underground;
             if (config.LayoutMode == LayoutMode.Manual && config.Cells != null)
             {
                 if (config.Cells.Length != config.Width * config.Depth)
@@ -37,9 +40,10 @@ namespace Architecte.Core.Layout
                 foreach (var c in config.Cells)
                     if (!LayoutValidator.IsDefined(c)) throw new ArgumentException($"Unknown cell function value {(byte)c}.", nameof(config));
                 start = new LotLayout(config.Width, config.Depth, config.Cells);
+                if (underground) ParkingModes.ReplaceParking(start, config.Zone); // painted P in Underground: built as open space
                 if (start.Count(CellFunction.Empty) == 0) return start;
             }
-            return Fill(start, config.Zone, config.Density, rng, config.GeneratorVersion);
+            return Fill(start, config.Zone, config.Density, rng, config.GeneratorVersion, underground);
         }
 
         /// <summary>Generator version from which auto parking is served by Road cells.</summary>
@@ -52,6 +56,12 @@ namespace Architecte.Core.Layout
         /// <summary>Fill the Empty cells of a (possibly partially painted) layout. Returns a new layout.
         /// generatorVersion >= <see cref="SiteRoadsVersion"/> also lays driveways (see <see cref="BuildSiteRoads"/>).</summary>
         public LotLayout Fill(LotLayout partial, ZoneKind zone, Density density, DeterministicRandom rng, int generatorVersion)
+            => Fill(partial, zone, density, rng, generatorVersion, false);
+
+        /// <summary><paramref name="underground"/>: no surface parking. The plan is made exactly as for Surface (same rng
+        /// use), then its Parking cells become <see cref="ParkingModes.ReplacementFor"/> before the repair, so the lot
+        /// keeps the same building and no driveways are laid to parking.</summary>
+        public LotLayout Fill(LotLayout partial, ZoneKind zone, Density density, DeterministicRandom rng, int generatorVersion, bool underground)
         {
             if (partial == null) throw new ArgumentNullException(nameof(partial));
             var r = rng.Fork(StreamSalt);
@@ -66,6 +76,7 @@ namespace Architecte.Core.Layout
                 mutable[i] = true;
                 result[x, z] = plan[x, z];
             }
+            if (underground) ParkingModes.ReplaceParking(result, zone, mutable);
             Repair(result, mutable, zone);
             if (generatorVersion >= SiteRoadsVersion) BuildSiteRoads(result, mutable, zone);
             return result;

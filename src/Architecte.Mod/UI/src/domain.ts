@@ -28,6 +28,33 @@ export enum Density {
   High = 2,
 }
 
+/** Same numbering as Architecte.Core.Layout.ParkingMode. */
+export enum ParkingMode {
+  Surface = 0,
+  Underground = 1,
+}
+
+/** Mirrors core ParkingModes.DefaultFor: Underground for Medium/High residential, mixed use and office. */
+export function defaultParkingMode(zone: number, density: number): ParkingMode {
+  if (density === Density.Low) return ParkingMode.Surface;
+  return zone === ZoneKind.Residential || zone === ZoneKind.MixedUse || zone === ZoneKind.Office ? ParkingMode.Underground : ParkingMode.Surface;
+}
+
+/** Mirrors core ParkingModes.ReplacementFor: front row -> Walkway; behind it Walkway (commercial/industrial) or Garden. */
+export function parkingReplacement(zone: number, z: number): CellFunction {
+  if (z === 0) return CellFunction.Walkway;
+  return zone === ZoneKind.Commercial || zone === ZoneKind.Industrial ? CellFunction.Walkway : CellFunction.Garden;
+}
+
+/** Mirrors core ParkingModes.ConvertForUnderground: painted Parking cells and Road cells behind the front row become
+ * open space; front-row Road cells stay (the garage ramp); auto cells are untouched. */
+export function convertForUnderground(cells: number[], width: number, zone: number): number[] {
+  return cells.map((c, i) => {
+    const z = Math.floor(i / width);
+    return c === CellFunction.Parking || (c === CellFunction.Road && z > 0) ? parkingReplacement(zone, z) : c;
+  });
+}
+
 export const MIN_WIDTH = 1;
 export const MAX_WIDTH = 8;
 export const MIN_DEPTH = 1;
@@ -54,8 +81,12 @@ export interface DraftDto {
   Stepped: boolean;
   /** StyleOptions growth=natural: the zone spawner may also pick it. false/absent = place-only (Build in city). */
   GrowNaturally?: boolean;
-  /** StyleOptions basementParking: -1 Auto (default/absent), 0 Off, 1..3 basement levels. */
+  /** Basement levels when ParkingMode is Underground: -1 Auto (default/absent), 1..3 (StyleOptions basementParking).
+   * Surface designs report 0. */
   BasementParking?: number;
+  /** ParkingMode (StyleOptions parking): Surface lots or an Underground garage, never both. Legacy designs arrive
+   * with their mapped mode. */
+  ParkingMode?: number;
 }
 
 export interface LevelPreviewDto {
@@ -80,7 +111,7 @@ export interface PreviewDto {
   Error: string;
   /** Parking spots from Road + Parking cells (two per parking cell next to a road). */
   ParkingSpots: number;
-  /** Basement levels the design gets (setting or Auto), 0 = none. */
+  /** Basement levels the design gets (Underground: setting or Auto), 0 = none (always 0 for Surface). */
   BasementLevels?: number;
   /** coui:// URL of the rendered draft (geometry levels side by side), "" when none. */
   Image: string;

@@ -1,7 +1,7 @@
 // Fake C# side for the harness: same binding names and DTO shapes as ArchitecteUISystem.cs.
 import { mockOnTrigger, mockSet } from "./mocks/api";
 import mod from "../mod.json";
-import { CellFunction, DesignSummaryDto, DraftDto, PreviewDto } from "../src/domain";
+import { CellFunction, DesignSummaryDto, DraftDto, ParkingMode, PreviewDto, parkingReplacement } from "../src/domain";
 
 const G = mod.id;
 
@@ -34,7 +34,7 @@ let draft: DraftDto = blank();
 const library = new Map<string, DraftDto>();
 
 function blank(): DraftDto {
-  return { Revision: revision, Id: "", Name: "", Width: 2, Depth: 3, Zone: 0, Density: 1, StyleId: "vanilla", Seed: "12345", Cells: new Array(6).fill(0), GeometryLevels: [1, 3, 5], Stepped: true };
+  return { Revision: revision, Id: "", Name: "", Width: 2, Depth: 3, Zone: 0, Density: 1, StyleId: "vanilla", Seed: "12345", Cells: new Array(6).fill(0), GeometryLevels: [1, 3, 5], Stepped: true, ParkingMode: ParkingMode.Underground, BasementParking: -1 };
 }
 const status = (Key: string, IsError = false, Detail = "") => mockSet(G, "Status", { Seq: ++seq, IsError, Key, Detail });
 const publishDraft = (d: DraftDto, bump: boolean) => {
@@ -51,7 +51,9 @@ const publishLibrary = () =>
   );
 
 function preview(d: DraftDto): PreviewDto {
-  const cells = d.Cells.map((c, i) => (c !== CellFunction.Empty ? c : Math.floor(i / d.Width) === 0 ? CellFunction.Walkway : CellFunction.Building));
+  const underground = d.ParkingMode === ParkingMode.Underground;
+  const painted = d.Cells.map((c, i) => (underground && c === CellFunction.Parking ? parkingReplacement(d.Zone, Math.floor(i / d.Width)) : c));
+  const cells = painted.map((c, i) => (c !== CellFunction.Empty ? c : Math.floor(i / d.Width) === 0 ? CellFunction.Walkway : CellFunction.Building));
   const built = cells.filter((c) => c === CellFunction.Building).length;
   const warnings = built === 0 ? ["Lot has no building cells."] : [];
   const Levels = [1, 2, 3, 4, 5].map((L) => {
@@ -66,15 +68,16 @@ function preview(d: DraftDto): PreviewDto {
     if (c === CellFunction.Parking && [at(x - 1, z), at(x + 1, z), at(x, z - 1), at(x, z + 1)].includes(CellFunction.Road)) ParkingSpots += 2;
   });
   // Basement (simplified core BasementParking): target 1/household or max(2, jobs/20), minus surface, capped by
-  // levels x floor(footprint m² / 30); Auto = medium/high residential or commercial/office on 2x2+ lots.
-  const setting = d.BasementParking ?? -1;
+  // levels x floor(footprint m² / 30); Surface = no basement, Underground Auto = fewest levels for the need.
+  const setting = underground ? d.BasementParking ?? -1 : 0;
   const perLevel = Math.floor((built * 64) / 30);
   const target = (l: (typeof Levels)[0]) => (d.Zone === 0 || d.Zone === 4 ? l.Households : l.Jobs > 0 ? Math.max(2, Math.floor(l.Jobs / 20)) : 0);
   const maxNeed = Math.max(0, ...Levels.map((l) => target(l) - ParkingSpots));
-  const autoOn = d.Width * d.Depth >= 4 && (d.Zone === 1 || d.Zone === 2 || ((d.Zone === 0 || d.Zone === 4) && d.Density > 0));
-  const BasementLevels = setting === 0 || perLevel === 0 ? 0 : setting > 0 ? setting : autoOn && maxNeed > 0 ? Math.min(3, Math.ceil(maxNeed / perLevel)) : 0;
+  const BasementLevels = setting === 0 || perLevel === 0 ? 0 : setting > 0 ? setting : maxNeed > 0 ? Math.min(3, Math.ceil(maxNeed / perLevel)) : 0;
   let prev = 0;
   Levels.forEach((l) => (l.BasementParking = prev = Math.max(prev, Math.min(Math.max(0, target(l) - ParkingSpots), BasementLevels * perLevel))));
+  if (underground && d.Cells.includes(CellFunction.Parking))
+    warnings.push("Warning: Underground parking: Parking cells are not used (built as open space instead). Repaint them or switch parking to Surface.");
   if (cells.includes(CellFunction.Parking) && !cells.includes(CellFunction.Road))
     warnings.push("Warning: Parking without a road is just paving: paint Road cells from the street to it to get parking spots.");
   return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, BasementLevels, Image: PREVIEW };
