@@ -516,6 +516,9 @@ $cellMargin: 2rem;
   &:last-child { border-bottom: none; }
 }
 .statsLevel { flex: 0 0 34rem !important; font-weight: bold; color: var(--accentColorLighter, #b8d7ff); }
+// Service figures: a wide label column (the 34rem .statsLevel column is for "L1".."L5" and overlapped here).
+.statsRow span.serviceStatLabel { flex: 1 1 auto; color: var(--accentColorLighter, #b8d7ff); }
+.statsRow span.serviceStatValue { flex: 0 0 auto; text-align: right; font-weight: bold; margin-left: 8rem; }
 .parkingLine { margin-top: 4rem; font-size: 12rem; }
 
 .collapsible {

@@ -268,8 +268,8 @@ const ServicePreviewCard = ({ preview }: { preview: PreviewDto | null }) => {
           </div>
           {stats.map((s) => (
             <div key={s.Key} className={styles.statsRow}>
-              <span className={styles.statsLevel}>{t(`Service.Stat.${s.Key}`)}</span>
-              <span>{s.Text}</span>
+              <span className={styles.serviceStatLabel}>{t(`Service.Stat.${s.Key}`)}</span>
+              <span className={styles.serviceStatValue}>{s.Text}</span>
             </div>
           ))}
         </div>
