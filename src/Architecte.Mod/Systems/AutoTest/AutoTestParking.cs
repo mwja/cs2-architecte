@@ -25,7 +25,7 @@ namespace Architecte.Mod.Systems.AutoTest
         public struct Counts
         {
             public int Markers, MarkersCarLinked, MarkersOwnLane, MarkersStreetLane;
-            public int PedSpawns, PedSpawnsLinked, PedSpawnsOwnLane;
+            public int PedSpawns, PedSpawnsLinked, PedSpawnsOwnLane, OtherPedSpawns;
             public int GarageLanes, GarageRestricted, Capacity, VehicleCount, Fee;
             public int ExpectedMarkers, ExpectedPedSpawns, ExpectedCapacity, PerMarker;
             public int GarageResident, GarageVisitor, GarageUnknown;
@@ -39,7 +39,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
             public override string ToString() =>
                 $"basement: markers={Markers}/{ExpectedMarkers} (carLinked={MarkersCarLinked}: own={MarkersOwnLane} street={MarkersStreetLane}) " +
-                $"pedSpawns={PedSpawns}/{ExpectedPedSpawns} (linked={PedSpawnsLinked}, own={PedSpawnsOwnLane}) " +
+                $"pedSpawns={PedSpawns}/{ExpectedPedSpawns} (linked={PedSpawnsLinked}, own={PedSpawnsOwnLane}; other props' spawn spots {OtherPedSpawns}) " +
                 $"garageLanes={GarageLanes} restricted={GarageRestricted} capacity={Capacity}/{ExpectedCapacity} (perMarker {PerMarker}) vehicleCount={VehicleCount} fee={Fee} " +
                 $"garageParked={GarageParked} (residents {GarageResident}, visitors {GarageVisitor}, unknown {GarageUnknown}) " +
                 $"surfaceParked={SurfaceParked} on {SurfaceLanes} lanes (residents {SurfaceResident}, visitors {SurfaceVisitor}, unknown {SurfaceUnknown}) " +
@@ -54,6 +54,8 @@ namespace Architecte.Mod.Systems.AutoTest
             if (prefabs.TryGetPrefab<BuildingPrefab>(prefabEntity, out var bp) && bp != null)
                 c.ExpectedCapacity = BasementParkingBuilder.ExpectedCapacity(bp, out c.ExpectedMarkers, out c.PerMarker, out c.ExpectedPedSpawns);
 
+            // Our "Pedestrian Spawn Location" prefab only: vanilla benches / picnic tables add their own sit spots.
+            var ourPed = ParkingMarkerCatalog.Pedestrian != null && prefabs.TryGetEntity(ParkingMarkerCatalog.Pedestrian, out var pe) ? pe : Entity.Null;
             var subNets = new HashSet<Entity>();
             if (em.HasBuffer<Game.Net.SubNet>(building))
             {
@@ -83,6 +85,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     }
                     else if (data.m_ConnectionType == RouteConnectionType.Pedestrian)
                     {
+                        if (pf != ourPed) { c.OtherPedSpawns++; continue; }
                         c.PedSpawns++;
                         if (sl.m_ConnectedLane1 == Entity.Null) continue;
                         c.PedSpawnsLinked++;
