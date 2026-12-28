@@ -3,7 +3,7 @@ import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Scrollable, Tooltip } from "cs2/ui";
 import { useEffect, useState } from "react";
-import { designs$ } from "bindings";
+import { designs$, draft$ } from "bindings";
 import {
   BuildMode,
   BuildPhase,
@@ -51,6 +51,9 @@ const Steps = ({ active }: { active: 1 | 2 | 3 }) => {
 /** Hovered / locked lot: colour swatch, size, what's on it now. */
 const LotLine = ({ state, right }: { state: BuildToolDto; right?: JSX.Element }) => {
   const t = useT();
+  const draft = useValue(draft$);
+  // Service designs never zone their lot (Place existing hands them to the vanilla tool, so only New building sees them).
+  const service = state.Mode === BuildMode.New && isService(draft);
   if (!state.HasLot) return <div className={classNames(styles.lotRow, styles.lotRowEmpty)}>{t(state.Mode === BuildMode.Place ? "Place.NoLot" : "Build.NoLot")}</div>;
   const locked = state.Phase === BuildPhase.Editing || state.Phase === BuildPhase.Building;
   return (
@@ -60,7 +63,7 @@ const LotLine = ({ state, right }: { state: BuildToolDto; right?: JSX.Element })
         <div className={styles.lotSize}>
           <div>{t("Build.LotSize", state.Width, state.Depth)}</div>
           <div className={classNames(base.dim, styles.lotZone)}>
-            {`· ${state.Zone >= 0 ? `${t(`Zone.${state.Zone}`)} · ${t(`Density.${state.Density}`)}` : t("Build.Unzoned")}`}
+            {`· ${service ? t("Build.ServiceLot") : state.Zone >= 0 ? `${t(`Zone.${state.Zone}`)} · ${t(`Density.${state.Density}`)}` : t("Build.Unzoned")}`}
           </div>
         </div>
         <div className={classNames(styles.lotStatus, statusClass(state.Status))}>{t(`Build.Status.${state.Status}`, state.Replace, state.Available)}</div>
@@ -88,6 +91,7 @@ export const Toast = ({ state }: { state: BuildToolDto }) => {
 
 export const NewBuildingTab = ({ state }: { state: BuildToolDto }) => {
   const t = useT();
+  const draft = useValue(draft$);
   const ours = state.Mode === BuildMode.New;
   const phase = ours ? state.Phase : BuildPhase.Off;
   if (phase === BuildPhase.Editing || phase === BuildPhase.Building) return <LotEditor state={state} />;
@@ -117,7 +121,7 @@ export const NewBuildingTab = ({ state }: { state: BuildToolDto }) => {
               <span className={styles.key}>{t("Build.Key.Right")}</span>
               <div className={styles.howToText}>{t("Build.How.Cancel")}</div>
             </div>
-            <div className={base.hint}>{t("Build.How.NoZoning")}</div>
+            <div className={base.hint}>{t(isService(draft) ? "Build.How.ServiceNoZoning" : "Build.How.NoZoning")}</div>
           </div>
         </>
       )}
@@ -273,7 +277,7 @@ const DesignCards = ({ designs }: { designs: DesignSummaryDto[] }) => {
           <div className={styles.card} onClick={() => startPlace(d.Id)}>
             <div className={styles.thumb}>{d.Thumb ? <img src={d.Thumb} /> : <div className={styles.thumbEmpty} />}</div>
             <div className={styles.cardName}>{d.Name || t("NamePlaceholder")}</div>
-            <div className={base.dim}>{`${d.Width} × ${d.Depth} · ${t(`Zone.${d.Zone}`)} · ${t(`Density.${d.Density}`)}`}</div>
+            <div className={base.dim}>{`${d.Width} × ${d.Depth} · ${d.ServiceType ? `${t("Zone.Service")} · ${t(`Service.${d.ServiceType}`)}` : `${t(`Zone.${d.Zone}`)} · ${t(`Density.${d.Density}`)}`}`}</div>
           </div>
         </Tooltip>
       ))}

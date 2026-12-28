@@ -29,7 +29,7 @@ export const LibraryList = ({
           </div>
           <div className={styles.libraryMain} onClick={() => onEdit(d.Id)}>
             <div className={styles.libraryName}>{d.Name || t("NamePlaceholder")}</div>
-            <div className={styles.dim}>{`${d.Width} × ${d.Depth} · ${t(`Zone.${d.Zone}`)} · ${t(`Density.${d.Density}`)} · ${styleName(d.StyleId)}`}</div>
+            <div className={styles.dim}>{`${d.Width} × ${d.Depth} · ${d.ServiceType ? `${t("Zone.Service")} · ${t(`Service.${d.ServiceType}`)}` : `${t(`Zone.${d.Zone}`)} · ${t(`Density.${d.Density}`)}`} · ${styleName(d.StyleId)}`}</div>
           </div>
           <Button variant="flat" className={styles.smallButton} onSelect={() => onEdit(d.Id)}>
             {t("Edit")}
