@@ -18,6 +18,8 @@ namespace Architecte.Mod.Systems.UI
         /// <summary>Row-major painted cells, 0 = Empty (auto-fill).</summary>
         public int[] Cells { get; set; } = new int[0];
         public int[] GeometryLevels { get; set; } = new int[0];
+        /// <summary>True = podium/towers/setbacks (style default); false = purely vertical growth.</summary>
+        public bool Stepped { get; set; } = true;
     }
 
     public sealed class LevelPreviewDto
@@ -55,6 +57,8 @@ namespace Architecte.Mod.Systems.UI
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
+        /// <summary>The style has podium/tower/setback massing the "Stepped" toggle can switch off.</summary>
+        public bool MassingToggle { get; set; }
     }
 
     public sealed class StatusDto

@@ -10,7 +10,7 @@ let draft: DraftDto = blank();
 const library = new Map<string, DraftDto>();
 
 function blank(): DraftDto {
-  return { Revision: revision, Id: "", Name: "", Width: 2, Depth: 3, Zone: 0, Density: 1, StyleId: "vanilla", Seed: "12345", Cells: new Array(6).fill(0), GeometryLevels: [1, 3, 5] };
+  return { Revision: revision, Id: "", Name: "", Width: 2, Depth: 3, Zone: 0, Density: 1, StyleId: "vanilla", Seed: "12345", Cells: new Array(6).fill(0), GeometryLevels: [1, 3, 5], Stepped: true };
 }
 const status = (Key: string, IsError = false, Detail = "") => mockSet(G, "Status", { Seq: ++seq, IsError, Key, Detail });
 const publishDraft = (d: DraftDto, bump: boolean) => {
@@ -42,9 +42,9 @@ export function startMockBackend() {
   mockSet(G, "Ready", true);
   mockSet(G, "PanelOpen", true);
   mockSet(G, "Styles", [
-    { Id: "vanilla", Name: "Vanilla" },
-    { Id: "metro-podium", Name: "Metro podium" },
-    { Id: "metro-terrace", Name: "Metro terrace" },
+    { Id: "vanilla", Name: "Vanilla", MassingToggle: false },
+    { Id: "metro-podium", Name: "Metro podium", MassingToggle: true },
+    { Id: "metro-terrace", Name: "Metro terrace", MassingToggle: true },
   ]);
   publishDraft(blank(), false);
   publishLibrary();

@@ -21,6 +21,8 @@ namespace Architecte.Core.Styles
 
         protected override MesherOptions MeshOptions => new MesherOptions { CorniceHeight = 0.35f, CorniceOutset = 0.1f };
 
+        public override bool SupportsMassingToggle => true;
+
         private static readonly FacadePattern[] TierPatterns =
             { FacadePattern.AltColumns2, FacadePattern.AltFloors, FacadePattern.AltColumns3, FacadePattern.AltEnds };
 
@@ -35,6 +37,8 @@ namespace Architecte.Core.Styles
             var patternOffset = b.Range(0, TierPatterns.Length);
             var cornerLeftRoll = b.Chance(0.5f);
             var boxes = DrawBoxFractions(b);
+            // Vertical massing: one tier, no setbacks (the RNG draws above still happen so other choices stay put).
+            if (IsVertical(config)) tierFloors = int.MaxValue;
 
             var lot = layout.Bounds;
             var rects = Footprints(layout, LotEdgeInset, LotEdgeInset, 0f);

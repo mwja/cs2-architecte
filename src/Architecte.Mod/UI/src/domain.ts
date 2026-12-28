@@ -48,6 +48,8 @@ export interface DraftDto {
   Seed: string;
   Cells: number[];
   GeometryLevels: number[];
+  /** true = podium/towers/setbacks (style default); false = purely vertical growth. */
+  Stepped: boolean;
 }
 
 export interface LevelPreviewDto {
@@ -83,6 +85,8 @@ export interface DesignSummaryDto {
 export interface StyleDto {
   Id: string;
   Name: string;
+  /** The style has podium/tower/setback massing that the Stepped toggle can switch off. */
+  MassingToggle: boolean;
 }
 
 export interface StatusDto {

@@ -25,6 +25,8 @@ namespace Architecte.Core.Styles
         /// <summary>Floors allowed above the podium when towers are not allowed.</summary>
         public const int StubFloorsWithoutTower = 3;
 
+        public override bool SupportsMassingToggle => true;
+
         public override BuildingMassing BuildMassing(BuildingConfig config, LotLayout layout, LevelEnvelope envelope, DeterministicRandom rng)
         {
             var b = rng.Fork(1);
@@ -44,7 +46,10 @@ namespace Architecte.Core.Styles
             var boxes = DrawBoxFractions(b);
 
             var rects = Footprints(layout, LotEdgeInset, LotEdgeInset, 0f);
-            var towers = PlanTowers(rects.Count > 0 ? rects[0] : default, rects.Count > 0, twoTowerRoll, towerWRoll, towerDRoll, towerXRoll, towerZRoll);
+            // Vertical massing: no towers, so the podium is the whole building and simply gains floors.
+            var towers = IsVertical(config)
+                ? new List<RectXZ>()
+                : PlanTowers(rects.Count > 0 ? rects[0] : default, rects.Count > 0, twoTowerRoll, towerWRoll, towerDRoll, towerXRoll, towerZRoll);
 
             // ---- level
             var zp = ZoneProfile.For(config.Zone, 3.2f);

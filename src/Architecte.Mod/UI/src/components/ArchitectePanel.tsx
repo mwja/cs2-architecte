@@ -160,6 +160,17 @@ const Editor = () => {
           onChange={(v) => set({ Density: v })}
         />
         <Select<string> label={t("Style")} value={draft.StyleId} options={styleOptions} onChange={(v) => set({ StyleId: v })} />
+        {styleList.find((st) => st.Id === draft.StyleId)?.MassingToggle && (
+          <Select<boolean>
+            label={t("Massing")}
+            value={draft.Stepped !== false}
+            options={[
+              { value: true, label: t(`Massing.Stepped.${draft.StyleId}`) },
+              { value: false, label: t("Massing.Vertical") },
+            ]}
+            onChange={(v) => set({ Stepped: v })}
+          />
+        )}
       </Section>
 
       <Section title={t("Section.Levels")}>

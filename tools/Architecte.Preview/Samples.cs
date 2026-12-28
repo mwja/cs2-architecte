@@ -8,6 +8,12 @@ namespace Architecte.Preview
     /// brief (6x4, 5x3, ...). Also used by the generator regression tests.</summary>
     public static class Samples
     {
+        private static BuildingConfig V(BuildingConfig c)
+        {
+            c.StyleOptions[Architecte.Core.Styles.StyleBase.MassingOptionKey] = Architecte.Core.Styles.StyleBase.MassingVertical;
+            return c;
+        }
+
         public static IEnumerable<(string name, BuildingConfig cfg)> All()
         {
             yield return ("vanilla_res_low_2x3", C("vanilla", ZoneKind.Residential, Density.Low, 2, 3, 7));
@@ -21,6 +27,8 @@ namespace Architecte.Preview
             yield return ("podium_mixed_med_5x3", C("metro-podium", ZoneKind.MixedUse, Density.Medium, 5, 3, 23));
             yield return ("terrace_mixed_med_4x6", C("metro-terrace", ZoneKind.MixedUse, Density.Medium, 4, 6, 42));
             yield return ("terrace_res_high_6x4", C("metro-terrace", ZoneKind.Residential, Density.High, 6, 4, 31));
+            yield return ("podium_office_high_6x4_vertical", V(C("metro-podium", ZoneKind.Office, Density.High, 6, 4, 42)));
+            yield return ("terrace_res_high_6x4_vertical", V(C("metro-terrace", ZoneKind.Residential, Density.High, 6, 4, 31)));
             // A painted (manual) layout: building U around a courtyard, parking at the back.
             var manual = C("vanilla", ZoneKind.Residential, Density.High, 5, 5, 77);
             manual.LayoutMode = LayoutMode.Manual;

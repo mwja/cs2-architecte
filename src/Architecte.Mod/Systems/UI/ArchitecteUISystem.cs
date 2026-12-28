@@ -370,7 +370,12 @@ namespace Architecte.Mod.Systems.UI
                 Mod.Log.Warn($"Style provider failed: {e}");
             }
 
-            _styles.Value = styles.Select(s => new StyleDto { Id = s.Key, Name = s.Value }).ToArray();
+            _styles.Value = styles.Select(s => new StyleDto
+            {
+                Id = s.Key,
+                Name = s.Value,
+                MassingToggle = Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(s.Key) is Architecte.Core.Styles.StyleBase sb && sb.SupportsMassingToggle,
+            }).ToArray();
         }
 
         private static BuildingConfig NewConfig()
@@ -436,6 +441,7 @@ namespace Architecte.Mod.Systems.UI
                 Seed = c.Seed.ToString(CultureInfo.InvariantCulture),
                 Cells = cells,
                 GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
+                Stepped = !Architecte.Core.Styles.StyleBase.IsVertical(c),
             };
         }
 
@@ -453,6 +459,9 @@ namespace Architecte.Mod.Systems.UI
             {
                 c.StyleId = dto.StyleId;
             }
+
+            if (dto.Stepped) c.StyleOptions.Remove(Architecte.Core.Styles.StyleBase.MassingOptionKey);
+            else c.StyleOptions[Architecte.Core.Styles.StyleBase.MassingOptionKey] = Architecte.Core.Styles.StyleBase.MassingVertical;
 
             if (ulong.TryParse(dto.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
             {

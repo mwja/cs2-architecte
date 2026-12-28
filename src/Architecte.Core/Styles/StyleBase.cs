@@ -57,6 +57,19 @@ namespace Architecte.Core.Styles
 
         protected virtual MesherOptions MeshOptions => new MesherOptions();
 
+        /// <summary>StyleOptions key for the massing toggle: <see cref="MassingStepped"/> (default: the style's
+        /// podiums, towers and setbacks) or <see cref="MassingVertical"/> (the whole footprint simply rises,
+        /// each level adds floors).</summary>
+        public const string MassingOptionKey = "massing";
+        public const string MassingStepped = "stepped";
+        public const string MassingVertical = "vertical";
+
+        /// <summary>True when this style has podium/tower/setback massing that the toggle can switch off.</summary>
+        public virtual bool SupportsMassingToggle => false;
+
+        public static bool IsVertical(BuildingConfig config)
+            => config.StyleOptions != null && config.StyleOptions.TryGetValue(MassingOptionKey, out var v) && v == MassingVertical;
+
         public abstract BuildingMassing BuildMassing(BuildingConfig config, LotLayout layout, LevelEnvelope envelope, DeterministicRandom rng);
 
         public virtual MeshData BuildMesh(BuildingMassing massing, LotLayout layout, IAtlasLayout atlas, DeterministicRandom rng)
