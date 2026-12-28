@@ -21,7 +21,7 @@ import {
 } from "buildTool";
 import { CellFunction, DesignSummaryDto } from "domain";
 import { useT } from "l10n";
-import { Collapsible, GrowthPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
+import { Collapsible, GrowthPicker, BasementPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
 import { LevelsStrip } from "./LevelsStrip";
 import { Stepper } from "./Stepper";
@@ -188,8 +188,9 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
             >
               <SeedRow m={m} />
               <GrowthPicker m={m} />
+              <BasementPicker m={m} />
               <div className={styles.subTitle}>{t("Section.Levels")}</div>
-              <LevelsStrip levels={preview?.Levels ?? []} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
+              <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
               <div className={styles.subTitle}>{t("Section.Warnings")}</div>
               <WarningsList preview={preview} />
             </Collapsible>

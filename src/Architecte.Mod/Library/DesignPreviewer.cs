@@ -32,6 +32,10 @@ namespace Architecte.Mod.Library
                 var gen = DesignRegistrar.Generator.Generate(cfg, DesignRegistrar.Options(cfg, zone, meshes: true, lods: false));
                 p.Cells = gen.Layout.ToArray().Select(c => (byte)c).ToArray();
                 p.ParkingSpots = gen.ParkingSpots;
+                var per = new int[5];
+                for (var i = 0; i < 5; i++) per[i] = Architecte.Core.Layout.BasementParking.PerMarker(BasementParkingBuilder.SpaceMultiplierFor(zone, gen.Stats[i]));
+                var basement = Architecte.Core.Layout.BasementParking.Plan(cfg, gen.Layout, SiteLaneBuilder.Enabled ? gen.Site : Architecte.Core.Layout.SitePlan.Empty, gen.Stats, per);
+                p.BasementLevels = basement[0].BasementLevels;
                 for (var level = 1; level <= 5; level++)
                 {
                     var g = gen.ForLevel(level);
@@ -44,6 +48,7 @@ namespace Architecte.Mod.Library
                         Households = st.Households,
                         Jobs = st.Jobs,
                         Triangles = g.Lod0?.TriangleCount ?? 0,
+                        BasementParking = basement[level - 1].Capacity,
                     });
                     if (zone != null && zone.HasZoneData && zone.Data.m_MaxHeight > 0 && g.HeightMeters > zone.Data.m_MaxHeight)
                         p.Warnings.Add($"Level {level} is {g.HeightMeters:0.#} m tall, above the zone's height limit ({zone.Data.m_MaxHeight} m).");

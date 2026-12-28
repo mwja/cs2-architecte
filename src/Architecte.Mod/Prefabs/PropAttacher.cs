@@ -68,8 +68,9 @@ namespace Architecte.Mod.Prefabs
             return list.ToArray();
         }
 
-        /// <summary>Set, replace or remove the prefab's ObjectSubObjects for one building level. Architecte
-        /// prefabs use ObjectSubObjects only for props, so a null plan removes it.</summary>
+        /// <summary>Set, replace or remove the prefab's ObjectSubObjects for one building level. This OWNS
+        /// ObjectSubObjects (reset on every registration, a null plan removes it); BasementParkingBuilder.Apply runs
+        /// right after and appends the parking markers.</summary>
         public static void Apply(BuildingPrefab prefab, PropPlan plan, int level, BuildingSpace space, ZoneInfo zone, ZoneKind kind)
         {
             ObjectSubObjectInfo[] infos = null;

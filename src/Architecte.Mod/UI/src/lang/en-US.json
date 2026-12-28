@@ -158,5 +158,14 @@
   "Library.NewTooltip": "A design without a lot, for placing copies with \"Place existing\".",
   "Library.Back": "Library",
   "Library.EditingHint": "Saving updates every placed copy.",
-  "Library.LotSizeHint": "Changing the lot size of a saved design needs a restart. Use \"Save as new\" instead."
+  "Library.LotSizeHint": "Changing the lot size of a saved design needs a restart. Use \"Save as new\" instead.",
+  "Basement": "Basement",
+  "Basement.Auto": "Auto",
+  "Basement.Off": "Off",
+  "Basement.Levels": "{0} levels",
+  "Basement.Tooltip": "Basement parking: an underground garage for the building's own residents, workers and customers (free and private). Auto: on for medium/high residential and for commercial/office lots of 2x2 or more. Sized to about 1 space per household (commercial/office: 1 per 20 workers), minus the surface spots, and at most 1 space per 30 m² of footprint per level.",
+  "Basement.Line": "{0} basement at L5 ({1} lvl)",
+  "Parking": "Parking",
+  "Basement.Level1": "1 level",
+  "Parking.Basement": "Basement"
 }

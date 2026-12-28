@@ -41,6 +41,8 @@ namespace Architecte.Mod.Services
         public List<string> Warnings { get; set; } = new List<string>();
         /// <summary>Parking spots from Road + Parking cells (two per served parking cell).</summary>
         public int ParkingSpots { get; set; }
+        /// <summary>Basement levels the design gets (setting or Auto), 0 = none.</summary>
+        public int BasementLevels { get; set; }
         /// <summary>coui:// URL of a rendered image of the draft, or null.</summary>
         public string? ImageUrl { get; set; }
     }
@@ -53,6 +55,8 @@ namespace Architecte.Mod.Services
         public int Households { get; set; }
         public int Jobs { get; set; }
         public int Triangles { get; set; }
+        /// <summary>Basement garage spaces at this level (markers × per-marker capacity).</summary>
+        public int BasementParking { get; set; }
     }
 
     public interface IDesignPreviewer

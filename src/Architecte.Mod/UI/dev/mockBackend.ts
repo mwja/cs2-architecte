@@ -56,7 +56,7 @@ function preview(d: DraftDto): PreviewDto {
   const warnings = built === 0 ? ["Lot has no building cells."] : [];
   const Levels = [1, 2, 3, 4, 5].map((L) => {
     const floors = (d.Density + 1) * 2 + L;
-    return { Level: L, HeightMeters: floors * 3.2, Floors: floors, Households: d.Zone === 0 ? built * floors * 2 : 0, Jobs: d.Zone === 0 ? 0 : built * floors * 3, Triangles: 800 + built * floors * 40 };
+    return { Level: L, HeightMeters: floors * 3.2, Floors: floors, Households: d.Zone === 0 ? built * floors * 2 : 0, Jobs: d.Zone === 0 ? 0 : built * floors * 3, Triangles: 800 + built * floors * 40, BasementParking: 0 };
   });
   // Same rule as the core SiteLanes planner (simplified): 2 spots per parking cell 4-adjacent to a road cell.
   const at = (x: number, z: number) => (x >= 0 && z >= 0 && x < d.Width && z < d.Depth ? cells[z * d.Width + x] : -1);
@@ -65,9 +65,19 @@ function preview(d: DraftDto): PreviewDto {
     const x = i % d.Width, z = Math.floor(i / d.Width);
     if (c === CellFunction.Parking && [at(x - 1, z), at(x + 1, z), at(x, z - 1), at(x, z + 1)].includes(CellFunction.Road)) ParkingSpots += 2;
   });
+  // Basement (simplified core BasementParking): target 1/household or max(2, jobs/20), minus surface, capped by
+  // levels x floor(footprint m² / 30); Auto = medium/high residential or commercial/office on 2x2+ lots.
+  const setting = d.BasementParking ?? -1;
+  const perLevel = Math.floor((built * 64) / 30);
+  const target = (l: (typeof Levels)[0]) => (d.Zone === 0 || d.Zone === 4 ? l.Households : l.Jobs > 0 ? Math.max(2, Math.floor(l.Jobs / 20)) : 0);
+  const maxNeed = Math.max(0, ...Levels.map((l) => target(l) - ParkingSpots));
+  const autoOn = d.Width * d.Depth >= 4 && (d.Zone === 1 || d.Zone === 2 || ((d.Zone === 0 || d.Zone === 4) && d.Density > 0));
+  const BasementLevels = setting === 0 || perLevel === 0 ? 0 : setting > 0 ? setting : autoOn && maxNeed > 0 ? Math.min(3, Math.ceil(maxNeed / perLevel)) : 0;
+  let prev = 0;
+  Levels.forEach((l) => (l.BasementParking = prev = Math.max(prev, Math.min(Math.max(0, target(l) - ParkingSpots), BasementLevels * perLevel))));
   if (cells.includes(CellFunction.Parking) && !cells.includes(CellFunction.Road))
     warnings.push("Warning: Parking without a road is just paving: paint Road cells from the street to it to get parking spots.");
-  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, Image: PREVIEW };
+  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, BasementLevels, Image: PREVIEW };
 }
 
 /** The C# PresetDraftForLot: fresh unsaved draft of the lot's size, zone/style carried over. */

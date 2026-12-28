@@ -30,11 +30,12 @@ namespace Architecte.Mod.Systems.AutoTest
     {
         private enum Phase
         {
-            Off, WaitMenu, LoadingNewGame, Settle, Site,
+            Off, WaitMenu, LoadingNewGame, ParkLoading, Settle, Site,
             Roads, WaitRoads, Zone, WaitZone,
             Place, VerifyPlace,
             BuildTool, BuildToolChoose, BuildToolRun, BuildNew, BuildNewChoose, BuildNewBuild, BuildNewRun, LotTest, LotTestWait,
             Shots,
+            ParkSettle, ParkPlace, ParkSpawn, ParkRun,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
         }
 
@@ -152,7 +153,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 if (m_Phase >= Phase.Settle && m_Phase < Phase.Quit && GameManager.instance.gameMode == GameMode.Game && m_Phase != Phase.LoadingSave)
                 {
                     if (!m_SimWindow) m_SimulationSystem.selectedSpeed = 0f;
-                    else if (m_SimForce) m_SimulationSystem.selectedSpeed = 1f;
+                    else if (m_SimForce) m_SimulationSystem.selectedSpeed = m_SimSpeed;
                 }
                 if (m_Phase >= Phase.Settle && m_Phase <= Phase.VerifyReload && m_Phase != Phase.Saving && m_Phase != Phase.LoadingSave
                     && !GameManager.instance.isGameLoading && GameManager.instance.gameMode != GameMode.Game)
@@ -171,8 +172,17 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     case Phase.WaitMenu:
                     case Phase.LoadingNewGame:
+                    case Phase.ParkLoading:
                     case Phase.Settle:
                         Abort("cannot get into a city");
+                        break;
+                    case Phase.ParkSettle:
+                    case Phase.ParkPlace:
+                    case Phase.ParkSpawn:
+                    case Phase.ParkRun:
+                        SimWindow(false);
+                        m_SimSpeed = 1f;
+                        Enter(Phase.Finish);
                         break;
                     case Phase.Shots:
                         m_ShotStage = 0; m_Shot = null; m_Capture = null; m_ShotFailures++;
@@ -225,6 +235,11 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 case Phase.WaitMenu: TickWaitMenu(); break;
                 case Phase.LoadingNewGame: TickLoading(600f, "new game", Phase.Settle); break;
+                case Phase.ParkLoading: TickLoading(900f, "user save", Phase.ParkSettle); break;
+                case Phase.ParkSettle: TickParkSettle(); break;
+                case Phase.ParkPlace: TickParkPlace(); break;
+                case Phase.ParkSpawn: TickParkSpawn(); break;
+                case Phase.ParkRun: TickParkRun(); break;
                 case Phase.Settle: TickSettle(); break;
                 case Phase.Site: TickSite(); break;
                 case Phase.Roads: TickRoads(); break;
@@ -269,7 +284,8 @@ namespace Architecte.Mod.Systems.AutoTest
             if (++m_MenuReadyFrames < 240) return;
             m_Result.Step("mainMenu", true, $"registered designs={PrefabRegistry.Count}; status='{Mod.Status}'");
             if (PrefabRegistry.Count == 0) m_Result.Step("designs", false, "no Architecte prefabs registered; continuing so the vanilla path is still exercised");
-            StartNewGame();
+            if (ParkingMode) StartLoadUserSave(); // populated city: parking occupancy (AutoTestSystem.Parking.cs)
+            else StartNewGame();
         }
 
         private void StartNewGame()
@@ -452,15 +468,25 @@ namespace Architecte.Mod.Systems.AutoTest
             foreach (var row in m_Rows)
                 foreach (var p in row.Items)
                     AutoTestResult.Info((p.Building != Entity.Null ? "  found   " : "  MISSING ") + AutoTestWorld.DescribePrefab(EntityManager, p)
-                        + (p.Building != Entity.Null ? " | " + AutoTestLanes.Describe(EntityManager, p.Building) + " | " + AutoTestProps.Describe(EntityManager, m_PrefabSystem, p.Building) : ""));
-            int parkingLanes = 0, linked = 0, slots = 0;
+                        + (p.Building != Entity.Null ? " | " + AutoTestLanes.Describe(EntityManager, p.Building) + " | " + AutoTestProps.Describe(EntityManager, m_PrefabSystem, p.Building)
+                           + " | " + AutoTestParking.Describe(EntityManager, m_PrefabSystem, p.Building) : ""));
+            int parkingLanes = 0, linked = 0, slots = 0, garageLanes = 0, garageCap = 0, garageExpected = 0, basementMismatch = 0;
             foreach (var row in m_Rows)
                 foreach (var p in row.Items)
                 {
                     if (!p.Ours || p.Building == Entity.Null) continue;
                     var c = AutoTestLanes.Count(EntityManager, p.Building);
                     parkingLanes += c.Parking; linked += c.ParkingLinkedOwnCar; slots += c.Slots;
+                    var g = AutoTestParking.Count(EntityManager, m_PrefabSystem, p.Building);
+                    garageLanes += g.GarageLanes; garageCap += g.Capacity; garageExpected += g.ExpectedCapacity;
+                    // Only on a road: bare-land rows have no car lane within the game's 32 m marker search.
+                    var onRoad = EntityManager.HasComponent<Game.Buildings.Building>(p.Building) && EntityManager.GetComponentData<Game.Buildings.Building>(p.Building).m_RoadEdge != Entity.Null;
+                    if (onRoad && !g.StructureOk && !EntityManager.HasComponent<Game.Objects.UnderConstruction>(p.Building)) basementMismatch++;
                 }
+            m_Result.Fact(reload ? "oursGarageLanesAfterReload" : "oursGarageLanes", garageLanes);
+            m_Result.Fact(reload ? "oursGarageCapacityAfterReload" : "oursGarageCapacity", $"{garageCap}/{garageExpected}");
+            m_Result.Step(reload ? "basementAfterReload" : "basement", basementMismatch == 0,
+                $"garage lanes {garageLanes}, capacity {garageCap} of expected {garageExpected}; {basementMismatch} building(s) on a road with a marker/lane/capacity mismatch (see the 'basement:' part of the found lines)");
             m_Result.Fact(reload ? "oursParkingLanesAfterReload" : "oursParkingLanes", parkingLanes);
             m_Result.Fact(reload ? "oursParkingLinkedAfterReload" : "oursParkingLinked", linked);
             m_Result.Fact(reload ? "oursParkingSlotsAfterReload" : "oursParkingSlots", slots);
@@ -603,10 +629,13 @@ namespace Architecte.Mod.Systems.AutoTest
 
         // ------------------------------------------------------------------ save / reload
 
-        private const string SaveName = "ArchitecteAutoTest";
+        private const string DefaultSaveName = "ArchitecteAutoTest";
+        private string SaveName = DefaultSaveName;
 
-        private void StartSave()
+        /// <summary>Always a harness-owned name (never the save loaded by "loadSave").</summary>
+        private void StartSave(string name = DefaultSaveName)
         {
+            SaveName = name;
             try
             {
                 var menu = World.GetOrCreateSystemManaged<MenuUISystem>();
@@ -646,6 +675,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 m_Result.Step("save", ok, ok ? $"saved '{SaveName}' in {Now - m_PhaseStart:0.0}s" : "Save failed " + err);
                 if (!ok) { Enter(Phase.Finish); return; }
                 m_SaveDoneFrame = m_PhaseFrames;
+                if (m_SaveOnly) Enter(Phase.Finish); // loadSave: keep the result as a new save, no reload check
                 return;
             }
             if (m_PhaseFrames - m_SaveDoneFrame < 60) return; // let the asset database index the new package

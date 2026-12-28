@@ -144,6 +144,7 @@ namespace Architecte.Mod.Prefabs
                     continue;
                 }
                 var isNew = design == null;
+                var basement = BasementParkingBuilder.Plan(gen, stats, zone, siteLanes != null); // markers per level (Prefabs/BasementParkingBuilder)
                 if (isNew) design = new RegisteredDesign { DesignId = variantId, ConfigId = cfg.Id, ZoneName = zone.Name, LotWidth = cfg.Width, LotDepth = cfg.Depth };
 
                 var levelLog = new List<string>();
@@ -160,6 +161,7 @@ namespace Architecte.Mod.Prefabs
                         ApplyProperties(prefab, zone, st);
                         SiteLaneBuilder.Apply(prefab, siteLanes);
                         PropAttacher.Apply(prefab, propPlan, level, space, zone, cfg.Zone);
+                        BasementParkingBuilder.Apply(prefab, basement?[level - 1], space); // AFTER PropAttacher: appends to ObjectSubObjects
                         if (!prefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");
                         design.Levels[level - 1] = prefab;
                         r.Created++;
@@ -171,10 +173,12 @@ namespace Architecte.Mod.Prefabs
                         ApplyProperties(prefab, zone, st);
                         SiteLaneBuilder.Apply(prefab, siteLanes);
                         PropAttacher.Apply(prefab, propPlan, level, space, zone, cfg.Zone);
+                        BasementParkingBuilder.Apply(prefab, basement?[level - 1], space); // AFTER PropAttacher: appends to ObjectSubObjects
                         r.ToUpdate.Add(prefab);
                         r.Updated++;
                     }
-                    levelLog.Add($"L{level}:{geo.Floors}fl/{geo.HeightMeters:0.#}m hh={st.Households} jobs={st.Jobs} sm={st.SpaceMultiplier:0.##}");
+                    levelLog.Add($"L{level}:{geo.Floors}fl/{geo.HeightMeters:0.#}m hh={st.Households} jobs={st.Jobs} sm={st.SpaceMultiplier:0.##}" +
+                                 (basement != null ? $" parking={gen.ParkingSpots}+{basement[level - 1].Capacity}b" : ""));
                     if (zone.HasZoneData && zone.Data.m_MaxHeight > 0 && geo.HeightMeters > zone.Data.m_MaxHeight)
                         Mod.Log.Warn($"[Architecte] {prefab.name}: height {geo.HeightMeters:0.#} m exceeds zone max height {zone.Data.m_MaxHeight}; it won't spawn/level up where the limit applies");
                 }

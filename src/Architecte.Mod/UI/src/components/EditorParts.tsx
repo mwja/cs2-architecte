@@ -101,6 +101,25 @@ export const GrowthPicker = ({ m }: { m: EditorModel }) => {
   );
 };
 
+/** Basement parking: Auto / Off / 1-3 levels (StyleOptions basementParking). */
+export const BasementPicker = ({ m }: { m: EditorModel }) => {
+  const { t, draft, set } = m;
+  if (!draft) return null;
+  const value = draft.BasementParking ?? -1;
+  return (
+    <Tooltip tooltip={t("Basement.Tooltip")}>
+      <div>
+        <Select<number>
+          label={t("Basement")}
+          value={value}
+          options={[-1, 0, 1, 2, 3].map((v) => ({ value: v, label: v < 0 ? t("Basement.Auto") : v === 0 ? t("Basement.Off") : v === 1 ? t("Basement.Level1") : t("Basement.Levels", v) }))}
+          onChange={(v) => set({ BasementParking: v })}
+        />
+      </div>
+    </Tooltip>
+  );
+};
+
 export const SeedRow = ({ m }: { m: EditorModel }) => {
   const { t, draft, set } = m;
   if (!draft) return null;
@@ -123,6 +142,7 @@ const fmt = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 export const PreviewCard = ({ preview, zone }: { preview: PreviewDto | null; zone: number }) => {
   const t = useT();
   const shown = (preview?.Levels ?? []).filter((l) => l.Level === 1 || l.Level === 3 || l.Level === 5);
+  const basementTop = preview?.Levels?.find((l) => l.Level === 5)?.BasementParking ?? 0;
   return (
     <div className={styles.previewCard}>
       {preview?.Image ? <img className={styles.previewImage} src={preview.Image} /> : <div className={styles.previewEmpty}>{t("PreviewNone")}</div>}
@@ -140,8 +160,11 @@ export const PreviewCard = ({ preview, zone }: { preview: PreviewDto | null; zon
       )}
       {preview && (
         <Tooltip tooltip={t("ParkingSpotsTooltip")}>
-          <div className={classNames(styles.parkingLine, preview.ParkingSpots > 0 ? undefined : styles.dim)}>
-            {preview.ParkingSpots > 0 ? `${t("ParkingSpots")}: ${preview.ParkingSpots}` : t("ParkingSpotsShort")}
+          <div className={classNames(styles.parkingLine, preview.ParkingSpots > 0 || basementTop > 0 ? undefined : styles.dim)}>
+            {preview.ParkingSpots > 0 || basementTop > 0
+              ? `${t("ParkingSpots")}: ` +
+                [preview.ParkingSpots > 0 ? String(preview.ParkingSpots) : "", basementTop > 0 ? t("Basement.Line", basementTop, preview.BasementLevels ?? 1) : ""].filter((x) => x).join(" + ")
+              : t("ParkingSpotsShort")}
           </div>
         </Tooltip>
       )}

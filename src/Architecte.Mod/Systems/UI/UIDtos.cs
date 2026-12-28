@@ -22,6 +22,8 @@ namespace Architecte.Mod.Systems.UI
         public bool Stepped { get; set; } = true;
         /// <summary>StyleOptions growth=natural: the zone spawner may also pick it. False = place-only (default).</summary>
         public bool GrowNaturally { get; set; }
+        /// <summary>StyleOptions basementParking: -1 Auto (default), 0 Off, 1..3 basement levels.</summary>
+        public int BasementParking { get; set; } = -1;
     }
 
     public sealed class LevelPreviewDto
@@ -32,6 +34,8 @@ namespace Architecte.Mod.Systems.UI
         public int Households { get; set; }
         public int Jobs { get; set; }
         public int Triangles { get; set; }
+        /// <summary>Basement garage spaces at this level.</summary>
+        public int BasementParking { get; set; }
     }
 
     public sealed class PreviewDto
@@ -44,6 +48,8 @@ namespace Architecte.Mod.Systems.UI
         public string Error { get; set; } = "";
         /// <summary>Parking spots from Road + Parking cells (two per parking cell next to a road).</summary>
         public int ParkingSpots { get; set; }
+        /// <summary>Basement levels (setting or Auto), 0 = none.</summary>
+        public int BasementLevels { get; set; }
         /// <summary>coui:// URL of the rendered draft (geometry levels side by side), "" when none.</summary>
         public string Image { get; set; } = "";
     }

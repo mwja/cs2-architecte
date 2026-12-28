@@ -151,6 +151,8 @@ namespace Architecte.Mod.Systems
             Mod.Log.Info($"[Architecte] Site lanes (road/parking cells -> sub-nets + parking lanes): {(SiteLaneBuilder.Enabled ? "ON" : "off")} (setting={(Mod.Settings != null && Mod.Settings.SiteLanes)}, autotest={SiteLaneBuilder.AutoTestWanted})");
             try { LaneCatalog.Read(EntityManager, m_PrefabSystem, logDiagnostics: true); }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading lane prefabs failed; site lanes disabled"); }
+            try { ParkingMarkerCatalog.Read(EntityManager, m_PrefabSystem); }
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading parking marker prefabs failed; no basement parking"); }
             PropCatalog.Enabled = Mod.Settings == null || Mod.Settings.GenerateProps;
             try { if (PropCatalog.Enabled) PropCatalog.Read(EntityManager, m_PrefabSystem); else Mod.Log.Info("[Architecte] Props off in settings"); }
             catch (Exception e) { PropCatalog.Enabled = false; Mod.Log.Warn(e, "[Architecte] Reading prop prefabs failed; props disabled"); }

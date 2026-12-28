@@ -7,7 +7,7 @@ import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } fr
 import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH } from "domain";
 import { useT } from "l10n";
 import { NewBuildingTab, PlaceTab } from "./BuildInCity";
-import { Collapsible, GrowthPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
+import { Collapsible, GrowthPicker, BasementPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
 import { LevelsStrip } from "./LevelsStrip";
 import { LibraryList } from "./LibraryList";
@@ -177,8 +177,9 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
         <Collapsible title={t("Build.MoreOptions")}>
           <SeedRow m={m} />
           <GrowthPicker m={m} />
+          <BasementPicker m={m} />
           <Section title={t("Section.Levels")}>
-            <LevelsStrip levels={preview?.Levels ?? []} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
+            <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
           </Section>
           <Section title={t("Section.Warnings")}>
             <WarningsList preview={preview} />

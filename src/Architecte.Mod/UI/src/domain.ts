@@ -54,6 +54,8 @@ export interface DraftDto {
   Stepped: boolean;
   /** StyleOptions growth=natural: the zone spawner may also pick it. false/absent = place-only (Build in city). */
   GrowNaturally?: boolean;
+  /** StyleOptions basementParking: -1 Auto (default/absent), 0 Off, 1..3 basement levels. */
+  BasementParking?: number;
 }
 
 export interface LevelPreviewDto {
@@ -63,6 +65,8 @@ export interface LevelPreviewDto {
   Households: number;
   Jobs: number;
   Triangles: number;
+  /** Basement garage spaces at this level (0 when none). */
+  BasementParking?: number;
 }
 
 export interface PreviewDto {
@@ -76,6 +80,8 @@ export interface PreviewDto {
   Error: string;
   /** Parking spots from Road + Parking cells (two per parking cell next to a road). */
   ParkingSpots: number;
+  /** Basement levels the design gets (setting or Auto), 0 = none. */
+  BasementLevels?: number;
   /** coui:// URL of the rendered draft (geometry levels side by side), "" when none. */
   Image: string;
 }

@@ -66,7 +66,7 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             m_SimWindow = on;
             m_SimForce = on && force;
-            if (m_SimForce) m_SimulationSystem.selectedSpeed = 1f;
+            if (m_SimForce) m_SimulationSystem.selectedSpeed = m_SimSpeed;
         }
 
         // ------------------------------------------------------------------ design choice + road plan (Site phase)

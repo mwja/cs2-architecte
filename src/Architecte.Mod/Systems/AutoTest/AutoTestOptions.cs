@@ -69,6 +69,17 @@ namespace Architecte.Mod.Systems.AutoTest
         public string BuildNewDensity = "Medium";
         public string BuildNewStyle = "vanilla";
 
+        // ---- populated-city parking test (AutoTestSystem.Parking.cs)
+        /// <summary>Name of an existing save to load instead of a new map (display name or asset name). It is only
+        /// read: with saveLoadTest the result is saved under the new name "ArchitecteAutoTest_Parking".</summary>
+        public string LoadSave;
+        /// <summary>Real minutes the simulation runs after placing, before the occupancy report.</summary>
+        public float ParkingMinutes = 10f;
+        /// <summary>Game speed button 1..3 (selectedSpeed 1, 2, 4).</summary>
+        public int ParkingSpeed = 3;
+        /// <summary>At most this many designs (one zone variant each) are placed.</summary>
+        public int ParkingMax = 6;
+
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
@@ -142,6 +153,10 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildNewZone = Str(root, "buildNewZone") ?? o.BuildNewZone;
                 o.BuildNewDensity = Str(root, "buildNewDensity") ?? o.BuildNewDensity;
                 o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
+                o.LoadSave = Str(root, "loadSave");
+                o.ParkingMinutes = Math.Max(0f, Num(root, "parkingMinutes", o.ParkingMinutes) ?? o.ParkingMinutes);
+                o.ParkingSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "parkingSpeed", o.ParkingSpeed) ?? o.ParkingSpeed)));
+                o.ParkingMax = Math.Max(1, (int)(Num(root, "parkingMax", o.ParkingMax) ?? o.ParkingMax));
             }
             catch (Exception e) { error = "option error (partially applied): " + e.Message; }
             return o;
@@ -153,7 +168,8 @@ namespace Architecte.Mod.Systems.AutoTest
             $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
-            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle})";
+            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle}) " +
+            $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax}";
 
         private static bool Bool(JsonValue o, string key, bool def)
         {

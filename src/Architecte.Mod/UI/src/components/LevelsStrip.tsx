@@ -6,14 +6,17 @@ import styles from "../Architecte.module.scss";
 
 export interface LevelsStripProps {
   levels: LevelPreviewDto[];
+  /** Surface parking spots (same at every level). */
+  surface?: number;
   geometryLevels: number[];
   onToggleGeometry: (level: number) => void;
 }
 
 const fmt = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
-export const LevelsStrip = ({ levels, geometryLevels, onToggleGeometry }: LevelsStripProps) => {
+export const LevelsStrip = ({ levels, surface = 0, geometryLevels, onToggleGeometry }: LevelsStripProps) => {
   const t = useT();
+  const anyBasement = levels.some((l) => (l.BasementParking ?? 0) > 0);
   return (
     <div className={styles.levels}>
       {LEVELS.map((level) => {
@@ -26,6 +29,8 @@ export const LevelsStrip = ({ levels, geometryLevels, onToggleGeometry }: Levels
             <Row label={t("Floors")} value={lp ? String(lp.Floors) : "–"} />
             <Row label={t("Households")} value={lp ? fmt(lp.Households) : "–"} />
             <Row label={t("Jobs")} value={lp ? fmt(lp.Jobs) : "–"} />
+            <Row label={t("Parking")} value={lp ? String(surface + (lp.BasementParking ?? 0)) : "–"} />
+            {anyBasement && <Row label={t("Parking.Basement")} value={lp ? String(lp.BasementParking ?? 0) : "–"} />}
             <Row label={t("Triangles")} value={lp ? fmt(lp.Triangles) : "–"} />
             <Tooltip tooltip={t("GeometryTooltip")}>
               <div

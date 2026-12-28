@@ -527,6 +527,7 @@ namespace Architecte.Mod.Systems.UI
                 GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
                 Stepped = !Architecte.Core.Styles.StyleBase.IsVertical(c),
                 GrowNaturally = Architecte.Core.Placement.GrowthPolicy.IsNatural(c),
+                BasementParking = Architecte.Core.Layout.BasementParking.GetSetting(c),
             };
         }
 
@@ -548,6 +549,7 @@ namespace Architecte.Mod.Systems.UI
             if (dto.Stepped) c.StyleOptions.Remove(Architecte.Core.Styles.StyleBase.MassingOptionKey);
             else c.StyleOptions[Architecte.Core.Styles.StyleBase.MassingOptionKey] = Architecte.Core.Styles.StyleBase.MassingVertical;
             Architecte.Core.Placement.GrowthPolicy.Set(c, dto.GrowNaturally);
+            Architecte.Core.Layout.BasementParking.SetSetting(c, Clamp(dto.BasementParking, -1, Architecte.Core.Layout.BasementParking.MaxLevels));
 
             if (ulong.TryParse(dto.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
             {
@@ -592,11 +594,13 @@ namespace Architecte.Mod.Systems.UI
                         Households = l.Households,
                         Jobs = l.Jobs,
                         Triangles = l.Triangles,
+                        BasementParking = l.BasementParking,
                     })
                     .ToArray(),
                 Warnings = (p.Warnings ?? new List<string>()).ToArray(),
                 Error = "",
                 ParkingSpots = p.ParkingSpots,
+                BasementLevels = p.BasementLevels,
                 Image = p.ImageUrl ?? "",
             };
         }
