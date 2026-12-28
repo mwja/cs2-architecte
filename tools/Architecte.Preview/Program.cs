@@ -15,6 +15,20 @@ using Architecte.Preview;
 //   Architecte.Preview [outDir] [--obj] [--only <name-substring>]
 // Writes per sample: <name>_levels.png (L1/L3/L5 side by side), <name>_lods.png (LOD0..3 of the top level),
 // and with --obj: <name>_G<level>.obj/.mtl referencing the theme atlases (<theme>_albedo.png etc.).
+// Also: Architecte.Preview --write-designs <dir> [name-substring ...]  -> writes sample configs as library JSON.
+if (args.Length >= 2 && args[0] == "--write-designs")
+{
+    Directory.CreateDirectory(args[1]);
+    var filters = args.Skip(2).ToArray();
+    foreach (var (n, c) in Samples.All())
+    {
+        if (filters.Length > 0 && !filters.Any(f => n.Contains(f, StringComparison.OrdinalIgnoreCase))) continue;
+        c.Name = n.Replace('_', ' ');
+        File.WriteAllText(Path.Combine(args[1], c.Id + ".json"), BuildingConfigSerializer.ToJson(c));
+        Console.WriteLine($"wrote {c.Id}.json ({n})");
+    }
+    return;
+}
 var outDir = "preview-out";
 var writeObj = false;
 string? only = null;

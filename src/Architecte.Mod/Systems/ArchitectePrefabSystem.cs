@@ -10,6 +10,7 @@ using Architecte.Mod.Spike;
 using Colossal.IO.AssetDatabase;
 using Game;
 using Game.Companies;
+using Game.Economy;
 using Game.Prefabs;
 using Game.Zones;
 using Unity.Collections;
@@ -176,18 +177,25 @@ namespace Architecte.Mod.Systems
         {
             try
             {
-                float Avg(EntityQuery q, Func<Entity, float> get, out int n)
-                {
-                    n = 0; float sum = 0;
-                    using (var es = q.ToEntityArray(Allocator.Temp))
-                        foreach (var e in es) { var v = get(e); if (v > 0) { sum += v; n++; } }
-                    return n > 0 ? sum / n : 0f;
-                }
-                var com = Avg(m_ServiceCompanyQuery, e => EntityManager.GetComponentData<ServiceCompanyData>(e).m_MaxWorkersPerCell, out var nc);
-                var ind = Avg(m_ProcessQuery, e => EntityManager.GetComponentData<IndustrialProcessData>(e).m_MaxWorkersPerCell, out var ni);
-                if (com > 0) CompanyWorkers.Commercial = com;
-                if (ind > 0) { CompanyWorkers.Industrial = ind; CompanyWorkers.Office = ind; }
-                Mod.Log.Info($"[Architecte] TypicalMaxWorkersPerCell: commercial={CompanyWorkers.Commercial:0.###} (avg of {nc} service companies), industrial/office={CompanyWorkers.Industrial:0.###} (avg of {ni} process companies; office not separated yet)");
+                // The company prefabs' ECS data is still zero here (we run before PrefabInitializeSystem), so read
+                // the managed ServiceCompany / ProcessingCompany components instead. Office companies are the
+                // processing companies that produce immaterial goods.
+                float com = 0, ind = 0, off = 0; int nc = 0, ni = 0, no = 0;
+                using (var es = m_ServiceCompanyQuery.ToEntityArray(Allocator.Temp))
+                    foreach (var e in es)
+                        if (m_PrefabSystem.TryGetPrefab<PrefabBase>(e, out var p) && p.TryGet<Game.Prefabs.ServiceCompany>(out var sc) && sc.m_MaxWorkersPerCell > 0) { com += sc.m_MaxWorkersPerCell; nc++; }
+                using (var es = m_ProcessQuery.ToEntityArray(Allocator.Temp))
+                    foreach (var e in es)
+                    {
+                        if (!m_PrefabSystem.TryGetPrefab<PrefabBase>(e, out var p) || !p.TryGet<Game.Prefabs.ProcessingCompany>(out var pc) || pc.process.m_MaxWorkersPerCell <= 0) continue;
+                        var r = pc.process.m_Output.m_Resource;
+                        if (r == ResourceInEditor.Software || r == ResourceInEditor.Telecom || r == ResourceInEditor.Financial || r == ResourceInEditor.Media) { off += pc.process.m_MaxWorkersPerCell; no++; }
+                        else { ind += pc.process.m_MaxWorkersPerCell; ni++; }
+                    }
+                if (nc > 0) CompanyWorkers.Commercial = com / nc;
+                if (ni > 0) CompanyWorkers.Industrial = ind / ni;
+                if (no > 0) CompanyWorkers.Office = off / no;
+                Mod.Log.Info($"[Architecte] TypicalMaxWorkersPerCell: commercial={CompanyWorkers.Commercial:0.###} ({nc} service companies), industrial={CompanyWorkers.Industrial:0.###} ({ni} processing companies), office={CompanyWorkers.Office:0.###} ({no} office companies)");
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Could not read company workers per cell; using defaults"); }
         }

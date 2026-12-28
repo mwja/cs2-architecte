@@ -67,7 +67,25 @@ namespace Architecte.Mod.Prefabs
                         Prefab = zone, Entity = e, Name = zone.name, Slug = Slug(zone.name), Area = zone.m_AreaType, Office = zone.m_Office,
                         Theme = zone.TryGet<ThemeObject>(out var theme) && theme.m_Theme != null ? theme.m_Theme.name : "",
                     };
-                    if (em.HasComponent<ZonePropertiesData>(e)) { info.HasProps = true; info.Props = em.GetComponentData<ZonePropertiesData>(e); }
+                    // We run BEFORE PrefabInitializeSystem, so the zones' ECS data (ZonePropertiesData) is still all
+                    // zeros at boot (seen in-game 2026-12-28). Build it from the managed ZoneProperties component
+                    // exactly like ZoneProperties.Initialize does; fall back to ECS data if it's already filled.
+                    if (zone.TryGet<ZoneProperties>(out var zp))
+                    {
+                        info.HasProps = true;
+                        info.Props = new ZonePropertiesData
+                        {
+                            m_ScaleResidentials = zp.m_ScaleResidentials,
+                            m_ResidentialProperties = zp.m_ResidentialProperties,
+                            m_SpaceMultiplier = zp.m_SpaceMultiplier,
+                            m_FireHazardMultiplier = zp.m_FireHazardMultiplier,
+                            m_IgnoreLandValue = zp.m_IgnoreLandValue,
+                            m_AllowedSold = EconomyUtils.GetResources(zp.m_AllowedSold, Resource.NoResource),
+                            m_AllowedManufactured = EconomyUtils.GetResources(zp.m_AllowedManufactured, Resource.NoResource),
+                            m_AllowedStored = EconomyUtils.GetResources(zp.m_AllowedStored, Resource.NoResource),
+                        };
+                    }
+                    else if (em.HasComponent<ZonePropertiesData>(e)) { info.HasProps = true; info.Props = em.GetComponentData<ZonePropertiesData>(e); }
                     if (em.HasComponent<ZoneData>(e)) { info.HasZoneData = true; info.Data = em.GetComponentData<ZoneData>(e); }
                     Classify(info);
                     list.Add(info);
@@ -81,8 +99,8 @@ namespace Architecte.Mod.Prefabs
 
         private static void Classify(ZoneInfo z)
         {
-            if (!z.HasZoneData || !z.HasProps || z.Area == AreaType.None) { z.ClassifyNote = "(no zone data)"; return; }
-            try { z.GameDensity = PropertyUtils.GetZoneDensity(z.Data, z.Props); } catch { z.GameDensity = ZoneDensity.Low; }
+            if (!z.HasProps || z.Area == AreaType.None) { z.ClassifyNote = "(no zone data)"; return; }
+            z.GameDensity = GameDensityOf(z.Area, z.Office, z.Props);
 
             if (z.Area == AreaType.Residential)
             {
@@ -91,7 +109,26 @@ namespace Architecte.Mod.Prefabs
                 z.Kind = ZoneKind.Residential;
             }
             else if (z.Area == AreaType.Commercial) z.Kind = ZoneKind.Commercial;
-            else if (z.Area == AreaType.Industrial) z.Kind = z.Data.IsOffice() || z.Office ? ZoneKind.Office : ZoneKind.Industrial;
+            else if (z.Area == AreaType.Industrial) z.Kind = z.Office ? ZoneKind.Office : ZoneKind.Industrial;
+        }
+
+        /// <summary>Copy of PropertyUtils.GetZoneDensity (Game.Buildings) using the managed prefab fields, because
+        /// ZoneData/ZonePropertiesData aren't initialised yet when we register.</summary>
+        internal static ZoneDensity GameDensityOf(AreaType area, bool office, ZonePropertiesData p)
+        {
+            switch (area)
+            {
+                case AreaType.Residential:
+                    if (!p.m_ScaleResidentials) return ZoneDensity.Low;
+                    return p.m_ResidentialProperties < p.m_SpaceMultiplier ? ZoneDensity.Medium : ZoneDensity.High;
+                case AreaType.Commercial:
+                    return p.m_SpaceMultiplier > 1f ? ZoneDensity.High : ZoneDensity.Low;
+                case AreaType.Industrial:
+                    if (office) return p.m_SpaceMultiplier < 10f ? ZoneDensity.Low : ZoneDensity.High;
+                    return ZoneDensity.Low;
+                default:
+                    return ZoneDensity.Low;
+            }
         }
 
         /// <summary>Does this zone accept a design of the given kind/density?
