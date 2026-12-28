@@ -102,6 +102,37 @@ the run), `.infoSection`; after the simulation window `services.<id>.grid` for p
 production, transformer flow edges) and `services.powerSupply` (consumers on the same road supplied); summary
 step `services`. Building shots `service_<id>_*` are queued with the road shots.
 
+**AutoTest `services` in a populated city** (`AutoTestSystem.ServicesCity.cs`, `AutoTestServiceStats.cs`): with
+`"loadSave"` the services run happens in that save instead of on a new map (the save is only read: `saveLoadTest` is
+forced off, money and the unlimited flag are restored at the end).
+
+```json
+{ "loadSave": "Benchmark", "services": true, "serviceTypes": ["police", "fire", "clinic", "power-solar"],
+  "servicesMinutes": 10, "servicesSpeed": 3, "servicesSampleSeconds": 60, "servicesCityControls": true,
+  "servicesIgnite": true, "quitWhenDone": true }
+```
+
+Flow: densest 256 m cell by renters → per type a lot of road frontage near it (an empty lot within 600 m first,
+else the nearest lot whose buildings are all replaceable growables), lot = the template's (5×5 for the civic types)
+unless `servicesWidth`/`servicesDepth` are given → the player path (shortcut tile → ChooseLot → BuildDraft →
+LotSpawner, cost charged; same `services.<id>.*` steps as the new-map run, `.noZoning` now means "zoning unchanged")
+→ the vanilla template (PoliceStation02 / FireHouse01 / MedicalClinic02; not for power plants, they don't fit a
+block) on a lot ≥ 40 m from ours through LotSpawner with its sub-nets in the same frame (OwnerDefinition) →
+`servicesMinutes` REAL minutes at `servicesSpeed` (one in-game minute is ~182 simulation frames, under a real second
+at speed 3, so the window is in real minutes like `parkingMinutes`; every line also shows the game clock). Trackers
+are updated every 120 frames, one log line per station (ours / vanilla) every `servicesSampleSeconds`: efficiency and
+its low factors, workers/workplaces, vehicles (capacity, owned, parked, out, en route / at target / returning /
+extinguishing / transporting, distinct vehicles dispatched so far), requests assigned (ServiceDispatch +
+m_TargetRequest), jail (Occupant) and arrested aboard (Passenger), patients (Patient) and transported, electricity and
+water fulfilled/wanted, coverage (CoverageElement edges reached, ServiceCoverage of the service on the own road
+edge); plus a city line (crime scenes, buildings on fire, citizens needing an ambulance, crime around our police
+station). `servicesIgnite`: at a quarter of the window one vanilla growable 30–300 m from each fire station (and nearer
+to it than to the other one) gets a building-fire event (EventData archetype + PrefabRef + TargetElement, what
+FireHazardSystem.CreateFireEvent does). Steps `services.city.area`, `.<id>.lot`, `.<id>.controlLot`,
+`services.city.controls`, then per type `.workers` (> 0), `.efficiency` (> 0), `.dispatch` (police: ≥ 1 patrol car
+out; fire: ≥ 1 engine, or informational when no fire burned within 500 m; clinic: informational, warns when only the
+vanilla clinic dispatched), `.compare` (both trackers), `.grid` for plants; one aerial shot per station at the end.
+
 **uiTour** gets four more steps when `uiTourServices` (default true): `service_menu` (Police & Administration
 menu open with the Architecte tile), `service_shortcut` (panel preset to City service · Police station),
 `service_designer` (stats card), `service_built` (police station + inspector). Same ready/ack protocol.

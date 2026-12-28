@@ -41,6 +41,8 @@ namespace Architecte.Mod.Systems.AutoTest
             public string ConfigId = "";
             public Entity Prefab, Building;
             public int MoneyBefore;
+            /// <summary>Lot cells zoned before the build (0 on the test road; a city lot may already be zoned).</summary>
+            public int ZonedBefore;
             public bool Ok;
         }
 
@@ -62,7 +64,8 @@ namespace Architecte.Mod.Systems.AutoTest
         private bool m_ControlsStarted;
         private Entity m_ControlPrefab;
         private int m_ServiceIndex = -1, m_ServiceStage, m_ServiceFrames;
-        private bool m_ServicesDone, m_ServiceMoneyWasUnlimited;
+        private bool m_ServicesDone, m_ServiceMoneyWasUnlimited, m_ServiceMoneySaved;
+        private int m_ServiceMoneyOriginal;
         private RoadPlan m_ServiceRoad;
 
         private ServiceRun CurrentService => m_ServiceIndex >= 0 && m_ServiceIndex < m_Services.Count ? m_Services[m_ServiceIndex] : null;
@@ -85,9 +88,12 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             if (m_ServiceIndex < 0)
             {
-                m_ServiceRoad = m_Roads.LastOrDefault(r => r.Unzoned);
-                if (m_ServiceRoad == null) { m_Result.Step("services.road", false, "no unzoned test road was built"); FinishServices(); return; }
-                AutoTestRoads.ReadBlocks(EntityManager, m_ServiceRoad);
+                if (!m_ServicesInCity)
+                {
+                    m_ServiceRoad = m_Roads.LastOrDefault(r => r.Unzoned);
+                    if (m_ServiceRoad == null) { m_Result.Step("services.road", false, "no unzoned test road was built"); FinishServices(); return; }
+                    AutoTestRoads.ReadBlocks(EntityManager, m_ServiceRoad);
+                }
                 foreach (var id in m_Options.ServiceTypes)
                 {
                     var type = ServiceTypes.ById(id);
@@ -96,6 +102,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var lot = LotFor(id);
                     m_Services.Add(new ServiceRun { Type = type, W = lot.x, D = lot.y });
                 }
+                if (m_ServicesInCity) PlanCityServices(); // lots near the dense centre + the vanilla controls' lots
                 m_Tool = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
                 // Money: unlimited money hides the charge; make it limited for the run (restored at the end).
                 var city = World.GetOrCreateSystemManaged<CitySystem>().City;
@@ -103,6 +110,10 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     var m = EntityManager.GetComponentData<Game.City.PlayerMoney>(city);
                     m_ServiceMoneyWasUnlimited = m.m_Unlimited;
+                    var raw = m;
+                    raw.m_Unlimited = false; // PlayerMoney.money reads 2e9 while unlimited
+                    m_ServiceMoneyOriginal = raw.money;
+                    m_ServiceMoneySaved = true;
                     if (m.m_Unlimited) { m.m_Unlimited = false; EntityManager.SetComponentData(city, m); }
                     if (m.money < 10000000) { m.Add(10000000 - m.money); EntityManager.SetComponentData(city, m); }
                 }
@@ -147,11 +158,16 @@ namespace Architecte.Mod.Systems.AutoTest
             var s = CurrentService;
             if (s == null)
             {
+                if (m_ServicesInCity) { StartCityControls(); return; } // then the long simulation window (ServicesCity.cs)
                 if (!m_ControlsStarted && StartControls()) return;
                 ServicesSimulate();
                 return;
             }
-            if (!AutoTestRoads.TryAllocateUnzoned(EntityManager, m_ServiceRoad, s.W, s.D, out s.Block, out s.X0))
+            if (m_ServicesInCity)
+            {
+                if (s.Block == Entity.Null) { NextService(); return; } // no lot found (step already recorded)
+            }
+            else if (!AutoTestRoads.TryAllocateUnzoned(EntityManager, m_ServiceRoad, s.W, s.D, out s.Block, out s.X0))
             {
                 m_Result.Step($"services.{s.Type.Id}.lot", false, $"no free unzoned {s.W}x{s.D} lot on road#{m_ServiceRoad.Index}");
                 NextService();
@@ -189,6 +205,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_ServiceFrames++;
             var s = CurrentService;
             if (m_ServiceStage == 10) { TickServicesSimulate(); return; }
+            if (m_ServiceStage >= 30) { TickCityServices(); return; }
             if (m_ServiceStage >= 20) { TickControls(); return; }
             if (s == null) return;
             var main = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
@@ -332,7 +349,7 @@ namespace Architecte.Mod.Systems.AutoTest
             if (LotAnalyzer.TryReadGrid(EntityManager, s.Block, out _, out var grid))
                 for (var x = s.X0; x < s.X0 + s.W; x++)
                     for (var y = 0; y < s.D; y++) if (grid[x, y].Zone != 0) zoned++;
-            m_Result.Step($"services.{id}.noZoning", zoned == 0 && !uc, $"{zoned} lot cell(s) zoned (want 0); underConstruction={uc} (want false)");
+            m_Result.Step($"services.{id}.noZoning", zoned == s.ZonedBefore && !uc, $"{zoned} lot cell(s) zoned (want {s.ZonedBefore}: the build leaves the zoning as it was); underConstruction={uc} (want false)");
 
             var after = CityMoney();
             var charged = s.MoneyBefore - after;
@@ -340,7 +357,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
             var info = PrefabRegistry.TryGetByEntity(p, out var reg, out _) && reg.IsService;
             m_Result.Step($"services.{id}.infoSection", info, $"PrefabRegistry.TryGetByEntity -> {(info ? $"{reg.DesignId} service={reg.ServiceTypeId}" : "not found")} (what ArchitecteInfoSection keys on)");
-            s.Ok = dataOk && expectService && groupOk && road && zoned == 0 && charged == cost;
+            s.Ok = dataOk && expectService && groupOk && road && zoned == s.ZonedBefore && charged == cost;
             m_Result.Fact($"service.{id}", $"{m_PrefabSystem.GetPrefabName(p)} building {s.Building.Index}:{s.Building.Version} {f.Describe()}");
         }
 
@@ -507,11 +524,18 @@ namespace Architecte.Mod.Systems.AutoTest
             try
             {
                 var city = World.GetOrCreateSystemManaged<CitySystem>().City;
-                if (m_ServiceMoneyWasUnlimited && city != Entity.Null && EntityManager.HasComponent<Game.City.PlayerMoney>(city))
+                if (m_ServiceMoneySaved && city != Entity.Null && EntityManager.HasComponent<Game.City.PlayerMoney>(city))
                 {
+                    // Back to the city's own balance and unlimited setting (the run topped it up and made it limited).
                     var m = EntityManager.GetComponentData<Game.City.PlayerMoney>(city);
-                    m.m_Unlimited = true;
+                    var before = m.money;
+                    m.m_Unlimited = false;
+                    if (m.money > m_ServiceMoneyOriginal) m.Subtract(m.money - m_ServiceMoneyOriginal);
+                    else if (m.money < m_ServiceMoneyOriginal) m.Add(m_ServiceMoneyOriginal - m.money);
+                    m.m_Unlimited = m_ServiceMoneyWasUnlimited;
                     EntityManager.SetComponentData(city, m);
+                    m_ServiceMoneySaved = false;
+                    AutoTestResult.Info($"services: city money restored {before} -> {m.money} (original {m_ServiceMoneyOriginal}), unlimited={m.m_Unlimited}");
                 }
             }
             catch { /* best effort */ }
@@ -523,6 +547,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void QueueServiceShots()
         {
+            if (m_ServicesInCity) { QueueCityServiceShots(); return; }
             foreach (var s in m_Services) AddBuildingShots("service_" + s.Type.Id, s.Building);
         }
     }

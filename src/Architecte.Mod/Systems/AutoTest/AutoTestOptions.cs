@@ -126,6 +126,23 @@ namespace Architecte.Mod.Systems.AutoTest
         /// designer, the built police station with its inspector).</summary>
         public bool UiTourServices = true;
 
+        // ---- services in a populated city ("loadSave" + "services", AutoTestSystem.ServicesCity.cs)
+        /// <summary>Real minutes the simulation runs after the stations are placed (like parkingMinutes; one in-game
+        /// minute is only ~182 simulation frames, well under a real second at speed 3).</summary>
+        public float ServicesMinutes = 10f;
+        /// <summary>Game speed button 1..3 (selectedSpeed 1, 2, 4).</summary>
+        public int ServicesSpeed = 3;
+        /// <summary>Real seconds between logged samples (the trackers are updated every ~2 s regardless).</summary>
+        public float ServicesSampleSeconds = 60f;
+        /// <summary>Place the vanilla template of each civic type (PoliceStation02, FireHouse01, MedicalClinic02) next
+        /// to ours as a control.</summary>
+        public bool ServicesCityControls = true;
+        /// <summary>Start one building fire next to our fire station and one next to the vanilla control (the vanilla
+        /// fire-event path: an event entity of a Building fire prefab with a TargetElement) at a quarter of the run.</summary>
+        public bool ServicesIgnite = true;
+        /// <summary>servicesWidth/servicesDepth were given: in the city, use them instead of the template's lot.</summary>
+        public bool ServicesLotExplicit;
+
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
@@ -211,6 +228,12 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ServicesSimFrames = Math.Max(60, (int)(Num(root, "servicesSimFrames", o.ServicesSimFrames) ?? o.ServicesSimFrames));
                 o.ServicesControls = Bool(root, "servicesControls", o.ServicesControls);
                 o.ServicesControlPrefab = Str(root, "servicesControlPrefab") ?? o.ServicesControlPrefab;
+                o.ServicesLotExplicit = root["servicesWidth"] != null || root["servicesDepth"] != null;
+                o.ServicesMinutes = Math.Max(0f, Num(root, "servicesMinutes", o.ServicesMinutes) ?? o.ServicesMinutes);
+                o.ServicesSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "servicesSpeed", o.ServicesSpeed) ?? o.ServicesSpeed)));
+                o.ServicesSampleSeconds = Math.Max(5f, Num(root, "servicesSampleSeconds", o.ServicesSampleSeconds) ?? o.ServicesSampleSeconds);
+                o.ServicesCityControls = Bool(root, "servicesCityControls", o.ServicesCityControls);
+                o.ServicesIgnite = Bool(root, "servicesIgnite", o.ServicesIgnite);
                 o.UiTour = Bool(root, "uiTour", o.UiTour);
                 o.UiTourServices = Bool(root, "uiTourServices", o.UiTourServices);
                 o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
@@ -237,7 +260,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
             $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
-            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}') " +
+            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
             $"uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";

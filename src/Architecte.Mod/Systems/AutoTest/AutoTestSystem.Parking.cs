@@ -89,6 +89,7 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             if (m_PhaseFrames < 300 && !TimedOut(60f)) return; // paused by OnUpdate; let lanes/pathfind data settle
             m_Result.Step("parkSettle", true, $"paused; city buildings={CountBuildings(out _)}");
+            if (m_Options.Services) { StartServicesInCity(); return; } // city services instead of parking (ServicesCity.cs)
             Enter(Phase.ParkPlace);
         }
 
