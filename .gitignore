@@ -1,0 +1,9 @@
+bin/
+obj/
+artifacts/
+node_modules/
+src/Architecte.Mod/UI/build/
+preview-out/
+*.user
+.vs/
+.idea/

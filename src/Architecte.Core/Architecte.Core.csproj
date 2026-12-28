@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure C# core: NO references to Unity, Game.dll or Colossal.*. netstandard2.0 so the
+       net48 mod (Unity Mono) and the net8 test/preview projects can both load it. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>Architecte.Core</AssemblyName>
+    <RootNamespace>Architecte.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Architecte.Core.Tests" />
+  </ItemGroup>
+</Project>
