@@ -543,6 +543,15 @@ namespace Architecte.Mod.Systems.AutoTest
                 case 1:
                 {
                     var min = m_FirstShot ? m_Options.FirstShotMinFrames : m_Options.ShotMinFrames;
+                    // Hold the camera every frame: edge scrolling (mouse parked at a screen edge) or input
+                    // otherwise drifts it far from the subject while meshes stream in.
+                    var hold = GetCamera();
+                    if (hold != null)
+                    {
+                        hold.pivot = new Vector3(m_Shot.Pivot.x, m_Shot.Pivot.y, m_Shot.Pivot.z);
+                        hold.zoom = m_Shot.Zoom;
+                        hold.rotation = new Vector3(m_Shot.Pitch, m_Shot.Yaw, 0f);
+                    }
                     var streaming = m_BatchMeshSystem.loadingRemaining;
                     if (m_ShotFrames < min) return;
                     if (streaming > 0 && m_ShotFrames < min + m_Options.ShotMaxFrames) return;

@@ -45,7 +45,7 @@ namespace Architecte.Mod.Prefabs
         private static readonly Rule[] Rules =
         {
             new Rule(PropKind.TreeDeciduous, @"^(EU_|NA_)?(Oak|Linden|LondonPlane|Chestnut|Alder|Birch|Poplar|Hickory|Apple|Maple|Elm|Beech|Ash|Lime|Plane)\w*Tree\d+$|^CherryBlossom\d+$"),
-            new Rule(PropKind.TreeConifer, @"^(EU_|NA_)?(Pine|Spruce|Fir|Cypress|StonePine|Cedar|Larch)\w*\d+$", @"Palm|Pillar|Pier"),
+            new Rule(PropKind.TreeConifer, @"^(EU_|NA_)?(Pine|Spruce|Fir|Cypress|StonePine|Cedar|Larch)\w*\d+$", @"Palm|Pillar|Pier|Fire"),
             new Rule(PropKind.Shrub, @"^(GreenBushCity|FlowerBushCity|GreenBushWild|FlowerBushWild)\d+$"),
             new Rule(PropKind.Hedge, @"^HedgePiece(Low|High)\d+$"),
             new Rule(PropKind.Bench, @"^(GardenBench|ParkBench|Bench)\d+$"),
