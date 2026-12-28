@@ -95,3 +95,13 @@ concurrent builds don't trample each other's obj/ folders.
 4. Full integration: config → prefabs for L1–L5, save/load, level-ups.
 5. UI.
 6. Optional CC0 texture packs (source and licence recorded in `docs/ASSET_LICENSES.md`).
+
+## Long-term goal: service and utility buildings
+
+The user's direction (2026-12-28): beyond zoned growables, Architecte should eventually generate **service and utility buildings**: power production, water and sewage, police, fire, and later others (health, education, ...).
+
+Design implications to respect now, so this stays possible:
+- **Keep the core prefab-kind agnostic.** Layout, massing, meshing, textures and LODs must not assume "zoned growable". The zone/density/level/stats parts are one *profile*. A service profile would replace them with a capacity/role description.
+- **Game layer: clone function from a vanilla template.** A service building takes its functional components (e.g. PowerPlant / WaterPumpingStation / PoliceStation / FireStation data, service coverage, upkeep, pollution, vehicles) from a chosen vanilla prefab, scaled to our footprint. It is placed as a normal (non-spawnable) building through the toolbar or our tool, not grown from zones.
+- **Site elements become functional:** road and parking cells become vehicle bays and garages, plus spawn locations for service vehicles (fire engines, police cars). The SiteLanes and invisible-net work should be reusable for that.
+- **Upgrades/extensions** (vanilla service building upgrades) map to optional extra volumes.
