@@ -50,7 +50,7 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             m_Result.Step("buildNew.lot", true, $"road#{m_NewRoad.Index} {AutoTestRoads.DescribeBlock(EntityManager, m_NewBlock)} x{m_NewX0}+{w} depth {d}, all lot cells unzoned");
             m_Tool = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
-            World.GetOrCreateSystemManaged<ArchitecteUISystem>(); // exists anyway; the panel doesn't need to be open
+            World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(true); // the tool ends while the panel is closed
             m_Tool.ActivateNew();
             Enter(Phase.BuildNewChoose);
         }
@@ -141,6 +141,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     m_Result.Step("buildNew.zoned", visible > 0 && zoned == visible && behind == 0, $"{zoned}/{visible} visible lot cell(s) zoned '{m_NewVariant.ZoneName}' (ZoneType {zoneType.m_Index}); {behind} cell(s) behind the lot got a zone (want 0)");
                     m_Result.Step("buildNew.toolBackToPicking", m_Tool.Phase == BuildToolPhase.Picking && m_Tool.MessageKey == "Build.Msg.Built", $"phase={m_Tool.Phase} message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
                     m_Tool.Deactivate();
+                    World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
                     if (uc)
                     {
                         var c = EntityManager.GetComponentData<UnderConstruction>(m_NewBuilding);

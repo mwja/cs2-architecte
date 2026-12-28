@@ -145,6 +145,9 @@ namespace Architecte.Mod.Systems.UI
 
         public bool IsPanelOpen => _panelOpen.Value;
 
+        /// <summary>AutoTest: open/close the panel as the player would (the build tool ends while it's closed).</summary>
+        public void SetPanelOpenForTest(bool open) => _panelOpen.Value = open;
+
         /// <summary>A lot was locked for a new building: the draft becomes a fresh, unsaved design of exactly that
         /// size. Zone / density / style / massing / growth carry over from the previous draft (the player's last
         /// choices) unless the lot is already zoned with a zone Architecte knows. Painted cells carry over too

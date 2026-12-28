@@ -5,6 +5,7 @@ using Architecte.Core.Placement;
 using Architecte.Mod.Library;
 using Architecte.Mod.Prefabs;
 using Architecte.Mod.Systems.Placement;
+using Architecte.Mod.Systems.UI;
 using Game.Buildings;
 using Game.Common;
 using Game.Objects;
@@ -293,6 +294,7 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             AutoTestResult.Info($"buildTool: lot for {m_BuildVariant.DesignId} on road#{road.Index} {AutoTestRoads.DescribeBlock(EntityManager, m_BuildBlock)} x{m_BuildX0}+{m_BuildW}");
             m_Tool = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
+            World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(true); // the tool ends while the panel is closed
             m_Tool.Activate();
             Enter(Phase.BuildToolChoose);
         }
