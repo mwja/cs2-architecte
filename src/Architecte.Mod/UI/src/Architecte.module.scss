@@ -468,9 +468,18 @@ $cellMargin: 2rem;
   justify-content: center;
   &:first-child { margin-right: 2rem; }
 }
-.segmentSelected {
-  background-color: var(--accentColorNormal, #3d8dd6) !important;
-  color: var(--textColor, white) !important;
+// Explicit colours: in-game the vanilla "selected" flat button looked like the unselected one.
+.segment.segmentSelected {
+  background-color: rgba(76, 178, 238, 1) !important;
+  color: rgba(255, 255, 255, 1) !important;
+  font-weight: bold;
+  border: 2rem solid rgba(76, 178, 238, 1);
+}
+.segment.segmentIdle {
+  background-color: rgba(0, 0, 0, 0.15) !important;
+  color: rgba(255, 255, 255, 0.55) !important;
+  border: 2rem solid rgba(255, 255, 255, 0.18);
+  &:hover { background-color: rgba(76, 178, 238, 0.25) !important; color: rgba(255, 255, 255, 0.9) !important; }
 }
 .pickerCol {
   flex: 1 1 0;

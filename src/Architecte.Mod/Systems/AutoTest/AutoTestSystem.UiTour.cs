@@ -273,7 +273,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Tour.Add(new TourStep
             {
                 Name = "designer",
-                Shows = "lot locked (blue) on the map; the designer: steps 2, lot line + Change lot, name, painted grid (buildings, courtyard, garden, parking), preview image + L1/L3/L5 stats, zone/density/style pickers, More options closed, Build button; tool options 'Lot WxD'",
+                Shows = "lot locked (blue) on the map; the designer: steps 2, lot line + Change lot, name, painted grid (buildings, courtyard, garden, parking), preview image + L1/L3/L5 stats, zone/density/style pickers, Parking Surface/Underground toggle, More options closed, Build button; tool options 'Lot WxD'",
                 Ui = "tab=new",
                 Apply = f =>
                 {
@@ -302,7 +302,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Tour.Add(new TourStep
             {
                 Name = "designer_more_options",
-                Shows = "the designer with 'More options' open (seed, growth, basement parking select, levels strip, warnings), scrolled to it if Gameface allows",
+                Shows = "the designer with 'More options' open (seed, growth, levels strip), scrolled to it if Gameface allows",
                 Ui = "tab=new;open=more",
                 Pose = lotPose,
                 Ready = () => m_Tool.Phase == BuildToolPhase.Editing && !m_TourUi.PreviewPendingForTest,
@@ -485,7 +485,7 @@ namespace Architecte.Mod.Systems.AutoTest
             return true;
         }
 
-        /// <summary>Front row built; the back row parking/garden; courtyard in the middle (inner columns).</summary>
+        /// <summary>Front row built; the back row plaza/garden (no surface parking: res medium defaults to Underground); courtyard in the middle.</summary>
         private static CellFunction[] TourCells(int w, int d)
         {
             var cells = new CellFunction[w * d];
@@ -494,7 +494,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     CellFunction fn;
                     if (z == 0) fn = CellFunction.Building;
-                    else if (z == d - 1 && d >= 3) fn = x % 2 == 0 ? CellFunction.Parking : CellFunction.Garden;
+                    else if (z == d - 1 && d >= 3) fn = x % 2 == 0 ? CellFunction.Plaza : CellFunction.Garden;
                     else fn = (x == 0 || x == w - 1 || w < 3) ? CellFunction.Building : CellFunction.Courtyard;
                     cells[z * w + x] = fn;
                 }

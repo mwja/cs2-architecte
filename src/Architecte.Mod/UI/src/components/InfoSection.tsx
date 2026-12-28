@@ -1,7 +1,10 @@
 // "Architecte" section of the game's selected-info panel (the inspector) for our buildings.
 // C# side: src/Architecte.Mod/Systems/UI/ArchitecteInfoSection.cs. The game renders a section through the
 // component registered under the C# section's type full name (the "__Type" of the JSON it writes).
-import { Button, InfoRow, InfoSection, Tooltip } from "cs2/ui";
+// cs2/ui exports these as PanelSection / PanelSectionRow at runtime; the bare InfoSection/InfoRow names in
+// ui.d.ts type-check but are undefined in the game (React error #130 took the whole game UI down).
+import { Button, PanelSection as InfoSection, PanelSectionRow as InfoRow, Tooltip } from "cs2/ui";
+import { Component, ReactNode } from "react";
 import { editDesignFromInfo } from "bindings";
 import { useT } from "l10n";
 import styles from "./InfoSection.module.scss";
@@ -52,7 +55,19 @@ export const ArchitecteInfoSectionView = (p: ArchitecteInfoSectionProps) => {
 
 /** moduleRegistry.extend callback for SELECTED_INFO_SECTIONS' "selectedInfoSectionComponents" (a type-name →
  * component map, not a component). */
+class SectionGuard extends Component<{ children?: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.error("[Architecte] info section failed", e); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+/** Never let our section take down the game's whole UI: render it inside an error boundary. */
+const GuardedArchitecteInfoSection = (p: ArchitecteInfoSectionProps) => (
+  <SectionGuard><ArchitecteInfoSectionView {...p} /></SectionGuard>
+);
+
 export const addArchitecteInfoSection = (components: any) => {
-  components[ARCHITECTE_INFO_SECTION] = ArchitecteInfoSectionView;
+  components[ARCHITECTE_INFO_SECTION] = GuardedArchitecteInfoSection;
   return components;
 };

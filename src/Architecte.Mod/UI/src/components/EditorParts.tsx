@@ -137,8 +137,7 @@ export const ParkingPicker = ({ m }: { m: EditorModel }) => {
     <Tooltip tooltip={tooltip}>
       <Button
         variant="flat"
-        selected={mode === value}
-        className={classNames(styles.segment, mode === value && styles.segmentSelected)}
+        className={classNames(styles.segment, mode === value ? styles.segmentSelected : styles.segmentIdle)}
         onSelect={() => setParking(value)}
       >
         {label}
