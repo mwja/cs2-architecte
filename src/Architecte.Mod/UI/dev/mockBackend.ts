@@ -23,7 +23,7 @@ const publishLibrary = () =>
   mockSet(
     G,
     "Designs",
-    [...library.values()].map<DesignSummaryDto>((d) => ({ Id: d.Id, Name: d.Name, Width: d.Width, Depth: d.Depth, Zone: d.Zone, Density: d.Density, StyleId: d.StyleId }))
+    [...library.values()].map<DesignSummaryDto>((d) => ({ Id: d.Id, Name: d.Name, Width: d.Width, Depth: d.Depth, Zone: d.Zone, Density: d.Density, StyleId: d.StyleId, Thumb: "mock-thumb.png" }))
   );
 
 function preview(d: DraftDto): PreviewDto {
@@ -34,7 +34,7 @@ function preview(d: DraftDto): PreviewDto {
     const floors = (d.Density + 1) * 2 + L;
     return { Level: L, HeightMeters: floors * 3.2, Floors: floors, Households: d.Zone === 0 ? built * floors * 2 : 0, Jobs: d.Zone === 0 ? 0 : built * floors * 3, Triangles: 800 + built * floors * 40 };
   });
-  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "" };
+  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", Image: "mock-preview.png" };
 }
 
 export function startMockBackend() {
@@ -47,6 +47,8 @@ export function startMockBackend() {
     { Id: "metro-terrace", Name: "Metro terrace", MassingToggle: true },
   ]);
   publishDraft(blank(), false);
+  library.set("demo_podium", { ...blank(), Id: "demo_podium", Name: "Downtown offices", Width: 6, Depth: 4, Zone: 3, Density: 2, StyleId: "metro-podium" });
+  library.set("demo_terrace", { ...blank(), Id: "demo_terrace", Name: "Terrace flats", Width: 6, Depth: 4, Zone: 0, Density: 2, StyleId: "metro-terrace" });
   publishLibrary();
   mockOnTrigger(G, "TogglePanel", () => mockSet(G, "PanelOpen", true));
   mockOnTrigger(G, "SetPanelOpen", (o: boolean) => mockSet(G, "PanelOpen", o));

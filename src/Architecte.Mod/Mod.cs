@@ -62,6 +62,7 @@ namespace Architecte.Mod
             }
 
             GameManager.instance.onWorldReady += OnWorldReady;
+            Assets.DesignThumbnails.RegisterHost();
 
             try
             {

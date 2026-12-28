@@ -1,3 +1,4 @@
+using Architecte.Core.Preview;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -105,15 +106,4 @@ static string Layout(GeneratedBuilding b)
 }
 
 static void RenderRow(string path, List<MeshData> meshes, TextureImage albedo, float lotW, float lotD, float gap)
-{
-    var step = lotW + gap;
-    var r = new SoftwareRenderer(360 * meshes.Count, 480);
-    var max = new Vec3(0, 0, 0);
-    foreach (var m in meshes) { var (_, mx) = m.Bounds(); max = Vec3.Max(max, mx); }
-    var totalW = step * meshes.Count - gap;
-    r.FrameBounds(new Vec3(0, 0, 0), new Vec3(totalW, System.Math.Max(max.Y, 8f), lotD));
-    r.DrawGround(-30, -30, totalW + 30, lotD + 30, new Rgba32(120, 128, 110));
-    for (var i = 0; i < meshes.Count; i++)
-        r.Draw(meshes[i], albedo, new Vec3(i * step, 0, 0));
-    PngWriter.WriteFile(r.Resolve(), path);
-}
+    => PngWriter.WriteFile(ThumbnailRenderer.RenderRow(meshes, albedo, lotW, lotD, gap, 360 * meshes.Count, 480), path);

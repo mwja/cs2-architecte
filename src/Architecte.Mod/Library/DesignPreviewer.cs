@@ -47,6 +47,7 @@ namespace Architecte.Mod.Library
                     if (zone != null && zone.HasZoneData && zone.Data.m_MaxHeight > 0 && g.HeightMeters > zone.Data.m_MaxHeight)
                         p.Warnings.Add($"Level {level} is {g.HeightMeters:0.#} m tall, above the zone's height limit ({zone.Data.m_MaxHeight} m).");
                 }
+                if (Assets.DesignThumbnails.WriteDraft(gen)) p.ImageUrl = Assets.DesignThumbnails.DraftUrl;
                 foreach (var issue in gen.LayoutIssues) p.Warnings.Add($"{issue.Severity}: {issue.Message}");
             }
             catch (Exception e)

@@ -40,6 +40,8 @@ namespace Architecte.Mod.Systems.UI
         public LevelPreviewDto[] Levels { get; set; } = new LevelPreviewDto[0];
         public string[] Warnings { get; set; } = new string[0];
         public string Error { get; set; } = "";
+        /// <summary>coui:// URL of the rendered draft (geometry levels side by side), "" when none.</summary>
+        public string Image { get; set; } = "";
     }
 
     public sealed class DesignSummaryDto
@@ -50,6 +52,8 @@ namespace Architecte.Mod.Systems.UI
         public int Depth { get; set; }
         public int Zone { get; set; }
         public int Density { get; set; }
+        /// <summary>coui:// URL of the card image (L1/L3/L5), "" until the design has been registered once.</summary>
+        public string Thumb { get; set; } = "";
         public string StyleId { get; set; } = "";
     }
 

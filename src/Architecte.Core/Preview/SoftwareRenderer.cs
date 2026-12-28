@@ -4,7 +4,7 @@ using Architecte.Core.Geometry;
 using Architecte.Core.Math;
 using Architecte.Core.Textures;
 
-namespace Architecte.Preview
+namespace Architecte.Core.Preview
 {
     /// <summary>Tiny CPU rasteriser for visual checks without a 3D viewer: perspective camera, z-buffer,
     /// back-face culling (core winding: Cross(b-a, c-a) is outward), perspective-correct albedo sampling,

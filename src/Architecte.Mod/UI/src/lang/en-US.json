@@ -38,6 +38,8 @@
   "Style.vanilla": "Vanilla",
   "Style.metro-podium": "Metro podium",
   "Style.metro-terrace": "Metro terrace",
+  "Section.Preview": "Preview",
+  "PreviewNone": "No preview yet.",
   "Massing": "Massing",
   "Massing.Stepped.metro-podium": "Podium + towers",
   "Massing.Stepped.metro-terrace": "Terraced setbacks",

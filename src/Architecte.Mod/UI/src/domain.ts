@@ -70,6 +70,8 @@ export interface PreviewDto {
   Warnings: string[];
   /** Non-empty when the previewer threw. */
   Error: string;
+  /** coui:// URL of the rendered draft (geometry levels side by side), "" when none. */
+  Image: string;
 }
 
 export interface DesignSummaryDto {
@@ -80,6 +82,8 @@ export interface DesignSummaryDto {
   Zone: number;
   Density: number;
   StyleId: string;
+  /** coui:// URL of the card image (L1/L3/L5), "" until the design has been registered once. */
+  Thumb: string;
 }
 
 export interface StyleDto {

@@ -73,6 +73,8 @@ namespace Architecte.Mod.Systems.UI
             base.OnDestroy();
         }
 
+        private int _thumbGeneration = -1;
+
         protected override void OnUpdate()
         {
             // Services may be registered (or replaced) after this system is created.
@@ -104,6 +106,12 @@ namespace Architecte.Mod.Systems.UI
             if (!_stylesPublished || !ReferenceEquals(_styleProvider, ArchitecteServices.StyleProvider))
             {
                 PublishStyles();
+            }
+
+            if (_thumbGeneration != Assets.DesignThumbnails.Generation)
+            {
+                _thumbGeneration = Assets.DesignThumbnails.Generation;
+                _designsDirty = true; // new card images after (re)registration
             }
 
             if (_designsDirty)
@@ -191,6 +199,7 @@ namespace Architecte.Mod.Systems.UI
             }
 
             library.Delete(id);
+            Assets.DesignThumbnails.Delete(id);
             _designsDirty = true;
             if (_working.Id == id)
             {
@@ -350,6 +359,7 @@ namespace Architecte.Mod.Systems.UI
                     Zone = (int)d.Zone,
                     Density = (int)d.Density,
                     StyleId = d.StyleId,
+                    Thumb = Assets.DesignThumbnails.CardUrl(d.Id),
                 })
                 .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(d => d.Id, StringComparer.Ordinal)
@@ -510,6 +520,7 @@ namespace Architecte.Mod.Systems.UI
                     .ToArray(),
                 Warnings = (p.Warnings ?? new List<string>()).ToArray(),
                 Error = "",
+                Image = p.ImageUrl ?? "",
             };
         }
 

@@ -173,6 +173,14 @@ const Editor = () => {
         )}
       </Section>
 
+      <Section title={t("Section.Preview")}>
+        {preview?.Image ? (
+          <img className={styles.previewImage} src={preview.Image} />
+        ) : (
+          <div className={styles.dim}>{t("PreviewNone")}</div>
+        )}
+      </Section>
+
       <Section title={t("Section.Levels")}>
         <LevelsStrip levels={preview?.Levels ?? []} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />
       </Section>

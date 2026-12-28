@@ -94,6 +94,7 @@ namespace Architecte.Mod.Prefabs
             var sw = Stopwatch.StartNew();
             var gen = Generator.Generate(cfg, Options(cfg, zones[0], meshes: true, lods: true));
             r.GenerateMs = sw.ElapsedMilliseconds;
+            DesignThumbnails.Write(cfg, gen);
 
             sw.Restart();
             var surface = ThemeAssets.GetSurface(gen.TextureThemeId, cfg.StyleOptions != null && cfg.StyleOptions.TryGetValue(ThemeAssets.VariantOption, out var mv) ? mv : "");
@@ -149,6 +150,7 @@ namespace Architecte.Mod.Prefabs
                     if (prefab == null)
                     {
                         prefab = Systems.ArchitectePrefabSystem.CreateBuildingPrefab(RegisteredDesign.PrefabName(variantId, level), zone.Prefab, (byte)level, cfg.Width, cfg.Depth, render);
+                        SetIcon(prefab, cfg.Id);
                         ApplyProperties(prefab, zone, st);
                         if (!prefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");
                         design.Levels[level - 1] = prefab;
@@ -157,6 +159,7 @@ namespace Architecte.Mod.Prefabs
                     else
                     {
                         prefab.m_Meshes = new[] { new ObjectMeshInfo { m_Mesh = render, m_Position = float3.zero, m_Rotation = quaternion.identity } };
+                        SetIcon(prefab, cfg.Id);
                         ApplyProperties(prefab, zone, st);
                         r.ToUpdate.Add(prefab);
                         r.Updated++;
@@ -187,6 +190,13 @@ namespace Architecte.Mod.Prefabs
         /// lists so level-up's "identical resources" check still matches vanilla, and set the counts from core
         /// stats. NOTE: the game uses BuildingProperties.m_ResidentialProperties VERBATIM (no level/lot scale),
         /// so it gets the final household count (BuildingStats.Households), not BuildingStats.ResidentialProperties.</summary>
+        /// <summary>Prefab icon = the design's thumbnail (shown by the info panel and any asset menu).</summary>
+        private static void SetIcon(BuildingPrefab prefab, string id)
+        {
+            if (!prefab.TryGet<UIObject>(out var ui)) ui = prefab.AddComponent<UIObject>();
+            ui.m_Icon = DesignThumbnails.IconUrl(id);
+        }
+
         private static void ApplyProperties(BuildingPrefab prefab, ZoneInfo zone, BuildingStats st)
         {
             if (!zone.Prefab.TryGet<ZoneProperties>(out var zp)) return; // keep zone-derived data

@@ -14,6 +14,9 @@ export const LibraryList = ({ designs, currentId, styleName }: { designs: Design
     <div className={styles.library}>
       {designs.map((d) => (
         <div key={d.Id} className={classNames(styles.libraryRow, d.Id === currentId && styles.libraryRowSelected)}>
+          <div className={styles.libraryThumb} onClick={() => editDesign(d.Id)}>
+            {d.Thumb ? <img src={d.Thumb} /> : <div className={styles.libraryThumbEmpty} />}
+          </div>
           <div className={styles.libraryMain} onClick={() => editDesign(d.Id)}>
             <div className={styles.libraryName}>{d.Name || t("NamePlaceholder")}</div>
             <div className={styles.dim}>
