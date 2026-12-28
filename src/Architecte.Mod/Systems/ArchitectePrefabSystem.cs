@@ -60,6 +60,7 @@ namespace Architecte.Mod.Systems
                 All = new[] { ComponentType.ReadOnly<IndustrialProcessData>(), ComponentType.ReadOnly<PrefabData>() },
                 None = new[] { ComponentType.ReadOnly<ServiceCompanyData>() },
             });
+            SiteLaneBuilder.ReadAutoTestFlagEarly(); // before AutoTestSystem arms and renames autotest.json (runOnce)
             Mod.Log.Info("[Architecte] PrefabSystem created (waiting for onWorldReady)");
         }
 
@@ -132,8 +133,8 @@ namespace Architecte.Mod.Systems
             Mod.Log.Info(sb.ToString());
             LogZoneMapping(zones);
             ReadCompanyWorkers();
-            SiteLaneBuilder.Enabled = (Mod.Settings != null && Mod.Settings.SiteLanes) || AutoTest.AutoTestOptions.WantsSiteLanes();
-            Mod.Log.Info($"[Architecte] Site lanes (road/parking cells -> game lanes): {(SiteLaneBuilder.Enabled ? "ON" : "off")}");
+            SiteLaneBuilder.Enabled = (Mod.Settings != null && Mod.Settings.SiteLanes) || SiteLaneBuilder.AutoTestWanted || AutoTest.AutoTestOptions.WantsSiteLanes();
+            Mod.Log.Info($"[Architecte] Site lanes (road/parking cells -> sub-nets + parking lanes): {(SiteLaneBuilder.Enabled ? "ON" : "off")} (setting={(Mod.Settings != null && Mod.Settings.SiteLanes)}, autotest={SiteLaneBuilder.AutoTestWanted})");
             try { LaneCatalog.Read(EntityManager, m_PrefabSystem, logDiagnostics: true); }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading lane prefabs failed; site lanes disabled"); }
 
