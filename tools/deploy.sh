@@ -5,6 +5,9 @@
 #   tools/deploy.sh --no-ui     stage without the Gameface UI files (Architecte.mjs/.css/images)
 #   tools/deploy.sh --install   also copy the staged folder into the game's local Mods folder.
 #                               Refuses while Cities: Skylines II is running. Ask the player first.
+#   tools/deploy.sh --uninstall remove Mods/Architecte again (designs in ModsData/Architecte are kept).
+#                               Refuses while the game is running.
+# The mod is also dormant outside the "Mod Test" playset (see src/Architecte.Mod/PlaysetGate.cs).
 #
 # Local mod layout (same as RemoveStartingRoads): <Mods>/Architecte/{Architecte.dll, Architecte.Core.dll,
 # [Architecte.mjs, Architecte.css, images/]}. The game loads every DLL in the folder (the core as a reference).
@@ -17,17 +20,26 @@ STAGE="$ROOT/artifacts/deploy/Architecte"
 MODS_DIR="${CS2_MODS_DIR:-$HOME/.local/share/Steam/steamapps/compatdata/949230/pfx/drive_c/users/steamuser/AppData/LocalLow/Colossal Order/Cities Skylines II/Mods}"
 
 INSTALL=0
+UNINSTALL=0
 WITH_UI=1
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL=1 ;;
+    --uninstall) UNINSTALL=1 ;;
     --no-ui) WITH_UI=0 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
 
 game_running() { pgrep -f -i 'Cities2' >/dev/null 2>&1; }
+
+if [[ $UNINSTALL -eq 1 ]]; then
+  if game_running; then echo "Cities: Skylines II is running: refusing to uninstall. Close the game first." >&2; exit 1; fi
+  TARGET="$MODS_DIR/Architecte"
+  if [[ -d "$TARGET" ]]; then rm -rf "$TARGET"; echo "Removed $TARGET (designs in ModsData/Architecte kept)."; else echo "Not installed: $TARGET"; fi
+  exit 0
+fi
 
 # Check up front too, so an --install run fails before spending time on the build.
 if [[ $INSTALL -eq 1 ]] && game_running; then

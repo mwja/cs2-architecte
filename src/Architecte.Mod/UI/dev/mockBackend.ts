@@ -38,6 +38,7 @@ function preview(d: DraftDto): PreviewDto {
 }
 
 export function startMockBackend() {
+  mockSet(G, "Active", true);
   mockSet(G, "Ready", true);
   mockSet(G, "PanelOpen", true);
   mockSet(G, "Styles", [

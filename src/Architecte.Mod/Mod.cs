@@ -34,9 +34,20 @@ namespace Architecte.Mod
             Log.Info("[Architecte] Status: " + status);
         }
 
+        /// <summary>False when the active playset isn't an allowed one: the mod then registers nothing at all.</summary>
+        public static bool Active { get; private set; }
+
         public void OnLoad(UpdateSystem updateSystem)
         {
             Log.Info($"[Architecte] Loading {typeof(Mod).Assembly.GetName().Version} (core {typeof(Architecte.Core.Config.BuildingConfig).Assembly.GetName().Version})");
+            Active = PlaysetGate.IsAllowed(out var gateReason);
+            if (!Active)
+            {
+                // Dormant: no systems, no prefabs, no settings page, no UI button (the UI hides itself without the C# bindings).
+                Log.Info("[Architecte] Dormant in this playset: " + gateReason);
+                return;
+            }
+            Log.Info("[Architecte] Active: " + gateReason);
             try
             {
                 Settings = new Setting(this);
