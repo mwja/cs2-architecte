@@ -335,6 +335,7 @@ namespace Architecte.Mod.Systems
                         sb.Append($"\n        vectors: {string.Join(", ", info.Vectors.Select(kv => kv.Key + "=" + kv.Value))}");
                         sb.Append($"\n        colors: {string.Join(", ", info.Colors.Select(kv => kv.Key + "=" + kv.Value))}");
                         if (main == null && vt) main = s;
+                        WindowAssets.Consider(s, best.name);
                     }
                     Mod.Log.Info(sb.ToString());
                     if (main == null) main = render.GetSurfaceAsset(0);
@@ -342,6 +343,7 @@ namespace Architecte.Mod.Systems
                     {
                         var t = SurfaceTemplate.FromVanilla(main, best.name);
                         LogTemplateMaterial(t.Hash);
+                        LogTemplateMaterial(WindowAssets.WindowsTemplateHash);
                         return t;
                     }
                 }
@@ -380,6 +382,11 @@ namespace Architecte.Mod.Systems
                 if (mat == null) { Mod.Log.Warn($"[Architecte] Template {hash}: no material"); return; }
                 var sb = new StringBuilder($"[Architecte] Template {hash} '{mat.name}' shader='{mat.shader?.name}' keywords=[{string.Join(",", mat.shaderKeywords)}]");
                 sb.Append($"\n    texture properties: [{string.Join(", ", mat.GetTexturePropertyNames())}]");
+                // Template defaults of the material scalars (surfaces without floats use these).
+                var defaults = new List<string>();
+                foreach (var p in new[] { "_Smoothness", "_Metallic", "_CoatStrength", "_Porosity", "_Wetness" })
+                    if (mat.HasProperty(p)) defaults.Add($"{p}={mat.GetFloat(p)}");
+                sb.Append($"\n    float defaults: {string.Join(", ", defaults)}");
                 var shader = mat.shader;
                 if (shader != null)
                 {

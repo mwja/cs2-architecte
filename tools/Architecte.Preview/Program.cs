@@ -32,10 +32,14 @@ if (args.Length >= 2 && args[0] == "--write-designs")
 }
 var outDir = "preview-out";
 var writeObj = false;
+var closeup = false;
+var glassTint = false;
 string? only = null;
 for (var i = 0; i < args.Length; i++)
 {
     if (args[i] == "--obj") writeObj = true;
+    else if (args[i] == "--closeup") closeup = true;
+    else if (args[i] == "--glass") glassTint = true;
     else if (args[i] == "--only" && i + 1 < args.Length) only = args[++i];
     else outDir = args[i];
 }
@@ -86,6 +90,22 @@ foreach (var (name, cfg) in Samples.All())
     var lods = new List<MeshData> { top.Lod0! }; lods.AddRange(top.Lods);
     RenderRow(Path.Combine(outDir, $"{name}_lods.png"), lods, tex.Albedo, lotW, lotD, gap);
     RenderProps(Path.Combine(outDir, $"{name}_props.png"), b, tex.Albedo, lotW, lotD, gap);
+
+    if (closeup)
+    {
+        // Close view of the front-left corner of the top level (LOD0), sun from the front-right.
+        var m = top.Lod0!;
+        var (mn, mx) = m.Bounds();
+        var r = new Architecte.Core.Preview.SoftwareRenderer(1400, 1000, 2);
+        if (glassTint) r.GlassTint = new Vec3(0.55f, 1.25f, 1.6f);
+        var h = System.Math.Min(mx.Y, 14f);
+        var target = new Vec3(mn.X + System.Math.Min(6f, (mx.X - mn.X) * 0.35f), h * 0.45f, mn.Z);
+        var eye = target + new Vec3(-9f, 4.5f, -13f);
+        r.LookAt(eye, target, 50f);
+        r.DrawGround(mn.X - 30, mn.Z - 30, mx.X + 30, mx.Z + 30, ThumbnailRenderer.GroundColour);
+        r.Draw(m, tex.Albedo, Vec3.Zero);
+        PngWriter.WriteFile(r.Resolve(), Path.Combine(outDir, $"{name}_closeup.png"));
+    }
 
     if (writeObj)
         foreach (var g in geoms)

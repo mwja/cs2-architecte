@@ -32,7 +32,10 @@ namespace Architecte.Core.Geometry
         /// stay aligned between storeys; where occluders hide part of a storey only the visible pieces of each
         /// bay are emitted, mapped to the matching part of the tile. Storeys are split at occluder tops and
         /// bottoms so a partially covered storey is cut exactly. Returns the number of quads emitted.</summary>
-        public static int Build(MeshBuilder mb, WallFace face, IReadOnlyList<Storey> storeys, FacadeTileSelector select, IReadOnlyList<FaceOccluder>? occluders = null)
+        /// <remarks>With a <paramref name="relief"/> context, bays that are fully visible (whole bay, whole storey, not a
+        /// squeezed narrow face) and whose tile has an opening are built by <see cref="FacadeRelief"/> instead.</remarks>
+        public static int Build(MeshBuilder mb, WallFace face, IReadOnlyList<Storey> storeys, FacadeTileSelector select, IReadOnlyList<FaceOccluder>? occluders = null,
+            ReliefContext? relief = null)
         {
             var quads = 0;
             var L = face.Length;
@@ -81,6 +84,13 @@ namespace Architecte.Core.Geometry
                             if (b - a <= Intervals.Eps) continue;
                             float s0 = sOff + sSpan * (a - b0) / (b1 - b0), s1 = sOff + sSpan * (b - b0) / (b1 - b0);
                             var kind = select(st.Index, i, n);
+                            if (relief != null && sSpan >= 1f && a <= b0 + Intervals.Eps && b >= b1 - Intervals.Eps
+                                && y0 <= st.Y0 + Intervals.Eps && y1 >= st.Y1 - Intervals.Eps
+                                && FacadeRelief.TryEmitBay(mb, face, b0, b1, st.Y0, st.Y1, kind, relief))
+                            {
+                                quads++;
+                                continue;
+                            }
                             mb.AddQuad(face.Point(a, y0), face.Point(b, y0), face.Point(b, y1), face.Point(a, y1), kind, s0, t0, s1, t1);
                             quads++;
                         }

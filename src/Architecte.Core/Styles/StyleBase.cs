@@ -73,7 +73,11 @@ namespace Architecte.Core.Styles
         public abstract BuildingMassing BuildMassing(BuildingConfig config, LotLayout layout, LevelEnvelope envelope, DeterministicRandom rng);
 
         public virtual MeshData BuildMesh(BuildingMassing massing, LotLayout layout, IAtlasLayout atlas, DeterministicRandom rng)
-            => MassingMesher.Build(massing, layout, atlas, MeshOptions);
+        {
+            var o = MeshOptions;
+            o.Openings ??= FacadeOpenings.ForTheme(TextureThemeId);
+            return MassingMesher.Build(massing, layout, atlas, o);
+        }
 
         /// <summary>Footprint rectangles from the layout's Building cells (Empty cells if there are none),
         /// inset from the lot boundary: frontBack on the road and back edges, side on the lot sides.</summary>

@@ -34,7 +34,15 @@ namespace Architecte.Core.Tests.Styles
             => new BuildingConfig { Id = "test", StyleId = style, Zone = zone, Density = density, Width = w, Depth = d, Seed = seed };
 
         public static float MaxHeight(Density d) => d == Density.Low ? 25f : d == Density.Medium ? 50f : 200f;
-        public static int TriangleBudget(Density d) => d == Density.Low ? 2500 : d == Density.Medium ? 6000 : 10000;
+        /// <summary>LOD0 budget: the flat-facade budget (2500 / 6000 / 10000) plus the facade relief cap
+        /// (<see cref="ReliefCap"/>; FacadeReliefTests checks that relief never adds more than that).</summary>
+        public static int TriangleBudget(Density d) => (d == Density.Low ? 2500 : d == Density.Medium ? 6000 : 10000) + ReliefCap;
+
+        /// <summary>Most triangles relief may add to a mesh: both tier budgets plus one opening of overshoot each.</summary>
+        public static int ReliefCap
+        {
+            get { var o = new Architecte.Core.Geometry.ReliefOptions(); return o.MaxReliefTriangles + o.MaxGlassTriangles + 200; }
+        }
 
         public static float TotalGfa(BuildingMassing m) => m.Volumes.Sum(v => v.GrossFloorArea);
 

@@ -353,7 +353,7 @@ namespace Architecte.Core.Textures
         {
             float W = C.W;
             s = GroundWall(x, y);
-            const float pil = 0.18f, gy0 = 0.4f, gy1 = 3.4f, transom = 2.95f;
+            const float pil = FacadeOpenings.ShopPilaster, gy0 = FacadeOpenings.ShopGlassBottom, gy1 = FacadeOpenings.ShopGlassTop, transom = FacadeOpenings.ShopTransom;
             // stall riser
             float riser = C.Box(x, y, pil, 0f, W - pil, gy0);
             if (riser > 0f) Sample.Over(ref s, Sample.Make(P.Riser * (1f + 0.04f * C.Fbm(x, y, 0.1f, 2, SStoneN)), 0.01f, 0f, 0.35f), riser);
@@ -401,7 +401,7 @@ namespace Architecte.Core.Textures
         {
             float W = C.W, cx = W * 0.5f;
             s = GroundWall(x, y);
-            const float dy0 = 0.15f, dy1 = 2.55f, ty1 = 2.95f, dw = 1.0f;
+            const float dy0 = FacadeOpenings.DoorBottom, dy1 = FacadeOpenings.DoorTransom, ty1 = FacadeOpenings.DoorTop, dw = FacadeOpenings.DoorHalfWidth;
             float steps = C.Box(x, y, cx - dw - 0.35f, 0f, cx + dw + 0.35f, dy0);
             if (steps > 0f)
             {
@@ -426,7 +426,7 @@ namespace Architecte.Core.Textures
                 Sample.Over(ref s, g, open);
             }
             // canopy and its shadow
-            const float cy0 = 3.02f, cy1 = 3.22f, cx0 = 0.55f;
+            const float cy0 = FacadeOpenings.CanopyBottom, cy1 = FacadeOpenings.CanopyTop, cx0 = FacadeOpenings.CanopyInset;
             if (y < cy0 && y > cy0 - 0.5f && x > cx0 && x < W - cx0)
                 s.Shade(1f - 0.4f * Clamp01(1f - (cy0 - y) / 0.5f), 0.8f);
             float can = C.Box(x, y, cx0, cy0, W - cx0, cy1);
@@ -455,7 +455,7 @@ namespace Architecte.Core.Textures
 
         private void CurtainWall(float x, float y, ref Sample s)
         {
-            const float spTop = 0.9f;
+            const float spTop = FacadeOpenings.CurtainSpandrelTop;
             float half = C.W * 0.5f;
             int k = x < half ? 0 : 1;
             float u = (x - k * half) / half;

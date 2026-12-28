@@ -55,6 +55,19 @@ namespace Architecte.Core.Preview
             _focal = (_h * 0.5f) / (float)System.Math.Tan(fovDegrees * System.Math.PI / 360.0);
         }
 
+        /// <summary>Explicit camera (for close-ups).</summary>
+        public void LookAt(Vec3 eye, Vec3 target, float fovDegrees = 35f)
+        {
+            _eye = eye;
+            _fwd = (target - _eye).Normalized;
+            _right = Vec3.Cross(Vec3.Up, _fwd).Normalized;
+            _up = Vec3.Cross(_fwd, _right);
+            _focal = (_h * 0.5f) / (float)System.Math.Tan(fovDegrees * System.Math.PI / 360.0);
+        }
+
+        /// <summary>Optional tint multiplied into submesh 1 (window glass) to make it visible in checks.</summary>
+        public Vec3? GlassTint { get; set; }
+
         public void DrawGround(float minX, float minZ, float maxX, float maxZ, Rgba32 colour)
         {
             var m = new MeshData();
@@ -71,7 +84,10 @@ namespace Architecte.Core.Preview
         public void Draw(MeshData mesh, TextureImage? albedo, Vec3 offset)
         {
             var sun = new Vec3(0.45f, 0.8f, -0.35f).Normalized;
-            foreach (var sub in mesh.SubMeshes)
+            for (var si = 0; si < mesh.SubMeshes.Count; si++)
+            {
+                var sub = mesh.SubMeshes[si];
+                var tint = si == MeshData.WindowSubMesh ? GlassTint : null;
                 for (var i = 0; i + 2 < sub.Count; i += 3)
                 {
                     int ia = sub[i], ib = sub[i + 1], ic = sub[i + 2];
@@ -80,8 +96,9 @@ namespace Architecte.Core.Preview
                     if (Vec3.Dot(fn, _eye - pa) <= 0) continue; // back face
                     var nrm = fn.Normalized;
                     var light = 0.42f + 0.62f * System.Math.Max(0f, Vec3.Dot(nrm, sun));
-                    Raster(pa, pb, pc, mesh.Uv0[ia], mesh.Uv0[ib], mesh.Uv0[ic], mesh.Colors[ia], albedo, light);
+                    Raster(pa, pb, pc, mesh.Uv0[ia], mesh.Uv0[ib], mesh.Uv0[ic], mesh.Colors[ia], albedo, light, tint);
                 }
+            }
         }
 
         private bool Project(Vec3 p, out float sx, out float sy, out float z)
@@ -95,7 +112,7 @@ namespace Architecte.Core.Preview
             return true;
         }
 
-        private void Raster(Vec3 a, Vec3 b, Vec3 c, Vec2 ua, Vec2 ub, Vec2 uc, Rgba32 col, TextureImage? tex, float light)
+        private void Raster(Vec3 a, Vec3 b, Vec3 c, Vec2 ua, Vec2 ub, Vec2 uc, Rgba32 col, TextureImage? tex, float light, Vec3? tint = null)
         {
             if (!Project(a, out var ax, out var ay, out var az) || !Project(b, out var bx, out var by, out var bz) || !Project(c, out var cx, out var cy, out var cz)) return;
             var area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
@@ -129,6 +146,7 @@ namespace Architecte.Core.Preview
                         r = s.R / 255f; g = s.G / 255f; bl = s.B / 255f;
                     }
                     else { r = col.R / 255f; g = col.G / 255f; bl = col.B / 255f; }
+                    if (tint.HasValue) { r *= tint.Value.X; g *= tint.Value.Y; bl *= tint.Value.Z; }
                     var o = idx * 3;
                     _rgb[o] = r * light; _rgb[o + 1] = g * light; _rgb[o + 2] = bl * light;
                 }

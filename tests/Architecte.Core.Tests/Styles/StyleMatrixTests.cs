@@ -129,7 +129,7 @@ namespace Architecte.Core.Tests.Styles
                             MeshAssert.UvsInTiles(mesh, Atlas, ctx);
                             MeshAssert.InsideLot(mesh, layout.Bounds, 200f, ctx);
                             MeshAssert.FacesPointOutOfVolumes(mesh, m, ctx);
-                            Assert.True(mesh.TriangleCount <= 10000, $"{ctx}: {mesh.TriangleCount} triangles");
+                            Assert.True(mesh.TriangleCount <= TriangleBudget(Density.High), $"{ctx}: {mesh.TriangleCount} triangles");
                             var fp = BaseFootprints(m);
                             if (baseFp == null) baseFp = fp; else Assert.Equal(baseFp, fp);
                             Assert.True(m.TotalHeight >= prevH - 1e-3f, ctx);

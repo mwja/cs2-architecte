@@ -110,8 +110,9 @@ namespace Architecte.Mod.Prefabs
             {
                 var g = kv.Value;
                 if (g.Lod0 == null || g.Lod0.TriangleCount == 0) throw new InvalidOperationException($"geometry level {kv.Key} has an empty mesh");
+                var windows = WindowSurfaceFor(cfg);
                 var render = RuntimeAssetFactory.CreateRenderPrefab(folder, $"{cfg.Id}_G{kv.Key}{suffix}", g.Lod0, space,
-                    Surfaces(surface, g.Lod0), g.Lods, null);
+                    Surfaces(surface, windows, g.Lod0), g.Lods, null, interiorWindows: windows != null);
                 if (render.TryGet<LodProperties>(out var lp) && lp.m_LodMeshes != null)
                     foreach (var lod in lp.m_LodMeshes)
                         if (!prefabSystem.AddPrefab(lod)) throw new InvalidOperationException($"AddPrefab rejected {lod.name}");
@@ -187,13 +188,21 @@ namespace Architecte.Mod.Prefabs
             return r;
         }
 
-        private static IReadOnlyList<SurfaceAsset> Surfaces(SurfaceAsset s, MeshData m)
+        /// <summary>One surface per material slot: the theme surface, and for the glass submesh (if it has triangles)
+        /// the shared interior-mapped window surface, or the theme surface again when that is unavailable.</summary>
+        private static IReadOnlyList<SurfaceAsset> Surfaces(SurfaceAsset s, SurfaceAsset windows, MeshData m)
         {
-            var n = Math.Max(1, m.SubMeshes.Count);
+            var w = MeshData.WindowSubMesh;
+            var hasGlass = m.SubMeshes.Count > w && m.SubMeshes[w].Count > 0;
+            var n = hasGlass ? m.SubMeshes.Count : Math.Max(1, Math.Min(m.SubMeshes.Count, w));
             var arr = new SurfaceAsset[n];
-            for (var i = 0; i < n; i++) arr[i] = s;
+            for (var i = 0; i < n; i++) arr[i] = i == w && windows != null ? windows : s;
             return arr;
         }
+
+        /// <summary>The interior-mapped window surface, unless the design opts out (StyleOptions "dev.windows" = "off").</summary>
+        private static SurfaceAsset WindowSurfaceFor(BuildingConfig cfg)
+            => cfg.StyleOptions != null && cfg.StyleOptions.TryGetValue(WindowAssets.Option, out var v) && v == "off" ? null : WindowAssets.GetSurface();
 
         /// <summary>BuildingProperties is all-or-nothing (it replaces the zone's data): copy the zone's resource
         /// lists so level-up's "identical resources" check still matches vanilla, and set the counts from core

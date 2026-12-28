@@ -25,6 +25,10 @@ namespace Architecte.Core.Styles
         public float GroundHeight { get; set; } = 0.05f;
         /// <summary>Surface under leftover parts of Building cells and Empty cells.</summary>
         public SurfaceKind LeftoverGround { get; set; } = SurfaceKind.Paving;
+        /// <summary>Openings of the texture theme. Null = flat painted facades (no relief, no glass submesh).</summary>
+        public FacadeOpenings? Openings { get; set; }
+        /// <summary>LOD0 facade relief (recessed openings, glass submesh, sills, extras).</summary>
+        public ReliefOptions Relief { get; set; } = new ReliefOptions();
     }
 
     /// <summary>Shared mesh code for all styles: walls (facade grid), trims, roofs and lot ground from a
@@ -41,11 +45,12 @@ namespace Architecte.Core.Styles
             var mb = new MeshBuilder(atlas);
             var vols = massing.Volumes;
             var lot = layout.Bounds;
+            var relief = o.Openings != null && o.Relief.Enabled ? new ReliefContext(o.Openings, o.Relief, lot) : null;
             for (var i = 0; i < vols.Count; i++)
             {
                 var v = vols[i];
                 if (v.Height <= Eps || v.Footprint.Width <= Eps || v.Footprint.Depth <= Eps) continue;
-                BuildWalls(mb, vols, i, lot, o);
+                BuildWalls(mb, vols, i, lot, o, relief);
                 BuildRoof(mb, vols, i, lot, o);
             }
             BuildGround(mb, massing, layout, o);
@@ -54,7 +59,7 @@ namespace Architecte.Core.Styles
 
         // ---------------------------------------------------------------- walls
 
-        private static void BuildWalls(MeshBuilder mb, List<MassVolume> vols, int self, RectXZ lot, MesherOptions o)
+        private static void BuildWalls(MeshBuilder mb, List<MassVolume> vols, int self, RectXZ lot, MesherOptions o, ReliefContext? relief)
         {
             var v = vols[self];
             var spec = FacadeSpec.Parse(v.Facade);
@@ -67,7 +72,7 @@ namespace Architecte.Core.Styles
                 var party = face.OnBoundaryOf(lot) && !(front && System.Math.Abs(face.PlaneCoord - lot.MinZ) < Eps);
                 BuildStoreys(v, spec, onGround, mb.Atlas, storeys);
                 var occ = Occluders(vols, self, face);
-                FacadeBuilder.Build(mb, face, storeys, (st, bay, n) => spec.Tile(st, bay, n, onGround && st == 0, front, party), occ);
+                FacadeBuilder.Build(mb, face, storeys, (st, bay, n) => spec.Tile(st, bay, n, onGround && st == 0, front, party), occ, relief);
             }
 
             // Slab band over the ground storey of shop / office fronts.

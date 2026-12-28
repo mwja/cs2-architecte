@@ -72,15 +72,19 @@ namespace Architecte.Mod.Assets
         /// <summary>MeshData (core lot space) -> Mesh (game building space) -> GeometryAsset (+Save) -> RenderPrefab
         /// with correct bounds/counts/surface area. lods (optional, nearest first) become extra RenderPrefabs
         /// chained through LodProperties.m_LodMeshes. Not added to the PrefabSystem here.</summary>
+        /// <remarks>interiorWindows: surfaces[MeshData.WindowSubMesh] is a "Windows"-template surface, so the glass
+        /// gets the interior-mapping vertex data (see <see cref="UnityConverters.ToMeshes"/>). Without lodSurfaces the
+        /// LODs take the first surfaces (as many as each LOD has submeshes; LODs carry no glass).</remarks>
         public static RenderPrefab CreateRenderPrefab(string folder, string name, MeshData lod0, BuildingSpace space,
-            IReadOnlyList<SurfaceAsset> surfaces, IReadOnlyList<MeshData> lods = null, IReadOnlyList<SurfaceAsset> lodSurfaces = null)
+            IReadOnlyList<SurfaceAsset> surfaces, IReadOnlyList<MeshData> lods = null, IReadOnlyList<SurfaceAsset> lodSurfaces = null,
+            bool interiorWindows = false)
         {
-            var render = CreateSingle(folder, name, lod0, space, surfaces);
+            var render = CreateSingle(folder, name, lod0, space, surfaces, interiorWindows);
             if (lods != null && lods.Count > 0)
             {
                 var chain = new List<RenderPrefab>();
                 for (var i = 0; i < lods.Count; i++)
-                    chain.Add(CreateSingle(folder, $"{name}_LOD{i + 1}", lods[i], space, lodSurfaces ?? surfaces));
+                    chain.Add(CreateSingle(folder, $"{name}_LOD{i + 1}", lods[i], space, lodSurfaces ?? Take(surfaces, Math.Max(1, lods[i].SubMeshes.Count)), false));
                 var lp = render.AddComponent<LodProperties>();
                 lp.m_Bias = 0f;
                 lp.m_ShadowBias = 0f;
@@ -89,21 +93,32 @@ namespace Architecte.Mod.Assets
             return render;
         }
 
-        private static RenderPrefab CreateSingle(string folder, string name, MeshData data, BuildingSpace space, IReadOnlyList<SurfaceAsset> surfaces)
+        private static IReadOnlyList<SurfaceAsset> Take(IReadOnlyList<SurfaceAsset> s, int n)
+        {
+            if (s.Count <= n) return s;
+            var a = new SurfaceAsset[n];
+            for (var i = 0; i < n; i++) a[i] = s[i];
+            return a;
+        }
+
+        private static RenderPrefab CreateSingle(string folder, string name, MeshData data, BuildingSpace space, IReadOnlyList<SurfaceAsset> surfaces, bool interiorWindows)
         {
             var db = ArchitecteDatabase.Get();
-            var mesh = UnityConverters.ToMesh(data, space, name, includeColors: false, out var area);
-            if (mesh.subMeshCount != surfaces.Count)
-                throw new InvalidOperationException($"{name}: {mesh.subMeshCount} submeshes but {surfaces.Count} surfaces");
+            var meshes = UnityConverters.ToMeshes(data, space, name, interiorWindows, out var area);
+            var subMeshes = meshes.Sum(m => m.subMeshCount);
+            if (subMeshes != surfaces.Count)
+                throw new InvalidOperationException($"{name}: {subMeshes} submeshes in {meshes.Length} meshes but {surfaces.Count} surfaces");
 
             var geo = db.AddAsset<GeometryAsset>(AssetDataPath.Create($"{kRoot}/{folder}", name), Guid(folder, name, ".Geometry"));
-            geo.SetData(new[] { mesh });
+            geo.SetData(meshes);
             geo.Save(force: true);
 
-            var vertexCount = geo.GetVertexCount(0);
-            var indexCount = geo.GetIndicesCount(0);
-            var meshCount = mesh.subMeshCount;
-            var b = mesh.bounds;
+            int vertexCount = 0, indexCount = 0;
+            for (var i = 0; i < meshes.Length; i++) { vertexCount += geo.GetVertexCount(i); indexCount += geo.GetIndicesCount(i); }
+            // RenderPrefab.meshCount is the number of material slots (BatchMeshSystem sizes per-submesh arrays with it).
+            var meshCount = subMeshes;
+            var b = meshes[0].bounds;
+            for (var i = 1; i < meshes.Length; i++) b.Encapsulate(meshes[i].bounds);
 
             var render = ScriptableObject.CreateInstance<RenderPrefab>();
             render.name = name + " Mesh";
@@ -121,7 +136,7 @@ namespace Architecte.Mod.Assets
             // destroys m_Instances = our mesh).
             geo.Unload();
 
-            Mod.Log.Info($"[Architecte] Render {render.name}: verts={vertexCount} idx={indexCount} submeshes={meshCount} area={area:0.0}m2 bounds=({b.min.x:0.0},{b.min.y:0.0},{b.min.z:0.0})..({b.max.x:0.0},{b.max.y:0.0},{b.max.z:0.0})");
+            Mod.Log.Info($"[Architecte] Render {render.name}: meshes={meshes.Length} verts={vertexCount} idx={indexCount} submeshes={meshCount} area={area:0.0}m2 bounds=({b.min.x:0.0},{b.min.y:0.0},{b.min.z:0.0})..({b.max.x:0.0},{b.max.y:0.0},{b.max.z:0.0})");
             return render;
         }
     }

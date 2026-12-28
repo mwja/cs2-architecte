@@ -32,34 +32,59 @@ namespace Architecte.Mod.Assets
             var sw = Stopwatch.StartNew();
             var set = s_Themes.Generate(themeId, TileSize);
             if (variant.Length > 0) ApplyVariant(set, variant);
+            var tokens = new HashSet<string>(variant.Split('+'), StringComparer.Ordinal);
+            // Game shader layout (GameMaterial): mask G is the clear coat, not AO -> 0; matte surfaces less smooth;
+            // albedo a little darker. "coat" / "bright" undo these for A/B checks.
+            var albedo = tokens.Contains("bright") ? set.Albedo : GameMaterial.ScaledAlbedo(set.Albedo);
+            var mask = tokens.Contains("coat") ? set.Mask : GameMaterial.ShaderMask(set.Mask);
             var genMs = sw.ElapsedMilliseconds;
             var folder = "Themes/" + themeId + (variant.Length > 0 ? "_" + variant : "");
             var key = "Theme_" + themeId.Replace('-', '_') + (variant.Length > 0 ? "_" + variant : "");
             var textures = new Dictionary<string, TextureAsset>
             {
-                { "_BaseColorMap", RuntimeAssetFactory.CreateTexture(folder, key + "_BaseColor", set.Albedo, linear: false, compress: true) },
+                { "_BaseColorMap", RuntimeAssetFactory.CreateTexture(folder, key + "_BaseColor", albedo, linear: false, compress: true) },
                 // Core normal map: plain RGB tangent-space (OpenGL/Unity convention), A = 255, so RGB and
                 // DXT5nm-style (x = R*A) unpacking agree.
                 { "_NormalMap", RuntimeAssetFactory.CreateTexture(folder, key + "_Normal", set.Normal, linear: true, compress: true) },
-                // Mask: R metallic, G AO, B window mask (HDRP reads B as detail mask, harmless without a detail map), A smoothness.
-                { "_MaskMap", RuntimeAssetFactory.CreateTexture(folder, key + "_Mask", set.Mask, linear: true, compress: true) },
+                // Mask (SG_DefaultShader): R metallic, G clear coat (0), B 0, A smoothness.
+                { "_MaskMap", RuntimeAssetFactory.CreateTexture(folder, key + "_Mask", mask, linear: true, compress: true) },
                 // Not in TextureSet yet: game-layer defaults (no colour-variation channel, no emission).
                 { "_ControlMask", RuntimeAssetFactory.CreateTexture(folder, key + "_Control", Solid(16, new Rgba32(0, 0, 0, 0)), linear: true) },
                 { "_EmissiveColorMap", RuntimeAssetFactory.CreateTexture(folder, key + "_Emissive", Solid(16, new Rgba32(0, 0, 0, 255)), linear: false) },
             };
-            var template = ArchitectePrefabSystem.MainTemplate ?? SurfaceTemplate.FromLibrary("Default");
+            var template = WithFloats(ArchitectePrefabSystem.MainTemplate ?? SurfaceTemplate.FromLibrary("Default"), tokens);
             var surface = RuntimeAssetFactory.CreateSurface(folder, key + "_Main", template, textures);
             s_Surfaces[cacheKey] = surface;
             Mod.Log.Info($"[Architecte] Theme '{cacheKey}': atlas {set.Albedo.Width}px generated in {genMs} ms, uploaded+saved in {sw.ElapsedMilliseconds - genMs} ms");
             return surface;
         }
 
+        /// <summary>Copy of the template with our scalar overrides: _CoatStrength 0 (no clear coat on buildings);
+        /// variant "coat" keeps the template's; "sm&lt;value&gt;" sets _Smoothness (e.g. sm0.2).</summary>
+        private static SurfaceTemplate WithFloats(SurfaceTemplate t, HashSet<string> tokens)
+        {
+            var c = new SurfaceTemplate
+            {
+                Hash = t.Hash, TemplateName = t.TemplateName, Source = t.Source,
+                Floats = new Dictionary<string, float>(t.Floats), Vectors = t.Vectors, Colors = t.Colors,
+                VanillaTextureNames = t.VanillaTextureNames, VanillaKeywords = t.VanillaKeywords,
+            };
+            if (!tokens.Contains("coat")) c.Floats["_CoatStrength"] = 0f;
+            foreach (var tok in tokens)
+                if (tok.StartsWith("sm", StringComparison.Ordinal) && float.TryParse(tok.Substring(2), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sm))
+                    c.Floats["_Smoothness"] = sm;
+            return c;
+        }
+
         /// <summary>Material experiments. Tokens joined by '+': g0 (mask G=0), b0 (mask B=0), r0 (mask R=0),
-        /// s50 (smoothness x0.5), s25, dark (albedo x0.8), darker (albedo x0.65).</summary>
+        /// s50 (smoothness x0.5), s25, dark (albedo x0.8), darker (albedo x0.65); applied to the core maps before
+        /// the game conversion. Conversion/float tokens: coat (old mask with G = AO, template coat strength),
+        /// bright (no albedo darkening), sm&lt;value&gt; (_Smoothness float).</summary>
         private static void ApplyVariant(TextureSet set, string variant)
         {
             foreach (var token in variant.Split('+'))
             {
+                if (token == "coat" || token == "bright" || token.StartsWith("sm", StringComparison.Ordinal)) continue;
                 switch (token)
                 {
                     case "g0": Channel(set.Mask, 1, v => 0); break;
