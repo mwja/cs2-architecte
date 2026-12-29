@@ -195,6 +195,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var b = m_Show.OrderByDescending(i => i.Level * 1000 + i.W * i.D).First().Building;
                     if (m_ShowFrames == 1) { ApplyEnvironment(m_Options.TimeOfDay); ProtectedUiOn(b); return; }
                     HoldCamera(b);
+                    ParkMouse(0.17f, 0.55f); // over the info panel's text
                     if (m_ShowFrames < 240) return;
                     if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_infopanel.png"), keepUI: true); return; }
                     if (!m_ShowCapture.Done) return;
@@ -227,6 +228,7 @@ namespace Architecte.Mod.Systems.AutoTest
                         cam.zoom = math.clamp(math.max(it.W, it.D) * 8f * 1.9f + 30f, 80f, 420f);
                         cam.rotation = new UnityEngine.Vector3(38f, math.degrees(math.atan2(-fwd.x, -fwd.z)) - 20f, 0f);
                     }
+                    ParkMouse(0.24f, 0.2f); // right of the editor's Delete button
                     if (m_ShowFrames < 300) return;
                     if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_editor.png"), keepUI: true); return; }
                     if (!m_ShowCapture.Done) return;
@@ -320,6 +322,9 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
             }
         }
+
+        /// <summary>The (synthetic) mouse over an empty spot low in the left panel column: no world hover tooltip.</summary>
+        private static void ParkMouse(float fx, float fy) => InjectMouse(new UnityEngine.Vector2(UnityEngine.Screen.width * fx, UnityEngine.Screen.height * fy), false);
 
         private void ShowCaptured(string step)
         {
@@ -566,6 +571,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 StillShot(label + "_rear", t.m_Position, h * 0.4f, yaw + 160f, 22f, dist * 1.05f); // the back
                 StillShot(label + "_courtyard", t.m_Position, 0f, yaw - 20f, 58f, dist * 1.05f);    // the court from above
             }
+            // TickShots only changes the hour when a shot names one: the day shots after the night ones need it too.
+            foreach (var shot in m_Shots) if (!shot.Hour.HasValue) shot.Hour = m_Options.TimeOfDay;
             AutoTestResult.Info($"showcase: queued {m_Shots.Count} shot(s)");
         }
 
