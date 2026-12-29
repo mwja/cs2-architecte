@@ -493,24 +493,30 @@ namespace Architecte.Mod.Systems.AutoTest
                 for (var i = 0; i < es.Length; i++) blocks.Add((es[i], math.distance(bs[i].m_Position.xz, centre)));
             blocks.Sort((a, b) => a.dist != b.dist ? a.dist.CompareTo(b.dist) : a.e.Index.CompareTo(b.e.Index));
 
-            // The big plot: w cells of buildable road frontage (zone depth min(d, 6)) and nothing but growables over its
-            // full depth (no roads, no other buildings): the object tool replaces growables, nothing else.
+            // The big plot: along a zone block's road front (the object tool snaps there), any width (it may span
+            // neighbouring blocks), nothing but growables over its full depth (no roads, no other buildings, gentle
+            // slope): the object tool replaces growables, nothing else.
+            BuildObstacles();
             Transform big = default;
             Entity bigBlock = Entity.Null;
             var tried = 0;
             var hd = m_TerrainSystem.GetHeightData(true);
             string why = "";
+            var reasons = new Dictionary<string, int>();
             foreach (var (e, _) in blocks)
             {
-                if (++tried > 2500) break;
+                if (++tried > 3000) break;
                 var b = EntityManager.GetComponentData<Block>(e);
-                if (b.m_Size.x < w) continue;
-                for (var x0 = 0; x0 + w <= b.m_Size.x; x0++)
+                if (b.m_Size.y < 2) continue;
+                for (var x0 = 0; x0 + w <= math.max(b.m_Size.x, w); x0 += 2)
                 {
-                    var lot = LotAnalyzer.PickSite(EntityManager, e, x0, w, math.min(d, math.min(6, b.m_Size.y)));
-                    if (lot == null || !lot.Selection.CanBuild || lot.Others > 0) continue;
                     var t = LotSpawner.LotTransform(b, x0, w, d, ref hd);
-                    if (AreaBlocked(t, w, d, out why)) continue;
+                    if (AreaBlocked(t, w, d, out why) || TooSteep(t, w, d, ref hd, out why))
+                    {
+                        var k = why.StartsWith("non-growable") ? "non-growable" : why;
+                        reasons[k] = reasons.TryGetValue(k, out var n) ? n + 1 : 1;
+                        continue;
+                    }
                     big = t;
                     bigBlock = e;
                     m_PlotGrowables = GrowablesIn(t, w, d);
@@ -518,7 +524,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 if (bigBlock != Entity.Null) break;
             }
-            if (bigBlock == Entity.Null) { m_Result.Step("plot.site", false, $"no {w}x{d} site clear of roads and non-growables in {tried} block(s) (last: {why})"); return false; }
+            if (bigBlock == Entity.Null) { m_Result.Step("plot.site", false, $"no {w}x{d} site clear of roads and non-growables in {tried} block(s): {string.Join(", ", reasons.Select(kv => $"{kv.Key} x{kv.Value}"))}"); return false; }
             m_PlotTarget = big;
 
             // Small sites on other blocks, away from the big plot.
@@ -578,15 +584,21 @@ namespace Architecte.Mod.Systems.AutoTest
             return math.abs(local.x) < w * 4f - margin && math.abs(local.z) < d * 4f - margin;
         }
 
-        /// <summary>Roads (not building sub-nets) or non-growable buildings inside the lot.</summary>
-        private bool AreaBlocked(Transform t, int w, int d, out string why)
+        private List<float3> m_RoadPoints;
+        private List<(float3 pos, int2 lot, string name)> m_Solid;
+
+        /// <summary>Sample points of every road (not building sub-nets) and every non-growable top-level building.</summary>
+        private void BuildObstacles()
         {
-            why = "";
+            m_RoadPoints = new List<float3>();
+            m_Solid = new List<(float3, int2, string)>();
             using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<Curve>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
             using (var curves = q.ToComponentDataArray<Curve>(Allocator.Temp))
                 foreach (var c in curves)
-                    for (var i = 0; i <= 8; i++)
-                        if (InLot(t, w, d, MathUtils.Position(c.m_Bezier, i / 8f), 1f)) { why = "a road crosses it"; return true; }
+                {
+                    var n = math.clamp((int)(c.m_Length / 4f), 2, 64);
+                    for (var i = 0; i <= n; i++) m_RoadPoints.Add(MathUtils.Position(c.m_Bezier, i / (float)n));
+                }
             using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
             using (var refs = q.ToComponentDataArray<PrefabRef>(Allocator.Temp))
             using (var ts = q.ToComponentDataArray<Transform>(Allocator.Temp))
@@ -594,9 +606,39 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     if (EntityManager.HasComponent<SpawnableBuildingData>(refs[i].m_Prefab)) continue;
                     var lot = EntityManager.HasComponent<BuildingData>(refs[i].m_Prefab) ? EntityManager.GetComponentData<BuildingData>(refs[i].m_Prefab).m_LotSize : new int2(1, 1);
-                    if (InLot(t, w + lot.x + 1, d + lot.y + 1, ts[i].m_Position, 0f)) { why = $"non-growable '{m_PrefabSystem.GetPrefabName(refs[i].m_Prefab)}'"; return true; }
+                    m_Solid.Add((ts[i].m_Position, lot, m_PrefabSystem.GetPrefabName(refs[i].m_Prefab)));
                 }
+        }
+
+        /// <summary>Roads (not building sub-nets) or non-growable buildings inside the lot.</summary>
+        private bool AreaBlocked(Transform t, int w, int d, out string why)
+        {
+            why = "";
+            if (m_RoadPoints == null) BuildObstacles();
+            var r = math.length(new float2(w, d) * 4f) + 2f;
+            foreach (var p in m_RoadPoints)
+                if (math.distancesq(p.xz, t.m_Position.xz) < r * r && InLot(t, w, d, p, 1f)) { why = "a road crosses it"; return true; }
+            foreach (var (pos, lot, name) in m_Solid)
+                if (math.distance(pos.xz, t.m_Position.xz) < r + math.length(new float2(lot) * 4f) && InLot(t, w + lot.x + 1, d + lot.y + 1, pos, 0f)) { why = $"non-growable '{name}'"; return true; }
             return false;
+        }
+
+        /// <summary>More than 4 m of height difference over the lot.</summary>
+        private static bool TooSteep(Transform t, int w, int d, ref Game.Simulation.TerrainHeightData hd, out string why)
+        {
+            why = "";
+            if (!hd.isCreated) return false;
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (var i = 0; i <= 2; i++)
+                for (var j = 0; j <= 2; j++)
+                {
+                    var local = new float3((i - 1) * w * 4f, 0, (j - 1) * d * 4f);
+                    var h = Game.Simulation.TerrainUtils.SampleHeight(ref hd, t.m_Position + math.rotate(t.m_Rotation, local));
+                    lo = math.min(lo, h); hi = math.max(hi, h);
+                }
+            if (hi - lo <= 4f) return false;
+            why = "too steep";
+            return true;
         }
 
         private List<Entity> GrowablesIn(Transform t, int w, int d)
