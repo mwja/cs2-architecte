@@ -56,7 +56,10 @@ namespace Architecte.Mod.Systems.AutoTest
         private BuildingPrefab m_PlotPrefab;
         private Entity m_PlotPrefabEntity, m_PlotObstacle, m_Plot, m_Plot2, m_PlotSmall, m_PlotBuilding, m_PlotSmallBuilding, m_PlotExistingBuilding, m_PlotExisting;
         private List<Entity> m_PlotGrowables = new List<Entity>();
-        private Transform m_PlotSmallSite, m_Plot2Site;
+        private Transform m_PlotSmallSite, m_Plot2Site, m_Plot3Site;
+        private bool m_HavePlot3Site;
+        private Entity m_PanelPlaceBuilding;
+        private int m_PanelPlacedBefore, m_PanelDefFrame;
         private Transform m_PlotTarget, m_PlotPreview, m_PlotPlaced, m_PlotSmallPlaced;
         private float3 m_PlotCamPivot;
         private float m_PlotCamYaw, m_PlotCamZoom;
@@ -588,7 +591,7 @@ namespace Architecte.Mod.Systems.AutoTest
             var bigR = math.length(new float2(w, d) * 4f);
             foreach (var (e, _) in blocks)
             {
-                if (small.Count >= 2) break;
+                if (small.Count >= 3) break;
                 if (e == bigBlock) continue;
                 var b = EntityManager.GetComponentData<Block>(e);
                 if (b.m_Size.x < sw || b.m_Size.y < sd) continue;
@@ -607,6 +610,8 @@ namespace Architecte.Mod.Systems.AutoTest
             if (small.Count < 2) { m_Result.Step("plot.site", false, $"{small.Count} free {sw}x{sd} site(s) for the small plots (need 2)"); return false; }
             m_PlotSmallSite = small[0];
             m_Plot2Site = small[1];
+            m_Plot3Site = small.Count > 2 ? small[2] : default;
+            m_HavePlot3Site = small.Count > 2;
 
             var fwd = math.rotate(m_PlotTarget.m_Rotation, new float3(0, 0, 1));
             m_PlotCamYaw = math.degrees(math.atan2(-fwd.x, -fwd.z)) - 25f;
@@ -852,6 +857,66 @@ namespace Architecte.Mod.Systems.AutoTest
                     var gone = !EntityManager.Exists(m_PlotExisting) || EntityManager.HasComponent<Deleted>(m_PlotExisting);
                     m_Result.Step("plot.placeExisting", gone && m_PlotExistingOrder.ConfigId == m_PlotSmallOrder.ConfigId && !m_PlotExistingOrder.DeleteDesignOnFail,
                         $"'{PrefabName(m_PlotExistingBuilding)}' built from the existing design {m_PlotExistingOrder.ConfigId} (no new design); plot gone={gone}");
+                    NextPlotStage(m_HavePlot3Site ? 7 : 5);
+                    return;
+                }
+                case 7: // the main panel's buttons: New building (PlotOpenPicker) and Place existing (PlotPlaceDesign)
+                {
+                    if (m_PlotStageFrames == 1)
+                    {
+                        var main = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+                        main.SetPanelOpen(true);
+                        var ok = PlotUi.OpenPicker(); // what the panel's New building triggers
+                        var tool = World.GetOrCreateSystemManaged<ToolSystem>().activeTool;
+                        m_Result.Step("plot.panelNewBuilding", ok && tool == PlotPicker && !main.IsPanelOpen,
+                            $"OpenPicker={ok}; active tool '{tool?.toolID}' (picker={tool == PlotPicker}); panel open={main.IsPanelOpen}");
+                        PlotUi.Close();
+                        return;
+                    }
+                    if (m_PlotStageFrames == 10)
+                    {
+                        var main = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+                        main.SetPanelOpen(true);
+                        m_PanelPlacedBefore = PlotSystem.PlacedCount;
+                        m_PanelDefFrame = 0;
+                        var ok = PlotUi.PlaceDesign(m_PlotSmallOrder.ConfigId); // the panel's Place existing on a library card
+                        AutoTestResult.Info($"plot: panel Place existing '{m_PlotSmallOrder.ConfigId}' -> {ok}; panel open={main.IsPanelOpen}");
+                        if (!ok) { m_Result.Step("plot.panelPlaceExisting", false, $"PlaceDesign refused (message '{PlotUi.MessageKey}')"); NextPlotStage(5); }
+                        return;
+                    }
+                    if (m_PlotStageFrames < 10) return;
+                    if (PlotSystem.PlacedCount == m_PanelPlacedBefore)
+                    {
+                        // Wait for the object tool with a plot of the design's size, then "click" one at the third site.
+                        if (m_PanelDefFrame == 0)
+                        {
+                            if (!PlotUi.IsPlacingPlots(out var size))
+                            {
+                                if (m_PlotStageFrames > 600) { m_Result.Step("plot.panelPlaceExisting", false, $"no plot placing after {m_PlotStageFrames} frames (flow {PlotUi.Flow})"); PlotUi.Close(); NextPlotStage(5); }
+                                return;
+                            }
+                            if (size.x != sw || size.y != sd) { m_Result.Step("plot.panelPlaceExisting", false, $"placing {size.x}x{size.y} plots, design is {sw}x{sd}"); PlotUi.Close(); NextPlotStage(5); return; }
+                            m_PrefabSystem.TryGetEntity(PlotPrefabFactory.Request(sw, sd), out var pe);
+                            LotSpawner.CreateDefinition(EntityManager, pe, m_Plot3Site.m_Position, m_Plot3Site.m_Rotation, 4715, construction: false);
+                            m_PanelDefFrame = m_PlotStageFrames;
+                            AutoTestResult.Info($"plot: panel Place existing: placing {size.x}x{size.y} plots; one created at ({m_Plot3Site.m_Position.x:0.0},{m_Plot3Site.m_Position.z:0.0})");
+                            return;
+                        }
+                        if (m_PlotStageFrames - m_PanelDefFrame > 300) { m_Result.Step("plot.panelPlaceExisting", false, "the plot wasn't placed"); PlotUi.Close(); NextPlotStage(5); }
+                        return;
+                    }
+                    if (m_PanelPlaceBuilding == Entity.Null) m_PanelPlaceBuilding = FindDesignBuilding(m_PlotSmallOrder.ConfigId, m_Plot3Site.m_Position, 1f);
+                    if (m_PanelPlaceBuilding == Entity.Null)
+                    {
+                        if (m_PlotStageFrames > LotSpawnSystem.RegistrationTimeoutFrames + 900) { m_Result.Step("plot.panelPlaceExisting", false, $"no building after {m_PlotStageFrames} frames"); PlotUi.Close(); NextPlotStage(5); }
+                        return;
+                    }
+                    var placing = PlotUi.IsPlacingPlots(out _);
+                    var plotLeft = FindLivePlot(m_Plot3Site.m_Position, 2f);
+                    m_Result.Step("plot.panelPlaceExisting", plotLeft == Entity.Null && EntityManager.HasComponent<UnderConstruction>(m_PanelPlaceBuilding),
+                        $"'{PrefabName(m_PanelPlaceBuilding)}' built on the placed {sw}x{sd} plot (plot left={plotLeft != Entity.Null}, underConstruction={EntityManager.HasComponent<UnderConstruction>(m_PanelPlaceBuilding)}); still placing more copies={placing}");
+                    PlotUi.Close();
+                    FinishConstruction(m_PanelPlaceBuilding);
                     NextPlotStage(5);
                     return;
                 }
