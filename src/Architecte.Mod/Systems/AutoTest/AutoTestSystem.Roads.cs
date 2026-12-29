@@ -519,18 +519,24 @@ namespace Architecte.Mod.Systems.AutoTest
             var fwd = math.rotate(t.m_Rotation, new float3(0, 0, 1));
             var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z)); // looking at the front
             var label = $"{name}_{PrefabName(building)}";
-            StillShot(label + "_34l", t.m_Position, h * 0.45f, yaw - 35f, 14f, dist);
-            StillShot(label + "_34r", t.m_Position, h * 0.45f, yaw + 40f, 26f, dist * 1.1f);
+            StillShot(label + "_34l", t.m_Position, h * 0.45f, yaw - 35f, 16f, dist);
+            StillShot(label + "_34r", t.m_Position, h * 0.45f, yaw + 40f, 28f, dist * 1.1f);
         }
 
         private void StillShot(string name, float3 ground, float aimHeight, float yaw, float pitch, float dist)
         {
-            // CameraController looks along (sin yaw cos pitch, -sin pitch, cos yaw cos pitch).
+            // CameraController looks along (sin yaw cos pitch, -sin pitch, cos yaw cos pitch) from pivot - look * zoom,
+            // then lifts the camera near the ground without re-aiming it: lift = (sqrt(r^2 + 0.2) - r) * zoom / 2 with
+            // r = (camera height above terrain - (zoomMin/2 + (zoom - zoomMin) * 0.1)) / zoom (zoomMin 10). The lift
+            // moves the frame centre forward by lift / tan(pitch) on the ground; aim the pivot short by that much.
             var y = math.radians(yaw);
             var p = math.radians(pitch);
             var look = new float3(math.sin(y), 0f, math.cos(y));
-            var pivot = ground + look * (aimHeight / math.tan(p));
-            m_Shots.Enqueue(new Shot { Name = name, Pivot = pivot, Yaw = yaw, Pitch = pitch, Zoom = dist + aimHeight / math.sin(p) });
+            var zoom = dist + aimHeight / math.sin(p);
+            var r = (zoom * math.sin(p) - (5f + (zoom - 10f) * 0.1f)) / zoom;
+            var lift = (math.sqrt(r * r + 0.2f) - r) * 0.5f * zoom;
+            var pivot = ground + look * ((aimHeight - lift) / math.tan(p));
+            m_Shots.Enqueue(new Shot { Name = name, Pivot = pivot, Yaw = yaw, Pitch = pitch, Zoom = zoom });
         }
 
         // ------------------------------------------------------------------ helpers
