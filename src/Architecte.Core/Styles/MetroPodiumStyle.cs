@@ -91,8 +91,8 @@ namespace Architecte.Core.Styles
                 : config.Zone == ZoneKind.Office ? FloorUse.Office : FloorUse.Commercial;
             var towerFh = towerUse == FloorUse.Residential ? 3.2f : 3.6f;
             var towerFacade = towerUse == FloorUse.Residential
-                ? new FacadeSpec(FacadeKind.Residential, resPattern, false, true).ToId()
-                : new FacadeSpec(FacadeKind.Curtain, FacadePattern.Windowed, false, true).ToId();
+                ? new FacadeSpec(FacadeKind.Residential, resPattern).ToId()
+                : new FacadeSpec(FacadeKind.Curtain, FacadePattern.Windowed).ToId();
             var t = 0;
             foreach (var tr in towers)
             {

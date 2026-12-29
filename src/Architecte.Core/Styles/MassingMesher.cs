@@ -46,20 +46,24 @@ namespace Architecte.Core.Styles
             var vols = massing.Volumes;
             var lot = layout.Bounds;
             var relief = o.Openings != null && o.Relief.Enabled ? new ReliefContext(o.Openings, o.Relief, lot) : null;
+            // Walls in two passes so the relief / glass budgets go to street faces first (fronts and lot-edge faces,
+            // base volumes first), then to courtyard and inner faces; roofs after.
+            for (var pass = 0; pass < 2; pass++)
+                for (var i = 0; i < vols.Count; i++)
+                    if (!Degenerate(vols[i])) BuildWalls(mb, vols, i, lot, o, relief, streetPass: pass == 0);
             for (var i = 0; i < vols.Count; i++)
-            {
-                var v = vols[i];
-                if (v.Height <= Eps || v.Footprint.Width <= Eps || v.Footprint.Depth <= Eps) continue;
-                BuildWalls(mb, vols, i, lot, o, relief);
-                BuildRoof(mb, vols, i, lot, o);
-            }
+                if (!Degenerate(vols[i])) BuildRoof(mb, vols, i, lot, o);
             BuildGround(mb, massing, layout, o);
             return mb.Mesh;
         }
 
+        private static bool Degenerate(MassVolume v) => v.Height <= Eps || v.Footprint.Width <= Eps || v.Footprint.Depth <= Eps;
+
         // ---------------------------------------------------------------- walls
 
-        private static void BuildWalls(MeshBuilder mb, List<MassVolume> vols, int self, RectXZ lot, MesherOptions o, ReliefContext? relief)
+        /// <summary>Walls of one volume: with streetPass the street faces (front, lot edges), else the others (courtyard /
+        /// inner faces) plus the ground-storey slab band. Every face gets the facade grid (windows on all sides).</summary>
+        private static void BuildWalls(MeshBuilder mb, List<MassVolume> vols, int self, RectXZ lot, MesherOptions o, ReliefContext? relief, bool streetPass)
         {
             var v = vols[self];
             var spec = FacadeSpec.Parse(v.Facade);
@@ -70,13 +74,14 @@ namespace Architecte.Core.Styles
                 var face = WallFace.Of(v.Footprint, (FaceSide)s);
                 var front = face.Side == FaceSide.Front;
                 var party = face.OnBoundaryOf(lot) && !(front && System.Math.Abs(face.PlaneCoord - lot.MinZ) < Eps);
+                if ((front || face.OnBoundaryOf(lot)) != streetPass) continue;
                 BuildStoreys(v, spec, onGround, mb.Atlas, storeys);
                 var occ = Occluders(vols, self, face);
                 FacadeBuilder.Build(mb, face, storeys, (st, bay, n) => spec.Tile(st, bay, n, onGround && st == 0, front, party), occ, relief);
             }
 
             // Slab band over the ground storey of shop / office fronts.
-            if (o.SlabBand && onGround && v.Floors >= 1 && (spec.Kind == FacadeKind.Shop || spec.Kind == FacadeKind.Office))
+            if (!streetPass && o.SlabBand && onGround && v.Floors >= 1 && (spec.Kind == FacadeKind.Shop || spec.Kind == FacadeKind.Office))
             {
                 var gTop = v.BaseY + GroundStoreyHeight(v);
                 if (gTop <= v.TopY + Eps)

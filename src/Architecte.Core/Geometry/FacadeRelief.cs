@@ -73,7 +73,10 @@ namespace Architecte.Core.Geometry
             if (op == null || !ctx.Options.Enabled) return false;
             bool curtain = op.Depth <= Eps;
             bool full = !curtain && ctx.ReliefTriangles < ctx.Options.MaxReliefTriangles;
-            bool glass = full || ctx.GlassTriangles < ctx.Options.MaxGlassTriangles;
+            // Faces flush with the lot edge (party / side-street walls) have no room in front: nothing may stick out
+            // past the lot, so a flat bay cannot carry glass in front of it (it stays a plain painted quad).
+            float room = ctx.Room(face);
+            bool glass = full || (ctx.GlassTriangles < ctx.Options.MaxGlassTriangles && room >= ctx.Options.GlassOffset);
             if (!full && !glass) return false;
             float bw = u1 - u0, h = y1 - y0;
             if (bw < 1f || h < 1.5f) return false;
@@ -121,13 +124,16 @@ namespace Architecte.Core.Geometry
 
                 if (op.Sill)
                 {
-                    float ov = op.SillOverhangMetres, sh = op.SillHeightMetres, p = op.SillProjection;
+                    float ov = op.SillOverhangMetres, sh = op.SillHeightMetres, p = System.Math.Min(op.SillProjection, room);
                     float ss0 = System.Math.Max(0f, r.S0 - ov / tile.X), ss1 = System.Math.Min(1f, r.S1 + ov / tile.X);
                     float st0 = System.Math.Max(0f, r.T0 - sh / tile.Y), st1 = r.T0;
                     float sa = ua - ov, sb = ub + ov, sy = ya - sh;
                     Up(mb, face, ua, ub, ya, -d, 0f, kind, ss0, st0, ss1, st1);            // inside the opening
-                    Up(mb, face, sa, sb, ya, 0f, p, kind, ss0, st0, ss1, st1);             // projecting part
-                    Quad(mb, face, sa, sb, sy, ya, p, kind, ss0, st0, ss1, st1);           // front
+                    if (p > Eps)
+                    {
+                        Up(mb, face, sa, sb, ya, 0f, p, kind, ss0, st0, ss1, st1);         // projecting part
+                        Quad(mb, face, sa, sb, sy, ya, p, kind, ss0, st0, ss1, st1);       // front
+                    }
                     // (6 cm underside and end caps are not worth their triangles at game distances)
                 }
                 else if (!(op.Door && r.T0 <= Eps))

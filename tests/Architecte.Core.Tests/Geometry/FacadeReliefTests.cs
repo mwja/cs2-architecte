@@ -68,7 +68,7 @@ namespace Architecte.Core.Tests.Geometry
         public void Relief_AddsAtMostTheCap_AndKeepsMeshesValid()
         {
             foreach (var theme in Themes)
-                foreach (var facade in new[] { "res:altfloors", "shop:altcols2+wrap", "office", "curtain", "res+partywin" })
+                foreach (var facade in new[] { "res:altfloors", "shop:altcols2+wrap", "office", "curtain", "res+blankparty" })
                     foreach (var floors in new[] { 1, 6, 40 })
                     {
                         var ctx = $"{theme} {facade} {floors}f";
