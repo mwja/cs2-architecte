@@ -36,6 +36,19 @@ What ModPublisher checks (decompiled from the November 2026 version that ships w
   (`src/Architecte.Mod/Properties/Thumbnail.png`, made by `tools/make-thumbnail.sh`). Other CS2 mods use square
   thumbnails, but the exact size the site recommends is not stated anywhere I could find.
 
+## Quick way
+
+In your own terminal (it prompts for your Paradox email and password):
+
+```
+tools/publish.sh            # first upload (Publish)
+tools/publish.sh NewVersion # later versions
+tools/publish.sh Update     # page text, screenshots or tags only
+```
+
+It syncs the listing, builds the release and runs ModPublisher natively with a temporary login file that is
+deleted afterwards.
+
 ## Steps
 
 1. **Write the listing** in `docs/LISTING.md` (short and long description, changelog; check tags and screenshots).
