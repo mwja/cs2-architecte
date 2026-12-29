@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Architecte.Core.Placement;
+using Architecte.Mod.Library;
+using Architecte.Mod.Prefabs;
+using Architecte.Mod.Systems.Placement;
+using Colossal.Serialization.Entities;
+using Game;
+using Game.Buildings;
+using Game.Common;
+using Game.Prefabs;
+using Game.SceneFlow;
+using Game.Tools;
+using Unity.Collections;
+using Unity.Entities;
+using Transform = Game.Objects.Transform;
+
+namespace Architecte.Mod.Systems
+{
+    /// <summary>Keeps placed copies of a design valid when the design's zone changes (core
+    /// <see cref="DesignMigration"/>).
+    ///
+    /// Growable prefab names carry the zone ("{configId}_{zoneSlug}_L{n}"). Saving a design with another zone or
+    /// density registers new prefabs and retires the old zone variants (<see cref="RegisteredDesign.Retired"/>); after
+    /// a restart the old names don't exist at all, so a save referencing them loads those buildings as grey
+    /// placeholders ("Unknown prefab ID"). This system finds
+    /// - buildings on a retired variant (right after such a library Save, and after loading a save in the same session),
+    /// - buildings whose prefab is missing and whose name belongs to a library design that is registered under other
+    ///   zone variants (after a load),
+    /// and rebuilds each one as a construction site of the design's current variant at the same spot (LotSpawnSystem
+    /// rebuild order). The old building is deleted like a demolished growable: residents and companies move out, as
+    /// when the game replaces a building after rezoning. Designs that are now city services are left alone, and so are
+    /// placeholders of designs this session just added from the save (they bind on the next load).</summary>
+    public partial class DesignMigrationSystem : GameSystemBase
+    {
+        private static bool s_Requested;
+        private static string s_Reason = "";
+        private PrefabSystem m_PrefabSystem;
+        private EntityQuery m_Buildings;
+        private int m_ScanInFrames = -1;
+        private readonly HashSet<Entity> m_Pending = new HashSet<Entity>();
+        private readonly HashSet<string> m_Warned = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>Total rebuild orders issued this session (AutoTest).</summary>
+        public static int Issued { get; private set; }
+        /// <summary>Rebuild orders that spawned their building / failed (AutoTest).</summary>
+        public static int Spawned { get; private set; }
+        public static int Failed { get; private set; }
+
+        /// <summary>Main thread: scan the city for copies to rebuild on the next update (after a library Save that
+        /// retired zone variants).</summary>
+        public static void Request(string reason)
+        {
+            s_Requested = true;
+            s_Reason = reason ?? "";
+        }
+
+        protected override void OnCreate()
+        {
+            base.OnCreate();
+            m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
+            m_Buildings = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() },
+                None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() },
+            });
+        }
+
+        protected override void OnGamePreload(Purpose purpose, GameMode mode)
+        {
+            base.OnGamePreload(purpose, mode);
+            m_Pending.Clear();
+            m_ScanInFrames = -1;
+        }
+
+        protected override void OnGameLoadingComplete(Purpose purpose, GameMode mode)
+        {
+            base.OnGameLoadingComplete(purpose, mode);
+            // A few frames later: the entity map is rebuilt lazily and the save's embedded designs are added first.
+            m_ScanInFrames = mode == GameMode.Game ? 8 : -1;
+        }
+
+        protected override void OnUpdate()
+        {
+            if (!ArchitectePrefabSystem.Done || GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game || GameManager.instance.isGameLoading) return;
+            var scan = false;
+            var reason = "";
+            if (m_ScanInFrames >= 0 && m_ScanInFrames-- == 0) { scan = true; reason = "save loaded"; }
+            if (s_Requested && !ArchitectePrefabSystem.AnyQueued) { s_Requested = false; scan = true; reason = s_Reason; }
+            if (!scan) return;
+            try { Scan(reason); }
+            catch (Exception e) { Mod.Log.Error(e, "[Architecte] Design migration: scanning the city failed"); }
+        }
+
+        private void Scan(string reason)
+        {
+            var lib = DesignLibrary.Instance;
+            if (lib == null || PrefabRegistry.Count == 0) return;
+            PrefabRegistry.EnsureEntityMap(m_PrefabSystem);
+            var ids = lib.StoredConfigs.Select(c => c.Id).ToList();
+            var perDesign = new Dictionary<string, int>(StringComparer.Ordinal);
+            int retiredCopies = 0, placeholders = 0;
+            using (var entities = m_Buildings.ToEntityArray(Allocator.Temp))
+            using (var refs = m_Buildings.ToComponentDataArray<PrefabRef>(Allocator.Temp))
+            {
+                for (var i = 0; i < entities.Length; i++)
+                {
+                    var e = entities[i];
+                    if (m_Pending.Contains(e)) continue;
+                    var prefab = refs[i].m_Prefab;
+                    string configId, oldName;
+                    int oldDepth;
+                    if (PrefabRegistry.TryGetByEntity(prefab, out var variant, out _))
+                    {
+                        if (!variant.Retired || variant.IsService || variant.ConfigId == null || !lib.Contains(variant.ConfigId)) continue;
+                        configId = variant.ConfigId;
+                        oldName = variant.DesignId;
+                        oldDepth = variant.LotDepth;
+                        retiredCopies++;
+                    }
+                    else
+                    {
+                        if (!EntityManager.HasComponent<PrefabData>(prefab) || EntityManager.GetComponentData<PrefabData>(prefab).m_Index >= 0) continue;
+                        string name;
+                        try { name = m_PrefabSystem.GetObsoleteID(prefab).GetName(); }
+                        catch { continue; }
+                        if (!DesignMigration.TryParseLevelPrefabName(name, ids, out configId, out var variantId, out _)) continue;
+                        // A live variant of that name exists: the design was added from this save after the prefabs were
+                        // resolved. Reloading binds the building (ArchitecteSerializeSystem asks the player to).
+                        if (PrefabRegistry.TryGet(variantId, out var named) && !named.Retired) continue;
+                        oldName = name;
+                        oldDepth = EntityManager.HasComponent<BuildingData>(prefab) ? EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y : 0;
+                        placeholders++;
+                    }
+                    if (TryOrder(e, configId, oldName, oldDepth, lib))
+                        perDesign[configId] = perDesign.TryGetValue(configId, out var n) ? n + 1 : 1;
+                }
+            }
+            if (perDesign.Count == 0)
+            {
+                if (retiredCopies + placeholders > 0) Mod.Log.Info($"[Architecte] Design migration ({reason}): {retiredCopies} building(s) on retired zone variants, {placeholders} missing-prefab building(s) of library designs; none could be rebuilt (see above)");
+                return;
+            }
+            var total = perDesign.Values.Sum();
+            var names = string.Join(", ", perDesign.Select(kv => $"'{lib.Get(kv.Key)?.Name ?? kv.Key}' x{kv.Value}"));
+            Mod.Log.Info($"[Architecte] Design migration ({reason}): rebuilding {total} placed copy(ies) on the designs' current zone: {names} ({retiredCopies} on retired zone variants, {placeholders} missing-prefab placeholders)");
+            Mod.SetStatus($"Rebuilding {total} placed building(s) for their design's new zone: {names}. They restart as construction sites.");
+        }
+
+        private bool TryOrder(Entity building, string configId, string oldName, int oldDepth, DesignLibrary lib)
+        {
+            var cfg = lib.Get(configId);
+            if (cfg == null) return false;
+            if (cfg.IsService)
+            {
+                if (m_Warned.Add(configId)) Mod.Log.Warn($"[Architecte] Design migration: '{cfg.Name}' ({configId}) is now a city service; its placed growable copies (e.g. on '{oldName}') are left as they are");
+                return false;
+            }
+            var lots = PrefabRegistry.ForConfig(configId).Where(d => !d.IsService).Select(d => (d.LotWidth, d.LotDepth)).Distinct().ToList();
+            var lot = DesignMigration.RebuildLot(cfg.Width, cfg.Depth, lots);
+            if (lot == null)
+            {
+                if (m_Warned.Add(configId)) Mod.Log.Warn($"[Architecte] Design migration: '{cfg.Name}' ({configId}) has no registered zone variant ({cfg.Zone}/{cfg.Density}); its copies on '{oldName}' can't be rebuilt");
+                return false;
+            }
+            m_Pending.Add(building);
+            Issued++;
+            LotSpawnSystem.Enqueue(new LotOrder
+            {
+                ConfigId = configId,
+                Name = cfg.Name,
+                Rebuild = building,
+                RebuildOldDepth = oldDepth,
+                Width = lot.Value.width,
+                Depth = lot.Value.depth,
+                ZoneLot = false,
+                Construction = true,
+                Seed = (int)(cfg.Seed & 0x7fffffff) ^ building.Index,
+                Source = "rebuild",
+                OnSpawned = o => { Spawned++; m_Pending.Remove(o.Rebuild); },
+                OnFailed = (o, why) => { Failed++; m_Pending.Remove(o.Rebuild); },
+            });
+            Mod.Log.Info($"[Architecte] Design migration: building {building.Index}:{building.Version} on '{oldName}' -> rebuild as '{cfg.Name}' ({configId}, {cfg.Zone}/{cfg.Density} {lot.Value.width}x{lot.Value.depth})");
+            return true;
+        }
+    }
+}

@@ -32,6 +32,10 @@ namespace Architecte.Mod.Systems.AutoTest
         private RegisteredDesign m_NewVariant;
         private float3 m_NewExpected;
         private quaternion m_NewRotation;
+        private bool m_NewRezoned;
+        private int m_NewRezoneIssued;
+        private RegisteredDesign m_NewOldVariant;
+        private Entity m_NewOldBuilding;
 
         private void NextNewStage(int s) { m_NewStage = s; m_NewStageFrames = 0; }
 
@@ -173,7 +177,50 @@ namespace Architecte.Mod.Systems.AutoTest
                     m_Result.Step("buildNew.toolBackToPicking", m_Tool.Phase == BuildToolPhase.Picking && m_Tool.MessageKey == "Build.Msg.Built", $"phase={m_Tool.Phase} message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
                     m_Tool.Deactivate();
                     World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
+                    if (!m_NewRezoned && !string.IsNullOrEmpty(m_Options.BuildNewRezone)) { StartRezone(uc); return; }
                     if (uc)
+                    {
+                        var c = EntityManager.GetComponentData<UnderConstruction>(m_NewBuilding);
+                        c.m_Progress = 100;
+                        EntityManager.SetComponentData(m_NewBuilding, c);
+                    }
+                    SimWindow(true);
+                    NextNewStage(2);
+                    return;
+                }
+                case 10: // rezone: the copy on the retired variant is deleted and rebuilt on the new zone (game paused)
+                {
+                    var current = PrefabRegistry.ForConfig(m_NewConfigId).FirstOrDefault(v => FindBuildingAny(v) != Entity.Null);
+                    var failed = DesignMigrationSystem.Failed > 0;
+                    if (current == null && !failed)
+                    {
+                        if (m_NewStageFrames > LotSpawnSystem.RegistrationTimeoutFrames + 300)
+                        {
+                            m_Result.Step("buildNew.rezone", false, $"no rebuilt building after {m_NewStageFrames} frames; migration issued {DesignMigrationSystem.Issued - m_NewRezoneIssued}, spawned {DesignMigrationSystem.Spawned}, failed {DesignMigrationSystem.Failed}; old building exists={EntityManager.Exists(m_NewOldBuilding)}");
+                            FinishBuildNew();
+                        }
+                        return;
+                    }
+                    var oldGone = !EntityManager.Exists(m_NewOldBuilding) || EntityManager.HasComponent<Deleted>(m_NewOldBuilding);
+                    var oldLeft = FindBuildingAny(m_NewOldVariant);
+                    if (current == null || failed)
+                    {
+                        m_Result.Step("buildNew.rezone", false, $"rebuild failed (failed={DesignMigrationSystem.Failed}); old building gone={oldGone}");
+                        FinishBuildNew();
+                        return;
+                    }
+                    m_NewVariant = current;
+                    m_NewBuilding = FindBuildingAny(current);
+                    m_NewL1 = PrefabRegistry.GetLevelEntity(m_PrefabSystem, current, 1);
+                    var uc2 = EntityManager.HasComponent<UnderConstruction>(m_NewBuilding);
+                    var retired = m_NewOldVariant.Retired;
+                    var t2 = EntityManager.GetComponentData<Transform>(m_NewBuilding);
+                    var dist2 = math.distance(t2.m_Position.xz, m_NewExpected.xz);
+                    var ok = oldGone && oldLeft == Entity.Null && uc2 && retired && current.DesignId != m_NewOldVariant.DesignId && dist2 < 1f;
+                    m_Result.Step("buildNew.rezone", ok,
+                        $"'{m_NewOldVariant.DesignId}' (retired={retired}) -> building {m_NewBuilding.Index}:{m_NewBuilding.Version} '{PrefabName(m_NewBuilding)}' zone '{current.ZoneName}' after {m_NewStageFrames} frames; underConstruction={uc2}; old building gone={oldGone}, copies left on the old variant={(oldLeft == Entity.Null ? 0 : 1)}; {dist2:0.00} m from the lot centre");
+                    m_Result.Fact("buildNewRezonedPrefab", PrefabName(m_NewBuilding));
+                    if (uc2)
                     {
                         var c = EntityManager.GetComponentData<UnderConstruction>(m_NewBuilding);
                         c.m_Progress = 100;
@@ -210,6 +257,28 @@ namespace Architecte.Mod.Systems.AutoTest
                     return;
                 }
             }
+        }
+
+        /// <summary>buildNewRezone: what the library editor's Save does with a changed zone, while the building is
+        /// still a construction site (the in-game report: "changed its zone during construction, it still got built
+        /// as commercial, and loaded greyed out").</summary>
+        private void StartRezone(bool underConstruction)
+        {
+            m_NewRezoned = true;
+            var parts = m_Options.BuildNewRezone.Split('/');
+            var lib = Architecte.Mod.Library.DesignLibrary.Instance;
+            var cfg = lib?.Get(m_NewConfigId);
+            if (cfg == null || !Enum.TryParse<ZoneKind>(parts[0], true, out var zone)) { m_Result.Step("buildNew.rezone", false, $"bad buildNewRezone '{m_Options.BuildNewRezone}' or design '{m_NewConfigId}' missing"); FinishBuildNew(); return; }
+            var density = parts.Length > 1 && Enum.TryParse<Density>(parts[1], true, out var dd) ? dd : cfg.Density;
+            var from = $"{cfg.Zone}/{cfg.Density}";
+            cfg.Zone = zone;
+            cfg.Density = density;
+            m_NewOldVariant = m_NewVariant;
+            m_NewOldBuilding = m_NewBuilding;
+            m_NewRezoneIssued = DesignMigrationSystem.Issued;
+            lib.Save(cfg);
+            AutoTestResult.Info($"buildNew.rezone: design '{m_NewConfigId}' saved {from} -> {zone}/{density} while building {m_NewBuilding.Index}:{m_NewBuilding.Version} on '{m_NewVariant.DesignId}' is underConstruction={underConstruction}");
+            NextNewStage(10);
         }
 
         /// <summary>A building of any level of this variant near the expected lot centre.</summary>

@@ -34,6 +34,15 @@ export enum ParkingMode {
   Underground = 1,
 }
 
+/** Mirrors core DesignMigration.VariantGroup (the game zones a design is registered for): residential by exact
+ * density, commercial/office Low vs Medium/High, industrial and mixed use any density. A saved design whose group
+ * changes gets new prefabs, and its placed copies are rebuilt as construction sites. */
+export function variantGroup(zone: number, density: number): string {
+  if (zone === ZoneKind.Residential) return `R${density}`;
+  if (zone === ZoneKind.Commercial || zone === ZoneKind.Office) return `${zone}-${density === Density.Low ? "L" : "H"}`;
+  return `${zone}`;
+}
+
 /** Mirrors core ParkingModes.DefaultFor: Underground for Medium/High residential, mixed use and office. */
 export function defaultParkingMode(zone: number, density: number): ParkingMode {
   if (density === Density.Low) return ParkingMode.Surface;

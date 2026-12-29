@@ -21,6 +21,11 @@ namespace Architecte.Mod.Prefabs
         public string ServiceTypeId;
         /// <summary>Service designs: template, ratio and scaled figures at the last registration.</summary>
         public ServiceFigures Figures;
+        /// <summary>The design was saved with another zone/density this session, so this zone variant is no longer
+        /// generated: its prefabs stay registered (prefabs can't be removed and buildings may still use them) but it is
+        /// never offered for new buildings or natural growth, and Systems.DesignMigrationSystem rebuilds its placed
+        /// copies on a live variant. Cleared when the design is saved back to a zone that matches it.</summary>
+        public bool Retired;
 
         public static string ServicePrefabName(string configId) => $"{configId}_Service";
 
@@ -57,7 +62,16 @@ namespace Architecte.Mod.Prefabs
 
         public static bool TryGet(string designId, out RegisteredDesign d) => s_Designs.TryGetValue(designId, out d);
 
+        /// <summary>Live variants of a config (retired zone variants left out: never build new copies on those).</summary>
         public static List<RegisteredDesign> ForConfig(string configId)
+        {
+            var list = new List<RegisteredDesign>();
+            foreach (var d in s_Designs.Values) if (d.ConfigId == configId && !d.Retired) list.Add(d);
+            return list;
+        }
+
+        /// <summary>Every variant ever registered for a config this session, retired ones included.</summary>
+        public static List<RegisteredDesign> ForConfigAll(string configId)
         {
             var list = new List<RegisteredDesign>();
             foreach (var d in s_Designs.Values) if (d.ConfigId == configId) list.Add(d);

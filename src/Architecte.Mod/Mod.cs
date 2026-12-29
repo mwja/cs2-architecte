@@ -95,6 +95,7 @@ namespace Architecte.Mod
             updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateBefore<Architecte.Mod.Systems.Placement.LotSpawnSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
+            updateSystem.UpdateBefore<DesignMigrationSystem, Architecte.Mod.Systems.Placement.LotSpawnSystem>(SystemUpdatePhase.MainLoop); // rebuilds copies orphaned by a zone change
             updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);
             // Architecte plots (lot-first Platter route): size + draft on placement, draft dropped on bulldoze.
             updateSystem.UpdateAt<Architecte.Mod.Systems.Plots.PlotSystem>(SystemUpdatePhase.ModificationEnd);

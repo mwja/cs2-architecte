@@ -71,6 +71,10 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>"surface" or "underground" (set explicitly on the draft); absent = the zone's default
         /// (core ParkingModes.DefaultFor). Run once with each to exercise surface lots and the basement garage.</summary>
         public string BuildNewParking = "";
+        /// <summary>"Zone/Density" (e.g. "Residential/Medium"): while the new building is still a construction site,
+        /// save its design with this zone (the library editor's Save) and check that the placed copy is rebuilt on the
+        /// new zone's prefab (Systems.DesignMigrationSystem). "" = skip.</summary>
+        public string BuildNewRezone = "";
 
         // ---- populated-city parking test (AutoTestSystem.Parking.cs)
         /// <summary>Name of an existing save to load instead of a new map (display name or asset name). It is only
@@ -278,6 +282,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildNewDensity = Str(root, "buildNewDensity") ?? o.BuildNewDensity;
                 o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
                 o.BuildNewParking = Str(root, "buildNewParking") ?? o.BuildNewParking;
+                o.BuildNewRezone = Str(root, "buildNewRezone") ?? o.BuildNewRezone;
                 o.LoadSave = Str(root, "loadSave");
                 o.Services = Bool(root, "services", o.Services);
                 var st = StrList(root["serviceTypes"]);
@@ -350,7 +355,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
-            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
+            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}{(string.IsNullOrEmpty(BuildNewRezone) ? "" : " rezone->" + BuildNewRezone)}) " +
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +

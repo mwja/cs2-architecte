@@ -78,6 +78,15 @@ namespace Architecte.Mod.Systems.Placement
         public bool DeleteDesignOnFail;
         /// <summary>Set when <see cref="DeleteDesignOnFail"/> removed the design.</summary>
         public bool DesignDeleted;
+
+        // ---- rebuild orders (Systems.DesignMigrationSystem): a placed copy whose prefab is a retired zone variant or
+        // missing (grey placeholder after a load) is replaced by the design's current variant at the same spot
+        /// <summary>The building to replace. When set, Block/X0 are ignored: once the new prefab is resolved, the
+        /// building is deleted (like a demolished growable) and the new one created at its transform two frames later,
+        /// shifted along its forward axis so the front edge stays when the depth differs.</summary>
+        public Entity Rebuild;
+        /// <summary>Lot depth (cells) of the building being replaced; 0 = same as the new one.</summary>
+        public int RebuildOldDepth;
     }
 
     /// <summary>Spawns buildings exactly the way ZoneSpawnSystem.SpawnBuildingJob.Spawn does: an entity with
@@ -325,6 +334,7 @@ namespace Architecte.Mod.Systems.Placement
             // The design's current kind decides (a design edited from service to growable keeps its old service
             // prefab until restart).
             var current = Architecte.Mod.Library.DesignLibrary.Instance?.Get(o.ConfigId);
+            if (current != null && current.IsService && o.Rebuild != Entity.Null) { Fail(o, "the design is now a city service; placed growable copies are left as they are"); return true; }
             if (current != null && current.IsService)
             {
                 var service = PrefabRegistry.ServiceFor(o.ConfigId);
@@ -463,6 +473,7 @@ namespace Architecte.Mod.Systems.Placement
         private void Prepare(LotOrder o)
         {
             if (o.Plot != Entity.Null) { PreparePlot(o); return; }
+            if (o.Rebuild != Entity.Null) { PrepareRebuild(o); return; }
             if (o.Recheck)
             {
                 var lot = LotAnalyzer.PickSite(EntityManager, o.Block, o.X0, o.Width, o.Depth);
@@ -504,6 +515,23 @@ namespace Architecte.Mod.Systems.Placement
             m_Waiting.Add((o, 2));
         }
 
+        /// <summary>Rebuild order: take the old building's transform (front edge kept) and delete it like a demolished
+        /// growable; spawn two frames later. The protected-growable tag makes the cells under the new building take its
+        /// zone as an override, so the lot needs no re-zoning.</summary>
+        private void PrepareRebuild(LotOrder o)
+        {
+            var b = o.Rebuild;
+            if (!EntityManager.Exists(b) || EntityManager.HasComponent<Deleted>(b) || !EntityManager.HasComponent<Transform>(b)) { Fail(o, "the building is gone"); return; }
+            var t = EntityManager.GetComponentData<Transform>(b);
+            var shift = Architecte.Core.Placement.DesignMigration.FrontKeepingOffset(o.RebuildOldDepth, o.Depth);
+            o.Position = t.m_Position + math.mul(t.m_Rotation, new float3(0f, 0f, shift));
+            o.Rotation = t.m_Rotation;
+            o.ZoneLot = false;
+            EntityManager.AddComponent<Deleted>(b);
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): deleted building {b.Index}:{b.Version} to rebuild it as '{o.PrefabName}' at its transform" + (shift != 0f ? $" (moved {shift:0.#} m to keep the front edge: depth {o.RebuildOldDepth} -> {o.Depth})" : ""));
+            m_Waiting.Add((o, 2));
+        }
+
         /// <summary>ApplyZonesSystem's write for one lot: Cell.m_Zone on the visible cells x0..x0+w-1, rows
         /// 0..d-1, Overridden cleared, Updated on the block (CellCheckSystem re-checks it). Returns the cells changed.</summary>
         public static int ZoneCells(EntityManager em, Entity block, int x0, int w, int d, ZoneType zone)
@@ -533,7 +561,7 @@ namespace Architecte.Mod.Systems.Placement
         {
             try
             {
-                if (o.Plot != Entity.Null) { SpawnOnPlot(o); return; }
+                if (o.Plot != Entity.Null || o.Rebuild != Entity.Null) { SpawnOnPlot(o); return; }
                 if (!EntityManager.Exists(o.Block) || !EntityManager.HasComponent<Block>(o.Block) || !EntityManager.Exists(o.Prefab))
                 {
                     Fail(o, "block or prefab vanished");
@@ -568,7 +596,8 @@ namespace Architecte.Mod.Systems.Placement
             LotSpawner.CreateDefinition(EntityManager, o.Prefab, o.Position, o.Rotation, o.Seed, o.Construction);
             if (o.IsService) Charge(o);
             m_Refresh.Add(new PlotRefresh { Prefab = o.Prefab, Position = o.Position, Construction = o.Construction });
-            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): spawned '{o.PrefabName}' on plot {o.Plot.Index}:{o.Plot.Version} ({o.Width}x{o.Depth}) at ({o.Position.x:0.00},{o.Position.y:0.00},{o.Position.z:0.00}) construction={o.Construction}");
+            var where = o.Plot != Entity.Null ? $"plot {o.Plot.Index}:{o.Plot.Version}" : $"the spot of building {o.Rebuild.Index}:{o.Rebuild.Version}";
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): spawned '{o.PrefabName}' on {where} ({o.Width}x{o.Depth}) at ({o.Position.x:0.00},{o.Position.y:0.00},{o.Position.z:0.00}) construction={o.Construction}");
             o.OnSpawned?.Invoke(o);
         }
     }

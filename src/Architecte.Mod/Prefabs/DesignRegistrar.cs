@@ -52,6 +52,9 @@ namespace Architecte.Mod.Prefabs
             public int Created, Updated, Zones;
             public bool RestartRequired;
             public string Skipped; // reason, when nothing was registered
+            /// <summary>Zone variants this save retired (the design now matches other zones): their placed copies
+            /// must be rebuilt (Systems.DesignMigrationSystem).</summary>
+            public readonly List<string> Retired = new List<string>();
             public readonly List<BuildingPrefab> ToUpdate = new List<BuildingPrefab>();
             public long GenerateMs, AssetsMs, PrefabsMs;
         }
@@ -111,7 +114,7 @@ namespace Architecte.Mod.Prefabs
             sw.Restart();
             var surface = ThemeAssets.GetSurface(gen.TextureThemeId, cfg.StyleOptions != null && cfg.StyleOptions.TryGetValue(ThemeAssets.VariantOption, out var mv) ? mv : "");
             s_Revisions.TryGetValue(cfg.Id, out var rev);
-            var isUpdate = PrefabRegistry.ForConfig(cfg.Id).Count > 0;
+            var isUpdate = PrefabRegistry.ForConfigAll(cfg.Id).Count > 0;
             if (isUpdate) rev++;
             s_Revisions[cfg.Id] = rev;
             var folder = $"Designs/{cfg.Id}/r{rev}";
@@ -148,15 +151,22 @@ namespace Architecte.Mod.Prefabs
                 return r;
             }
 
+            var live = new HashSet<string>(StringComparer.Ordinal);
             foreach (var zone in zones)
             {
                 var stats = zone == zones[0] ? gen.Stats
                     : FloorAreaStats.ComputeLevels(massingByLevel, cfg.Width, cfg.Depth, cfg.Zone, cfg.Density, zone.Params, CompanyWorkers.For(cfg.Zone), TuningFor(cfg, zone));
                 var variantId = $"{cfg.Id}_{zone.Slug}";
                 PrefabRegistry.TryGet(variantId, out var design);
+                if (design != null && design.Retired)
+                {
+                    design.Retired = false; // saved back to a zone it had before: the old variant is live again
+                    Mod.Log.Info($"[Architecte] Design '{cfg.Id}': zone variant '{variantId}' is live again");
+                }
                 var lotChanged = design != null && (design.LotWidth != cfg.Width || design.LotDepth != cfg.Depth);
                 if (lotChanged)
                 {
+                    live.Add(variantId);
                     r.RestartRequired = true;
                     Mod.Log.Warn($"[Architecte] Design '{cfg.Id}': lot size changed {design.LotWidth}x{design.LotDepth} -> {cfg.Width}x{cfg.Depth}; zone '{zone.Name}' keeps the old prefabs until the game is restarted");
                     continue;
@@ -202,13 +212,33 @@ namespace Architecte.Mod.Prefabs
                         Mod.Log.Warn($"[Architecte] {prefab.name}: height {geo.HeightMeters:0.#} m exceeds zone max height {zone.Data.m_MaxHeight}; it won't spawn/level up where the limit applies");
                 }
                 if (isNew) PrefabRegistry.Add(design);
+                live.Add(variantId);
                 Mod.LogVerbose($"[Architecte]   {variantId} zone='{zone.Name}' theme='{zone.Theme}' zoneParams=(rp {zone.Params.ResidentialProperties}, sm {zone.Params.SpaceMultiplier}, scale {zone.Params.ScaleResidentials}) {string.Join(" | ", levelLog)}");
             }
+            RetireOthers(cfg.Id, live, r);
             PrefabRegistry.InvalidateEntityMap();
             r.PrefabsMs = sw.ElapsedMilliseconds;
-            Mod.Log.Info($"[Architecte] Design '{cfg.Id}' ('{cfg.Name}', {cfg.StyleId}, {cfg.Zone}/{cfg.Density} {cfg.Width}x{cfg.Depth}, rev {rev}): {r.Zones} zone(s), {r.Created} created, {r.Updated} updated; generate {r.GenerateMs} ms, assets {r.AssetsMs} ms, prefabs {r.PrefabsMs} ms" +
+            Mod.Log.Info($"[Architecte] Design '{cfg.Id}' ('{cfg.Name}', {cfg.StyleId}, {cfg.Zone}/{cfg.Density} {cfg.Width}x{cfg.Depth}, rev {rev}): {r.Zones} zone(s), {r.Created} created, {r.Updated} updated" +
+                (r.Retired.Count > 0 ? $", {r.Retired.Count} old zone variant(s) retired (placed copies get rebuilt)" : "") + "; generate {r.GenerateMs} ms, assets {r.AssetsMs} ms, prefabs {r.PrefabsMs} ms" +
                 (gen.LayoutIssues.Count > 0 ? $"; layout issues: {string.Join("; ", gen.LayoutIssues.Select(i => i.Message))}" : ""));
             return r;
+        }
+
+        /// <summary>Marks the config's growable variants that this registration didn't produce as retired (the design
+        /// now matches other zones). Their prefabs stay registered for the rest of the session.</summary>
+        private static void RetireOthers(string configId, HashSet<string> live, Result r)
+        {
+            foreach (var d in PrefabRegistry.ForConfigAll(configId))
+            {
+                if (d.IsService || d.Retired || live.Contains(d.DesignId)) continue;
+                d.Retired = true;
+                r.Retired.Add(d.DesignId);
+            }
+            if (r.Retired.Count > 0)
+            {
+                Mod.Log.Info($"[Architecte] Design '{configId}': retired {r.Retired.Count} zone variant(s) it no longer matches: [{string.Join(", ", r.Retired)}]");
+                Systems.Placement.ArchitecteSpawnGateSystem.MarkDirty();
+            }
         }
 
         /// <summary>Service design: one BuildingPrefab "{Id}_Service" (Prefabs/ServicePrefabBuilder), registered as a
@@ -241,6 +271,7 @@ namespace Architecte.Mod.Prefabs
             ServicePrefabBuilder.ApplySubNets(prefab, siteLanes, markers);
             PropAttacher.Apply(prefab, propPlan, 1, space, zone, gen.Service.AppearanceZone);
             PrefabLocale.SetDesign(prefab.name, cfg.Name, gen.Service, template.Name);
+            RetireOthers(cfg.Id, new HashSet<string>(StringComparer.Ordinal) { design.DesignId }, r);
             if (isNew)
             {
                 if (!prefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");

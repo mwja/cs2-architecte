@@ -55,6 +55,9 @@ namespace Architecte.Mod.Systems
         /// <summary>True while a runtime registration of this config is queued.</summary>
         public static bool IsQueued(string configId) => s_Queue.Exists(c => c.Id == configId);
 
+        /// <summary>True while any runtime registration is queued.</summary>
+        public static bool AnyQueued => s_Queue.Count > 0;
+
         /// <summary>After a runtime registration: true + null when it registered, true + reason when it was skipped,
         /// needs a restart or failed. False when this session hasn't registered it at runtime.</summary>
         public static bool TryGetOutcome(string configId, out string problem) => s_Outcome.TryGetValue(configId ?? "", out problem);
@@ -126,6 +129,9 @@ namespace Architecte.Mod.Systems
                 Mod.SetStatus(r.Skipped != null ? $"Design '{cfg.Name}' saved but not registered: {r.Skipped}."
                     : r.RestartRequired ? $"Design '{cfg.Name}' saved. Its lot size changed: restart the game to apply it."
                     : $"Design '{cfg.Name}' registered in {r.Zones} zone(s).");
+                // The design now matches other zones: placed copies on the old zone variants are rebuilt on the new
+                // ones (they would load as grey placeholders after a restart otherwise).
+                if (r.Retired.Count > 0) DesignMigrationSystem.Request($"'{cfg.Name}' saved as {cfg.Zone}/{cfg.Density}");
                 s_Outcome[cfg.Id] = r.Skipped ?? (r.RestartRequired ? "lot size changed; restart needed" : null);
                 PrefabLocale.Refresh();
             }

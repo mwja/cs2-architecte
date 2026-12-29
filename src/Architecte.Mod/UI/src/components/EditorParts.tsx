@@ -13,7 +13,8 @@ import { Select, SelectOption } from "./Select";
 import { useDraft } from "./useDraft";
 import styles from "../Architecte.module.scss";
 
-export const ZONES = [ZoneKind.Residential, ZoneKind.Commercial, ZoneKind.Office, ZoneKind.Industrial, ZoneKind.MixedUse];
+// Mixed use sits next to residential, as in the game's Zones menu (it grows in the residential "Mixed" zones).
+export const ZONES = [ZoneKind.Residential, ZoneKind.MixedUse, ZoneKind.Commercial, ZoneKind.Office, ZoneKind.Industrial];
 export const DENSITIES = [Density.Low, Density.Medium, Density.High];
 
 /** Draft + preview + the edit operations both editors use. */
@@ -128,6 +129,7 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
         )}
       </div>
     </div>
+    {!service && draft.Zone === ZoneKind.MixedUse && <div className={styles.hint}>{t("Zone.MixedHint")}</div>}
     <FloorsPicker m={m} />
     </>
   );

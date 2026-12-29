@@ -16,7 +16,9 @@ building cell by cell, and Architecte generates a zoned building that grows from
    growable, with its own shape at each level. It is never abandoned or condemned.
 
 Select a finished building to see its level in the info panel. **Edit design** reopens it in Architecte, and
-saving updates every copy. The Architecte button at the top left opens your design library: share codes,
+saving updates every copy. Changing a saved design's zone (or a density that grows in other zones) rebuilds its
+placed copies as construction sites of the new zone; use **Save as new** to keep them as they are. **Mixed use**
+(shops on the ground floor, homes above) grows in the game's Mixed housing zones. The Architecte button at the top left opens your design library: share codes,
 placing copies of saved designs and editing them. Designs are stored in the save, so your city opens on another
 PC that has the mod.
 

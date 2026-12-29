@@ -4,7 +4,7 @@ import { Button, Panel, Scrollable, Tooltip } from "cs2/ui";
 import { useEffect, useState } from "react";
 import { deleteDesign, designs$, editDesign, editRequest$, newDesign, newRequest$, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
 import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } from "buildTool";
-import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, isLargeLot, isService } from "domain";
+import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, isLargeLot, isService, variantGroup } from "domain";
 import { useT } from "l10n";
 import { NewBuildingTab, PlaceTab } from "./BuildInCity";
 import { PlotEditor, PlotPlaceTab } from "./PlotEditor";
@@ -185,7 +185,12 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
   const { t, draft, preview, previewMatches, set, resize, paint, toggleGeometry, flush } = m;
   const [brush, setBrush] = useState<CellFunction>(CellFunction.Building);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const designs = useValue(designs$);
   if (!draft) return <div className={styles.notReady}>…</div>;
+  // The saved design registers for other game zones after this Save: its placed copies get rebuilt (C#
+  // DesignMigrationSystem). Say so before the player presses Save.
+  const stored = draft.Id ? designs.find((d) => d.Id === draft.Id) : undefined;
+  const zoneChange = !!stored && !stored.ServiceType && !isService(draft) && variantGroup(stored.Zone, stored.Density) !== variantGroup(draft.Zone, draft.Density);
   const save = (asNew: boolean) => {
     flush();
     saveDraft(asNew);
@@ -227,6 +232,7 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
           </div>
         </div>
         <ZonePickers m={m} />
+        {zoneChange && <div className={styles.hint}>{t("Library.ZoneChangeHint")}</div>}
         <ParkingPicker m={m} />
         <Collapsible title={t("Build.MoreOptions")} tourKey="more">
           <SeedRow m={m} />
