@@ -67,10 +67,14 @@ namespace Architecte.Mod.Systems.AutoTest
             _ = right;
         }
 
+        /// <summary>Chirper popups (top right) would sit in the UI shots.</summary>
+        private const string HideChirpsJs = "document.querySelectorAll('[class*=\"chirper-popup\"]').forEach(function(e){e.style.display='none';});";
+
         private static void UiMouse(float fx, float fy)
         {
             ParkMouse(fx, fy);
             if (InputManager.instance != null) InputManager.instance.mouseOverUI = true; // no world hover tooltip
+            if (UnityEngine.Time.frameCount % 10 == 0) AutoTestCapture.RunScript(HideChirpsJs);
         }
 
         private void StoryFinish()
@@ -79,6 +83,53 @@ namespace Architecte.Mod.Systems.AutoTest
             try { PlotUi.Close(); } catch { }
             PlotEndTool();
             ShowFinish();
+        }
+
+        /// <summary>The story's site: a straight road front, no non-growable within a margin around the lot, the
+        /// fewest growables on it (each one is an "Overlapping items" mark in the placing shot), nearest the centre.</summary>
+        private bool FindStorySite()
+        {
+            BuildObstacles();
+            CountBuildings(out var centre);
+            var grow = new System.Collections.Generic.List<float3>();
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Game.Buildings.Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
+            using (var es = q.ToEntityArray(Unity.Collections.Allocator.Temp))
+                foreach (var e in es)
+                    if (EntityManager.HasComponent<SpawnableBuildingData>(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab))
+                        grow.Add(EntityManager.GetComponentData<Transform>(e).m_Position);
+            var blocks = new System.Collections.Generic.List<(Entity e, float dist)>();
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Game.Zones.Block>(), ComponentType.ReadOnly<Game.Zones.Cell>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() } }))
+            using (var es = q.ToEntityArray(Unity.Collections.Allocator.Temp))
+            using (var bs = q.ToComponentDataArray<Game.Zones.Block>(Unity.Collections.Allocator.Temp))
+                for (var i = 0; i < es.Length; i++) blocks.Add((es[i], math.distance(bs[i].m_Position.xz, centre)));
+            blocks.Sort((x, y) => x.dist.CompareTo(y.dist));
+            var hd = m_TerrainSystem.GetHeightData(true);
+            int w = m_Story.W, d = m_Story.D, bestN = int.MaxValue, tried = 0, ok = 0;
+            Transform best = default;
+            m_StoryAlong = 0.998f;
+            var empty = new System.Collections.Generic.List<(Transform, int, int)>();
+            foreach (var (e, _) in blocks)
+            {
+                if (++tried > 4000 || bestN == 0) break;
+                var b = EntityManager.GetComponentData<Game.Zones.Block>(e);
+                if (b.m_Size.y < 2) continue;
+                for (var x0 = 0; x0 + w <= math.max(b.m_Size.x, w) && bestN > 0; x0 += 2)
+                {
+                    var t = LotSpawner.LotTransform(b, x0, w, d, ref hd);
+                    if (!ShowSiteOk(t, w, d, empty, out _)) continue;
+                    var solid = false;
+                    foreach (var (pos, lot, _) in m_Solid)
+                        if (InLot(t, w + lot.x + 6, d + lot.y + 6, pos, 0f)) { solid = true; break; }
+                    if (solid) continue;
+                    ok++;
+                    var n = grow.Count(g => InLot(t, w + 2, d + 2, g, 0f));
+                    if (n < bestN) { bestN = n; best = t; }
+                }
+            }
+            if (bestN == int.MaxValue) { m_Result.Step("story.site", false, $"no site in {tried} block(s)"); return false; }
+            m_Story.Site = best; m_Story.Chained = true;
+            m_Result.Step("story.site", true, $"({best.m_Position.x:0},{best.m_Position.z:0}), {bestN} growable(s) on or by it; {ok} candidate(s) in {tried} block(s)");
+            return true;
         }
 
         private void TickStory()
@@ -102,14 +153,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     var pn = PlotPrefabFactory.Request(m_Story.W, m_Story.D);
                     if (pn == null || !m_PrefabSystem.TryGetEntity(pn, out m_StoryPlotPrefab) || !EntityManager.HasComponent<BuildingData>(m_StoryPlotPrefab)) { if (m_ShowFrames > 600) { m_Result.Step("story.plotPrefab", false, "no plot prefab"); ShowFinish(); } return; }
-                    // The straightest road front first: a straight plot edge on a curved road overlaps the road.
-                    var found = false;
-                    foreach (var along in new[] { 0.9995f, 0.998f, 0.99f, 0.98f })
-                    {
-                        m_StoryAlong = along;
-                        if (FindShowSites()) { found = true; AutoTestResult.Info($"story: site with road-front parallelism >= {along}"); break; }
-                    }
-                    if (!found) { ShowFinish(); return; }
+                    if (!FindStorySite()) { ShowFinish(); return; }
                     var trees = DeleteTreesIn(m_Story.Site, m_Story.W + 4, m_Story.D + 2);
                     AutoTestResult.Info($"story: site at ({m_Story.Site.m_Position.x:0},{m_Story.Site.m_Position.z:0}), growables left to the plot tool (it replaces them); removed {trees} tree(s)");
                     NextShow(StoryStart + 2);
@@ -175,7 +219,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 case StoryStart + 6: // the editor opened by itself: the draft gets the design's settings (what the player picks / paints)
                 {
-                    if ((PlotUi.AutoOpened != m_StoryPlot || !ui.IsPanelOpen) && m_ShowFrames < 300) return;
+                    if (!m_StoryEdited && (PlotUi.AutoOpened != m_StoryPlot || !ui.IsPanelOpen) && m_ShowFrames < 300) return;
                     if (m_ShowFrames < 30) return;
                     if (!m_StoryEdited)
                     {
@@ -192,8 +236,12 @@ namespace Architecte.Mod.Systems.AutoTest
                         m_Result.Step("story.editorOpened", PlotUi.AutoOpened == m_StoryPlot && ui.IsPanelOpen, $"auto-opened={PlotUi.AutoOpened == m_StoryPlot}, panel {ui.IsPanelOpen}; draft set to '{cur.Name}' {cur.Zone}/{cur.Density} {cur.StyleId} floors {cur.MinFloors}-{cur.MaxFloors}");
                         return;
                     }
+                    // The auto-opened panel keeps showing the fields it opened with: close and reopen it on the plot
+                    // (what "Design this plot" does) once the edit is written back to the plot.
+                    if (m_ShowFrames == 30 + PlotUISystem.WriteBackFrames + 30) { ui.SetPanelOpenForTest(false); return; }
+                    if (m_ShowFrames == 30 + PlotUISystem.WriteBackFrames + 40) { AutoTestResult.Info($"story: editor reopened on the plot: {PlotSystem.OpenInEditor(World, m_StoryPlot)}; draft '{ui.CurrentDraft.Name}' {ui.CurrentDraft.Zone} {ui.CurrentDraft.StyleId}"); return; }
                     UiMouse(0.1f, 0.885f);
-                    if (m_ShowFrames < 240) return;
+                    if (m_ShowFrames < 30 + PlotUISystem.WriteBackFrames + 280) return;
                     if (m_ShowCapture == null) { StoryCapture("editor_grid"); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("story.editorGridShot");
