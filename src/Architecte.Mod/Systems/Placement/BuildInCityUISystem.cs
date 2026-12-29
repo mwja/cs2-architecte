@@ -28,6 +28,8 @@ namespace Architecte.Mod.Systems.Placement
         public string ZoneName { get; set; } = "";
         /// <summary>New-building lot depth setting (1–6).</summary>
         public int LotDepth { get; set; }
+        /// <summary>New building: a press-drag is marking the lot (width along the road, depth away from it).</summary>
+        public bool Dragging { get; set; }
         public string PlaceId { get; set; } = "";
         public string PlaceName { get; set; } = "";
         public int PlaceWidth { get; set; }
@@ -140,6 +142,7 @@ namespace Architecte.Mod.Systems.Placement
                 Phase = (int)_tool.Phase,
                 Mode = (int)_tool.Mode,
                 LotDepth = _tool.LotDepth,
+                Dragging = _tool.Dragging,
                 PlaceId = _tool.PlaceConfigId,
                 PlaceName = _tool.PlaceName,
                 PlaceWidth = _tool.PlaceWidth,

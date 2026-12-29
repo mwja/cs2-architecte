@@ -62,12 +62,37 @@ namespace Architecte.Mod.Systems.AutoTest
             int w = m_Options.BuildNewWidth, d = m_Options.BuildNewDepth;
             var active = World.GetOrCreateSystemManaged<ToolSystem>().activeTool == m_Tool;
             m_Result.Step("buildNew.activate", active && m_Tool.Phase == BuildToolPhase.Picking && m_Tool.Mode == BuildToolMode.New, $"active={active} phase={m_Tool.Phase} mode={m_Tool.Mode}");
+            CheckDragProjection(w, d);
             var chosen = m_Tool.ChooseLot(m_NewBlock, m_NewX0, m_NewX0, w, d);
             var lot = m_Tool.Lot;
             m_Result.Step("buildNew.chooseLot", chosen && m_Tool.Phase == BuildToolPhase.Editing && lot != null && lot.Selection.Zone == 0,
                 $"{BuildInCityToolSystem.Describe(lot)}; phase={m_Tool.Phase} message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
             if (!chosen) { m_Tool.Deactivate(); FinishBuildNew(); return; }
             Enter(Phase.BuildNewBuild);
+        }
+
+        /// <summary>The in-world drag (width along the road, depth away from it) on the real test block: cursor
+        /// positions at cell centres and past the block go through the tool's own projection (DragLot), and the
+        /// block's row axis must point away from the road (Block.m_Direction faces the road).</summary>
+        private void CheckDragProjection(int w, int d)
+        {
+            var block = EntityManager.GetComponentData<Block>(m_NewBlock);
+            int bw = block.m_Size.x, bd = block.m_Size.y;
+            float3 Cell(int x, int y) => ZoneUtils.GetCellPosition(block, new int2(x, y));
+            var awayFromRoad = math.dot((Cell(0, 1) - Cell(0, 0)).xz, block.m_Direction) < 0f;
+            var engaged = false;
+            var along = BuildInCityToolSystem.DragLot(block, m_NewX0, 0, Cell(m_NewX0 + w - 1, 0), w, 2, ref engaged);
+            var behind = BuildInCityToolSystem.DragLot(block, m_NewX0, 0, Cell(m_NewX0 + w - 1, bd + 3), w, 2, ref engaged);
+            var diag = BuildInCityToolSystem.DragLot(block, m_NewX0, 0, Cell(m_NewX0 + w - 1, d - 1) + new float3(1.5f, 0, 1.5f), w, 2, ref engaged);
+            var road = BuildInCityToolSystem.DragLot(block, m_NewX0, 0, Cell(m_NewX0 + w - 1, -2), w, 2, ref engaged);
+            var maxD = math.min(bd, Architecte.Core.Placement.LotPicker.MaxLotDepth);
+            var ok = awayFromRoad
+                && along == (m_NewX0, w, 2)
+                && diag == (m_NewX0, w, d)
+                && behind == (m_NewX0, w, maxD)
+                && road == (m_NewX0, w, 1);
+            m_Result.Step("buildNew.dragProjection", ok,
+                $"block {bw}x{bd}, anchor x{m_NewX0} row 0: along road {along}, to ({m_NewX0 + w - 1},{d - 1}) {diag}, behind the block {behind} (max {maxD}), over the road {road}; rows away from road={awayFromRoad}");
         }
 
         private void TickBuildNewBuild()

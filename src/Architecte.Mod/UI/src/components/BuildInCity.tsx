@@ -112,6 +112,7 @@ export const NewBuildingTab = ({ state }: { state: BuildToolDto }) => {
           <div className={styles.depthRow}>
             <Stepper label={t("Build.LotDepth")} value={state.LotDepth} min={MIN_LOT_DEPTH} max={MAX_LOT_DEPTH} suffix={t("Cells")} onChange={setLotDepth} />
           </div>
+          <div className={base.hint}>{t(state.Dragging ? "Build.DraggingHint" : "Build.DepthHint")}</div>
           <div className={styles.howTo}>
             <div className={styles.howToLine}>
               <span className={styles.key}>{t("Build.Key.Drag")}</span>

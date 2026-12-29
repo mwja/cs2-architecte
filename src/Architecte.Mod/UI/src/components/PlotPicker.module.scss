@@ -75,6 +75,14 @@ $accent: var(--accentColorNormal, #3d8dd6);
   border-color: #b8d7ff;
 }
 
+// The last picked size while another one is hovered: outside the hover a faint fill, inside it a white edge.
+.lastGhost {
+  background-color: rgba(61, 141, 214, 0.2);
+  border-color: rgba(124, 184, 255, 0.75);
+}
+
+.hotLast { border-color: white; }
+
 // The anchor cell: front-left corner, where the highlight grows from.
 .anchor { border-color: white; }
 
@@ -121,6 +129,12 @@ $accent: var(--accentColorNormal, #3d8dd6);
   margin-top: 10rem;
   font-size: 16rem;
   color: rgba(255, 255, 255, 0.55);
+}
+
+.lastLine {
+  margin-top: 2rem;
+  font-size: 12rem;
+  color: rgba(124, 184, 255, 0.9);
 }
 
 .hint {

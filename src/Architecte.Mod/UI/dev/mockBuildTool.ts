@@ -1,6 +1,6 @@
 // Fake lot tool backend for the harness (C#: Systems/Placement/BuildInCityUISystem.cs + BuildInCityToolSystem.cs).
 // Open build-harness/index.html#build=<state>[&tab=new|place|library], state one of:
-//   off | picking | replace | red | shallow | editing | building | built | place | placing
+//   off | picking | dragging | replace | red | shallow | editing | building | built | place | placing
 import { mockOnTrigger, mockSet } from "./mocks/api";
 import mod from "../mod.json";
 import { BuildMode, BuildPhase, BuildToolDto, EMPTY_BUILD_TOOL, LotStatus } from "../src/buildTool";
@@ -38,6 +38,7 @@ export function startMockBuildTool() {
   const mode = /build=(\w+)/.exec(location.hash)?.[1];
   state = { ...EMPTY_BUILD_TOOL };
   if (mode === "picking") publish(hover(LotStatus.Ok));
+  else if (mode === "dragging") publish(hover(LotStatus.Ok, { Width: 5, Depth: 6, LotDepth: 6, Dragging: true }));
   else if (mode === "replace") publish(hover(LotStatus.Replace, { Zone: 0, Density: 1, ZoneName: "EU Residential Medium" }));
   else if (mode === "red") publish(hover(LotStatus.Blocked));
   else if (mode === "shallow") publish(hover(LotStatus.TooShallow, { Available: 3 }));

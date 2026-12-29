@@ -7,7 +7,7 @@ building cell by cell, and Architecte generates a zoned building that grows from
 
 ## How to use
 
-1. Open the **Zones** menu and choose the **Architecte** tab. Drag across the grid to pick a plot size (up to
+1. Open the **Zones** menu and choose the **Architecte** tab. Hover the grid and click to pick a plot size (up to
    16 × 12 cells, 128 m × 96 m).
 2. Place the plot along a road. The plot editor opens by itself.
 3. Paint cells (building, courtyard, garden, plaza, walkway, parking, road) or use **Auto layout**. Choose the

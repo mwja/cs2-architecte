@@ -51,8 +51,10 @@ export interface BuildToolDto {
   Zone: number;
   Density: number;
   ZoneName: string;
-  /** New-building lot depth setting. */
+  /** New-building lot depth setting (follows a drag away from the road). */
   LotDepth: number;
+  /** New building: a press-drag is marking the lot (width along the road, depth away from it). */
+  Dragging: boolean;
   PlaceId: string;
   PlaceName: string;
   PlaceWidth: number;
@@ -80,6 +82,7 @@ export const EMPTY_BUILD_TOOL: BuildToolDto = {
   Density: -1,
   ZoneName: "",
   LotDepth: 4,
+  Dragging: false,
   PlaceId: "",
   PlaceName: "",
   PlaceWidth: 0,

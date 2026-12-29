@@ -129,6 +129,33 @@ namespace Architecte.Core.Placement
             return (a - w + 1, w);
         }
 
+        /// <summary>Drag depth: the anchor row is where the press landed, <paramref name="currentRow"/> the cursor's
+        /// row (from the road, may be negative over the road or past the block). Depth only follows the cursor once
+        /// it has left the press row (<paramref name="engaged"/> latches), so a drag straight along the road keeps
+        /// <paramref name="fallbackDepth"/> (the stepper's). Following, it is the cursor row + 1, clamped to
+        /// 1..<paramref name="blockDepth"/> (capped at <see cref="MaxLotDepth"/>): lots never reach past the zone
+        /// block.</summary>
+        public static int DragDepth(int anchorRow, int currentRow, int blockDepth, int fallbackDepth, ref bool engaged)
+        {
+            if (currentRow != anchorRow) engaged = true;
+            if (!engaged) return ClampDepth(fallbackDepth);
+            return Clamp(currentRow + 1, 1, Clamp(blockDepth, 1, MaxLotDepth));
+        }
+
+        /// <summary>Drag rectangle on a block: width from the anchor column to the cursor column (<see cref="DragSpan"/>;
+        /// while the cursor is still in the anchor column the hover width <paramref name="preferredWidth"/> is kept, so
+        /// a plain click or a drag straight away from the road doesn't collapse to 1 cell), depth from
+        /// <see cref="DragDepth"/>. The road side is always the anchor (lots start at row 0).</summary>
+        public static (int x0, int width, int depth) DragRect(int blockWidth, int blockDepth, int anchorX, int anchorRow,
+            int currentX, int currentRow, int preferredWidth, int fallbackDepth, ref bool engaged)
+        {
+            var cx = Clamp(currentX, 0, System.Math.Max(0, blockWidth - 1));
+            var ax = Clamp(anchorX, 0, System.Math.Max(0, blockWidth - 1));
+            var span = cx == ax ? HoverSpan(blockWidth, ax, preferredWidth) : DragSpan(blockWidth, ax, cx);
+            var depth = DragDepth(anchorRow, currentRow, blockDepth, fallbackDepth, ref engaged);
+            return (span.x0, span.width, depth);
+        }
+
         /// <summary>Contiguous usable cells of <paramref name="zone"/> from the road in column x (capped at 6).</summary>
         public static int DepthAt(LotGrid grid, int x, int zone)
         {
