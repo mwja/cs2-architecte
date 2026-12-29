@@ -7,7 +7,6 @@
     <AssemblyName>Architecte</AssemblyName>
     <RootNamespace>Architecte.Mod</RootNamespace>
     <LangVersion>9.0</LangVersion>
-    <Version>0.1.0</Version>
     <Nullable>annotations</Nullable>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CS2Managed Condition="'$(CS2Managed)' == ''">$(HOME)/.local/share/Steam/steamapps/common/Cities Skylines II/Cities2_Data/Managed</CS2Managed>

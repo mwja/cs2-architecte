@@ -35,7 +35,7 @@ namespace Architecte.Mod.Assets
             }
             var asset = db.AddAsset<TextureAsset, Texture>(AssetDataPath.Create($"{kRoot}/{folder}", name), tex, Guid(folder, name, ".Texture"));
             asset.Save(0, force: true);
-            Mod.Log.Info($"[Architecte] Texture {folder}/{name}: {image.Width}x{image.Height} format={asset.format} mips={asset.mipsCount}");
+            Mod.LogVerbose($"[Architecte] Texture {folder}/{name}: {image.Width}x{image.Height} format={asset.format} mips={asset.mipsCount}");
             // Drops our refcounts: frees the CPU copy and destroys tex (TextureAsset.Unload).
             asset.Unload();
             return asset;
@@ -63,7 +63,7 @@ namespace Architecte.Mod.Assets
             {
                 // SurfaceAsset.Save dereferences m_Stacks unconditionally; templates without VT stacks (e.g.
                 // "Windows") would throw there. SaveData writes the identical non-VT payload.
-                Mod.Log.Info($"[Architecte] Surface {name}: template {template.Hash} has no VT stacks, using SaveData");
+                Mod.LogVerbose($"[Architecte] Surface {name}: template {template.Hash} has no VT stacks, using SaveData");
                 s.SaveData(force: true);
             }
             return s;
@@ -136,7 +136,7 @@ namespace Architecte.Mod.Assets
             // destroys m_Instances = our mesh).
             geo.Unload();
 
-            Mod.Log.Info($"[Architecte] Render {render.name}: meshes={meshes.Length} verts={vertexCount} idx={indexCount} submeshes={meshCount} area={area:0.0}m2 bounds=({b.min.x:0.0},{b.min.y:0.0},{b.min.z:0.0})..({b.max.x:0.0},{b.max.y:0.0},{b.max.z:0.0})");
+            Mod.LogVerbose($"[Architecte] Render {render.name}: meshes={meshes.Length} verts={vertexCount} idx={indexCount} submeshes={meshCount} area={area:0.0}m2 bounds=({b.min.x:0.0},{b.min.y:0.0},{b.min.z:0.0})..({b.max.x:0.0},{b.max.y:0.0},{b.max.z:0.0})");
             return render;
         }
     }

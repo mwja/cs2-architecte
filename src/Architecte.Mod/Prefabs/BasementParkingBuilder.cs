@@ -137,7 +137,7 @@ namespace Architecte.Mod.Prefabs
                     m_Probability = 100,
                 });
             }
-            Mod.Log.Info($"[Architecte][Basement] {prefab.name}: levels={plan.BasementLevels} target={plan.Target} surface={plan.SurfaceSpots} max={plan.MaxCapacity} " +
+            Mod.LogVerbose($"[Architecte][Basement] {prefab.name}: levels={plan.BasementLevels} target={plan.Target} surface={plan.SurfaceSpots} max={plan.MaxCapacity} " +
                          $"wanted={plan.WantedCapacity} markers={plan.MarkerCount} perMarker={plan.PerMarker} (prefab sm={realSm:0.###} -> {realPer}) " +
                          $"expectedCapacity={plan.MarkerCount * realPer} pedSpawn={(plan.PedestrianSpawn.HasValue ? "yes" : "no")}" +
                          (realPer != plan.PerMarker ? " WARNING: per-marker capacity differs from the plan" : ""));

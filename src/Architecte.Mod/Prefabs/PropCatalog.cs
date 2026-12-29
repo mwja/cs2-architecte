@@ -199,7 +199,7 @@ namespace Architecte.Mod.Prefabs
                     sb.Append(string.Join(", ", list.Take(10).Select(c => $"{c.Name} (used {c.Used}, EU {c.UsedEU}, NA {c.UsedNA}, size {(c.Extent > 0 ? c.Extent.ToString("0.0") + " m" : "?")})")));
                 }
                 sb.Append("\n    decorative copies (activity props deep in the lot): ").Append(decoLog);
-                Mod.Log.Info(sb.ToString());
+                Mod.LogVerbose(sb.ToString());
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Props: logging the mapping failed"); }
         }

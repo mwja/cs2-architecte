@@ -6,40 +6,37 @@ using Game.Settings;
 
 namespace Architecte.Mod
 {
+    /// <summary>Options > Architecte. Only player-facing settings live here; developer switches are files in
+    /// ModsData/Architecte (see <see cref="Mod.DevMode"/>).</summary>
     [FileLocation(nameof(Architecte))]
-    [SettingsUIGroupOrder(new[] { kGroupDev })]
-    [SettingsUIShowGroupName(new[] { kGroupDev })]
+    [SettingsUIGroupOrder(new[] { kGroupBuildings, kGroupAbout })]
+    [SettingsUIShowGroupName(new[] { kGroupBuildings, kGroupAbout })]
     public class Setting : ModSetting
     {
         public const string kSection = "Main";
-        public const string kGroupDev = "Development";
+        public const string kGroupBuildings = "Buildings";
+        public const string kGroupAbout = "About";
 
         public Setting(IMod mod) : base(mod) { SetDefaults(); }
 
-        /// <summary>Read at boot (prefabs are registered before any city loads), so a change needs a restart.</summary>
-        [SettingsUISection(kSection, kGroupDev)]
-        public bool RegisterTestBuilding { get; set; }
-
-        /// <summary>EXPERIMENTAL, read at boot: give Road / Parking cells real car lanes and parking lanes in game.
-        /// Off by default until the in-game connection to the street is verified (see LaneCatalog / SiteLaneBuilder).</summary>
-        [SettingsUISection(kSection, kGroupDev)]
+        /// <summary>Read at boot: Road / Parking cells get real drive lanes and parking lanes (Prefabs/SiteLaneBuilder).</summary>
+        [SettingsUISection(kSection, kGroupBuildings)]
         public bool SiteLanes { get; set; }
 
         /// <summary>Read at boot: vanilla props (trees, benches, playgrounds, lamps, rooftop units, awnings) as
         /// sub-objects of our buildings, planned from the lot layout (Props/PropPlanner, Prefabs/PropAttacher).</summary>
-        [SettingsUISection(kSection, kGroupDev)]
+        [SettingsUISection(kSection, kGroupBuildings)]
         public bool GenerateProps { get; set; }
 
-        /// <summary>Writes the sample designs to the library (and registers them right away once the game has loaded).</summary>
-        [SettingsUISection(kSection, kGroupDev)]
-        [SettingsUIButton]
-        public bool AddSampleDesigns { set { Library.SampleDesigns.AddAll(); } }
+        /// <summary>Read-only (get-only string = text field in the options UI).</summary>
+        [SettingsUISection(kSection, kGroupAbout)]
+        public string Version => typeof(Mod).Assembly.GetName().Version?.ToString(3) ?? "";
 
-        /// <summary>Read-only status line (get-only string = text field in the options UI).</summary>
-        [SettingsUISection(kSection, kGroupDev)]
+        /// <summary>Read-only status line: what was registered at startup.</summary>
+        [SettingsUISection(kSection, kGroupAbout)]
         public string Status => Mod.Status;
 
-        public override void SetDefaults() { RegisterTestBuilding = false; SiteLanes = true; GenerateProps = true; }
+        public override void SetDefaults() { SiteLanes = true; GenerateProps = true; }
     }
 
     public class LocaleEN : IDictionarySource
@@ -53,21 +50,19 @@ namespace Architecte.Mod
             {
                 { m_Setting.GetSettingsLocaleID(), "Architecte" },
                 { m_Setting.GetOptionTabLocaleID(Setting.kSection), "Main" },
-                { m_Setting.GetOptionGroupLocaleID(Setting.kGroupDev), "Development" },
-                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RegisterTestBuilding)), "Register the test building" },
-                { m_Setting.GetOptionDescLocaleID(nameof(Setting.RegisterTestBuilding)),
-                    "Development check: adds a plain brick test box (2x2 lot, levels 1 to 5, red door facing the road) to the residential medium zones. Takes effect after restarting the game." },
-                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.SiteLanes)), "Lanes for road and parking cells" },
+                { m_Setting.GetOptionGroupLocaleID(Setting.kGroupBuildings), "Buildings" },
+                { m_Setting.GetOptionGroupLocaleID(Setting.kGroupAbout), "About" },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.SiteLanes)), "Driveways and parking spaces" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.SiteLanes)),
-                    "Road cells become an invisible two-way drive path that connects to the street (the way vanilla buildings do it), and Parking cells become two parking spaces each, so citizens' cars can park on the lot. Takes effect after restarting the game." },
-                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.GenerateProps)), "Generate props" },
+                    "Road cells on a lot become a driveway connected to the street and Parking cells become parking spaces, so cars can drive onto the lot and park there. When off, these cells are only paved. Takes effect after restarting the game." },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.GenerateProps)), "Decorate lots with props" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.GenerateProps)),
-                    "Gardens, courtyards and plazas get real trees, bushes, benches, playgrounds, lamps and fountains, roofs get air conditioning units and vents, and shop fronts get lamps, awnings and signs, all from the game's own props. Takes effect after restarting the game." },
-                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.AddSampleDesigns)), "Add sample designs" },
-                { m_Setting.GetOptionDescLocaleID(nameof(Setting.AddSampleDesigns)),
-                    "Adds four sample buildings to your design library: brick apartments (residential medium), a podium mixed-use block (mixed use), a terrace tower (residential high) and a podium office (office high). They can grow in those zones straight away. Pressing it again just refreshes them." },
+                    "Gardens, courtyards and plazas get trees, bushes, benches, playgrounds, lamps and fountains, roofs get air conditioning units and vents, and shopfronts get lamps, awnings and signs, all from the game's own props. Takes effect after restarting the game." },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.Version)), "Version" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.Version)), "The installed version of Architecte." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.Status)), "Status" },
-                { m_Setting.GetOptionDescLocaleID(nameof(Setting.Status)), "What Architecte registered when the game started. Details are in Logs/Architecte.log." },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.Status)),
+                    "What Architecte loaded when the game started. If something goes wrong, include Logs/Architecte.log in your report." },
             };
         }
 

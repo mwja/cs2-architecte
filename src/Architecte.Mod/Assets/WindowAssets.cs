@@ -39,7 +39,7 @@ namespace Architecte.Mod.Assets
                     if (s.textures == null || !s.textures.ContainsKey("_InteriorAtlas")) return;
                     s_Source = s;
                     s_SourceName = $"{owner}[{n}]";
-                    Mod.Log.Info($"[Architecte] Window surface source: {s_SourceName} textures=[{string.Join(",", s.textures.Keys.OrderBy(k => k, StringComparer.Ordinal))}] floats=[{string.Join(", ", (s.floats ?? new Dictionary<string, float>()).Select(kv => kv.Key + "=" + kv.Value))}]");
+                    Mod.LogVerbose($"[Architecte] Window surface source: {s_SourceName} textures=[{string.Join(",", s.textures.Keys.OrderBy(k => k, StringComparer.Ordinal))}] floats=[{string.Join(", ", (s.floats ?? new Dictionary<string, float>()).Select(kv => kv.Key + "=" + kv.Value))}]");
                 }
                 finally { s.UnloadProperties(); }
             }
@@ -65,7 +65,7 @@ namespace Architecte.Mod.Assets
                 if (!textures.ContainsKey("_InteriorAtlas")) throw new InvalidOperationException("vanilla window surface has no _InteriorAtlas");
                 template.Hash = WindowsTemplateHash;
                 s_Surface = RuntimeAssetFactory.CreateSurface("Windows", "Architecte_Windows", template, textures);
-                Mod.Log.Info($"[Architecte] Window surface created from {s_SourceName}: textures=[{string.Join(",", textures.Keys.OrderBy(k => k, StringComparer.Ordinal))}]");
+                Mod.LogVerbose($"[Architecte] Window surface created from {s_SourceName}: textures=[{string.Join(",", textures.Keys.OrderBy(k => k, StringComparer.Ordinal))}]");
                 return s_Surface;
             }
             catch (Exception e)

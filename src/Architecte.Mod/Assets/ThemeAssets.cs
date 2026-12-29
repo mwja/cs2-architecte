@@ -55,7 +55,7 @@ namespace Architecte.Mod.Assets
             var template = WithFloats(ArchitectePrefabSystem.MainTemplate ?? SurfaceTemplate.FromLibrary("Default"), tokens);
             var surface = RuntimeAssetFactory.CreateSurface(folder, key + "_Main", template, textures);
             s_Surfaces[cacheKey] = surface;
-            Mod.Log.Info($"[Architecte] Theme '{cacheKey}': atlas {set.Albedo.Width}px generated in {genMs} ms, uploaded+saved in {sw.ElapsedMilliseconds - genMs} ms");
+            Mod.LogVerbose($"[Architecte] Theme '{cacheKey}': atlas {set.Albedo.Width}px generated in {genMs} ms, uploaded+saved in {sw.ElapsedMilliseconds - genMs} ms");
             return surface;
         }
 

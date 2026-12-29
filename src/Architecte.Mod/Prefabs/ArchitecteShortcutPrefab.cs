@@ -63,7 +63,7 @@ namespace Architecte.Mod.Prefabs
                 }
                 catch (Exception e) { lines.Add($"{type.Id}: FAILED {e.Message}"); }
             }
-            Mod.Log.Info($"[Architecte] Shortcut tiles ({s_Tiles.Count}): {string.Join("; ", lines)}");
+            Mod.LogVerbose($"[Architecte] Shortcut tiles ({s_Tiles.Count}): {string.Join("; ", lines)}");
         }
     }
 }

@@ -6,7 +6,6 @@ using Architecte.Core.Config;
 using Architecte.Core.Math;
 using Architecte.Mod.Assets;
 using Architecte.Mod.Prefabs;
-using Architecte.Mod.Spike;
 using Colossal.IO.AssetDatabase;
 using Game;
 using Game.Companies;
@@ -113,7 +112,7 @@ namespace Architecte.Mod.Systems
                 try
                 {
                     m_PrefabSystem.UpdatePrefab(prefab);
-                    Mod.Log.Info($"[Architecte] UpdatePrefab {prefab.name}");
+                    Mod.LogVerbose($"[Architecte] UpdatePrefab {prefab.name}");
                 }
                 catch (Exception e) { Mod.Log.Error(e, $"[Architecte] UpdatePrefab {prefab.name} failed"); }
             }
@@ -140,18 +139,18 @@ namespace Architecte.Mod.Systems
 
         private void RegisterAll()
         {
-            LogMaterialLibrary();
+            if (Mod.DevMode) LogMaterialLibrary();
             var zones = ZoneCatalog.Read(EntityManager, m_PrefabSystem, m_ZoneQuery);
             m_Zones = zones;
             ZoneCatalog.Snapshot = zones;
             var sb = new StringBuilder($"[Architecte] Zone prefabs ({zones.Count}):");
             foreach (var z in zones) sb.Append("\n    ").Append(z.Describe());
-            Mod.Log.Info(sb.ToString());
+            Mod.LogVerbose(sb.ToString());
             LogZoneMapping(zones);
             ReadCompanyWorkers();
             SiteLaneBuilder.Enabled = (Mod.Settings != null && Mod.Settings.SiteLanes) || SiteLaneBuilder.AutoTestWanted || AutoTest.AutoTestOptions.WantsSiteLanes();
             Mod.Log.Info($"[Architecte] Site lanes (road/parking cells -> sub-nets + parking lanes): {(SiteLaneBuilder.Enabled ? "ON" : "off")} (setting={(Mod.Settings != null && Mod.Settings.SiteLanes)}, autotest={SiteLaneBuilder.AutoTestWanted})");
-            try { LaneCatalog.Read(EntityManager, m_PrefabSystem, logDiagnostics: true); }
+            try { LaneCatalog.Read(EntityManager, m_PrefabSystem, logDiagnostics: Mod.DevMode); }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading lane prefabs failed; site lanes disabled"); }
             try { ParkingMarkerCatalog.Read(EntityManager, m_PrefabSystem); }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading parking marker prefabs failed; no basement parking"); }
@@ -178,8 +177,6 @@ namespace Architecte.Mod.Systems
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Plot prefabs failed; saved plots may load as placeholders"); }
 
             var parts = new List<string>();
-            if (Mod.Settings != null && Mod.Settings.RegisterTestBuilding) RegisterTestDesign(zones);
-            else Mod.Log.Info("[Architecte] Test building disabled in settings");
 
             var lib = Library.DesignLibrary.Instance;
             int ok = 0, skipped = 0, failed = 0;
@@ -201,7 +198,6 @@ namespace Architecte.Mod.Systems
             PrefabLocale.Refresh();
             Mod.Log.Info($"[Architecte] Library registration: {ok} registered, {skipped} skipped (no zone), {failed} failed in {sw.ElapsedMilliseconds} ms; {ThemeAssets.Count} theme(s)");
             parts.Add($"{ok} design(s) registered" + (skipped > 0 ? $", {skipped} without a matching zone" : "") + (failed > 0 ? $", {failed} FAILED (see log)" : ""));
-            if (Mod.Settings != null && Mod.Settings.RegisterTestBuilding) parts.Add("test building on");
             parts.Add($"database {ArchitecteDatabase.DiskBytes() / 1024} KiB");
             Mod.SetStatus(string.Join("; ", parts) + ".");
         }
@@ -212,7 +208,7 @@ namespace Architecte.Mod.Systems
             foreach (ZoneKind kind in new[] { ZoneKind.Residential, ZoneKind.MixedUse, ZoneKind.Commercial, ZoneKind.Office, ZoneKind.Industrial })
                 foreach (Density d in new[] { Density.Low, Density.Medium, Density.High })
                     sb.Append($"\n    {kind}/{d}: [{string.Join(", ", ZoneCatalog.For(zones, kind, d).Select(z => z.Name))}]");
-            Mod.Log.Info(sb.ToString());
+            Mod.LogVerbose(sb.ToString());
         }
 
         private void ReadCompanyWorkers()
@@ -237,71 +233,9 @@ namespace Architecte.Mod.Systems
                 if (nc > 0) CompanyWorkers.Commercial = com / nc;
                 if (ni > 0) CompanyWorkers.Industrial = ind / ni;
                 if (no > 0) CompanyWorkers.Office = off / no;
-                Mod.Log.Info($"[Architecte] TypicalMaxWorkersPerCell: commercial={CompanyWorkers.Commercial:0.###} ({nc} service companies), industrial={CompanyWorkers.Industrial:0.###} ({ni} processing companies), office={CompanyWorkers.Office:0.###} ({no} office companies)");
+                Mod.LogVerbose($"[Architecte] TypicalMaxWorkersPerCell: commercial={CompanyWorkers.Commercial:0.###} ({nc} service companies), industrial={CompanyWorkers.Industrial:0.###} ({ni} processing companies), office={CompanyWorkers.Office:0.###} ({no} office companies)");
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Could not read company workers per cell; using defaults"); }
-        }
-
-        // ------------------------------------------------------------------ spike test design
-
-        private void RegisterTestDesign(List<ZoneInfo> zones)
-        {
-            var targets = ZoneCatalog.ResidentialMedium(zones);
-            Mod.Log.Info($"[Architecte] Test design target zones: [{string.Join(", ", targets.Select(z => z.Name))}]");
-            if (targets.Count == 0)
-            {
-                Mod.Log.Warn("[Architecte] No zone matched Residential + name contains 'Medium'");
-                return;
-            }
-
-            const string folder = "Test";
-            const int lotW = 2, lotD = 2;
-            var space = new BuildingSpace(lotW, lotD);
-
-            // Textures (shared by all levels and zones) -> one non-VT surface.
-            var textures = new Dictionary<string, TextureAsset>
-            {
-                { "_BaseColorMap", RuntimeAssetFactory.CreateTexture(folder, "Test_BaseColor", TestBuilding.BuildAlbedo(), linear: false) },
-                // Flat normal; A = 255 so both RGB and DXT5nm-style (x = R*A) unpacking give (0, 0, 1).
-                { "_NormalMap", RuntimeAssetFactory.CreateTexture(folder, "Test_Normal", TestBuilding.Solid(16, new Rgba32(128, 128, 255, 255)), linear: true) },
-                // HDRP-like mask (assumed): R metallic 0, G AO 1, B detail 0, A smoothness ~0.2.
-                { "_MaskMap", RuntimeAssetFactory.CreateTexture(folder, "Test_Mask", TestBuilding.Solid(16, new Rgba32(0, 255, 0, 50)), linear: true) },
-                // No colour-variation channel (assumed semantics) and no emission.
-                { "_ControlMask", RuntimeAssetFactory.CreateTexture(folder, "Test_Control", TestBuilding.Solid(16, new Rgba32(0, 0, 0, 0)), linear: true) },
-                { "_EmissiveColorMap", RuntimeAssetFactory.CreateTexture(folder, "Test_Emissive", TestBuilding.Solid(16, new Rgba32(0, 0, 0, 255)), linear: false) },
-            };
-            var surface = RuntimeAssetFactory.CreateSurface(folder, "Test_Main", MainTemplate, textures);
-            var surfaces = new[] { surface };
-
-            // Distinct geometry at L1 (3 storeys), L3 (4), L5 (5); L2/L4 reuse the level below (core GeometryLevels 1,3,5).
-            var storeysByGeometry = new Dictionary<int, int> { { 1, 3 }, { 3, 4 }, { 5, 5 } };
-            var renders = new Dictionary<int, RenderPrefab>();
-            foreach (var kv in storeysByGeometry)
-            {
-                var mesh = TestBuilding.BuildMesh(lotW, lotD, kv.Value);
-                var render = RuntimeAssetFactory.CreateRenderPrefab(folder, $"Architecte_Test_G{kv.Key}", mesh, space, surfaces);
-                if (!m_PrefabSystem.AddPrefab(render)) throw new InvalidOperationException($"AddPrefab rejected {render.name}");
-                renders[kv.Key] = render;
-            }
-
-            var count = 0;
-            foreach (var zone in targets)
-            {
-                var design = new RegisteredDesign { DesignId = "Architecte_Test_" + ZoneCatalog.Slug(zone.Name), ZoneName = zone.Name, LotWidth = lotW, LotDepth = lotD };
-                for (var level = 1; level <= 5; level++)
-                {
-                    var geometryLevel = level >= 5 ? 5 : level >= 3 ? 3 : 1;
-                    var prefab = CreateBuildingPrefab(RegisteredDesign.PrefabName(design.DesignId, level), zone.Prefab, (byte)level, lotW, lotD, renders[geometryLevel]);
-                    if (!m_PrefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");
-                    PrefabLocale.SetZonedDesign(prefab.name, "Architecte test building");
-                    design.Levels[level - 1] = prefab;
-                    count++;
-                }
-                PrefabRegistry.Add(design);
-            }
-            PrefabRegistry.InvalidateEntityMap();
-
-            Mod.Log.Info($"[Architecte] Test building registered: {count} building prefabs in {targets.Count} zone(s), {renders.Count} meshes");
         }
 
         /// <summary>Minimal growable: BuildingPrefab (lot, access, mesh) + SpawnableBuilding (zone, level) +
@@ -360,7 +294,7 @@ namespace Architecte.Mod.Systems
                         if (main == null && vt) main = s;
                         WindowAssets.Consider(s, best.name);
                     }
-                    Mod.Log.Info(sb.ToString());
+                    Mod.LogVerbose(sb.ToString());
                     if (main == null) main = render.GetSurfaceAsset(0);
                     if (main != null)
                     {
@@ -392,7 +326,7 @@ namespace Architecte.Mod.Systems
                     foreach (var m in lib.m_Materials)
                         sb.Append($"\n    hash={m.m_Hash} name='{(m.m_Material != null ? m.m_Material.name : "null")}' shader='{(m.m_Material != null && m.m_Material.shader != null ? m.m_Material.shader.name : "null")}' supportsVT={m.m_SupportsVT} stacks={(m.m_Stacks == null ? "null" : m.m_Stacks.Length.ToString())}");
                 sb.Append($"\n    GetMaterialHash(\"Default\")={lib.GetMaterialHash("Default")} GetMaterialHash(\"Windows\")={lib.GetMaterialHash("Windows")}");
-                Mod.Log.Info(sb.ToString());
+                Mod.LogVerbose(sb.ToString());
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Could not log the material library"); }
         }
@@ -417,7 +351,7 @@ namespace Architecte.Mod.Systems
                     for (var i = 0; i < shader.GetPropertyCount(); i++) props.Add($"{shader.GetPropertyName(i)}:{shader.GetPropertyType(i)}");
                     sb.Append($"\n    shader properties ({props.Count}): {string.Join(", ", props)}");
                 }
-                Mod.Log.Info(sb.ToString());
+                Mod.LogVerbose(sb.ToString());
             }
             catch (Exception e) { Mod.Log.Warn(e, $"[Architecte] Could not log template {hash}"); }
         }

@@ -209,7 +209,7 @@ namespace Architecte.Mod.Prefabs
                                                   && x.b.TryGet<ObjectSubNets>(out _)).Select(x => x.b).Take(2));
             picks.AddRange(growWithSubNets.Where(b => !picks.Contains(b)).Take(2));
             foreach (var b in picks.Distinct()) DumpBuilding(sb, b, carrierSet);
-            Mod.Log.Info(sb.ToString());
+            Mod.LogVerbose(sb.ToString());
         }
 
         private static void DumpBuilding(StringBuilder sb, BuildingPrefab b, HashSet<ObjectPrefab> carriers)

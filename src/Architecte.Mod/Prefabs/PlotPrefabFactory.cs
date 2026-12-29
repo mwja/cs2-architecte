@@ -274,7 +274,7 @@ namespace Architecte.Mod.Prefabs
             Quad(m, a, span, up, new Vec3(-n.X, 0, -n.Z), FenceTile);
         }
 
-        /// <summary>Quad p0, p0+v, p0+u+v, p0+u, front-facing along normal (as Spike/TestBuilding.Quad).</summary>
+        /// <summary>Quad p0, p0+v, p0+u+v, p0+u, front-facing along normal.</summary>
         private static void Quad(MeshData m, Vec3 p0, Vec3 u, Vec3 v, Vec3 normal, AtlasRegion tile)
         {
             var t = u.Normalized;

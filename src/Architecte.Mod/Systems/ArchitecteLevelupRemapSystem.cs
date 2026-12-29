@@ -67,7 +67,7 @@ namespace Architecte.Mod.Systems
                             if (m_Guard.TryFix(current, ref uc, out var why))
                             {
                                 EntityManager.SetComponentData(e, uc);
-                                Mod.Log.Info($"[Architecte] Level-up guard: vanilla building {e.Index}:{e.Version} '{m_PrefabSystem.GetPrefabName(current)}' was about to become place-only '{m_PrefabSystem.GetPrefabName(picked)}'; {why} -> '{m_PrefabSystem.GetPrefabName(uc.m_NewPrefab)}' (re-rolled {m_Guard.Rerolled}, cancelled {m_Guard.Cancelled})");
+                                Mod.LogVerbose($"[Architecte] Level-up guard: vanilla building {e.Index}:{e.Version} '{m_PrefabSystem.GetPrefabName(current)}' was about to become place-only '{m_PrefabSystem.GetPrefabName(picked)}'; {why} -> '{m_PrefabSystem.GetPrefabName(uc.m_NewPrefab)}' (re-rolled {m_Guard.Rerolled}, cancelled {m_Guard.Cancelled})");
                             }
                             continue;
                         }
@@ -79,7 +79,7 @@ namespace Architecte.Mod.Systems
                         uc.m_NewPrefab = target;
                         EntityManager.SetComponentData(e, uc);
                         m_Remapped++;
-                        Mod.Log.Info($"[Architecte] Level-up remap: building {e.Index}:{e.Version} '{design.DesignId}' L{level} -> L{level + 1} (game had picked '{from}'); total remaps {m_Remapped}");
+                        Mod.LogVerbose($"[Architecte] Level-up remap: building {e.Index}:{e.Version} '{design.DesignId}' L{level} -> L{level + 1} (game had picked '{from}'); total remaps {m_Remapped}");
                     }
                 }
             }
