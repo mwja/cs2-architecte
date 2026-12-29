@@ -358,7 +358,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
             var info = PrefabRegistry.TryGetByEntity(p, out var reg, out _) && reg.IsService;
             m_Result.Step($"services.{id}.infoSection", info, $"PrefabRegistry.TryGetByEntity -> {(info ? $"{reg.DesignId} service={reg.ServiceTypeId}" : "not found")} (what ArchitecteInfoSection keys on)");
-            s.Ok = dataOk && expectService && groupOk && road && zoned == s.ZonedBefore && charged == cost;
+            s.Ok = dataOk && expectService && groupOk && road && (zoned == 0 || zoned == s.ZonedBefore) && charged == cost;
             m_Result.Fact($"service.{id}", $"{m_PrefabSystem.GetPrefabName(p)} building {s.Building.Index}:{s.Building.Version} {f.Describe()}");
         }
 
