@@ -34,6 +34,10 @@ namespace Architecte.Mod.Systems.AutoTest
         private LotOrder m_StoryOrder;
         private int m_StoryShot, m_StoryWait;
         private bool m_StoryEdited;
+        private float m_StoryAlong = 0.98f;
+
+        /// <summary>Where the cursor aims: 3 m deeper than the site centre (the plot tool snaps the front to the road).</summary>
+        private float3 StoryAim => m_Story.Site.m_Position - math.rotate(m_Story.Site.m_Rotation, new float3(0, 0, 1)) * 3f;
 
         private const int StoryStart = 100;
 
@@ -98,7 +102,14 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     var pn = PlotPrefabFactory.Request(m_Story.W, m_Story.D);
                     if (pn == null || !m_PrefabSystem.TryGetEntity(pn, out m_StoryPlotPrefab) || !EntityManager.HasComponent<BuildingData>(m_StoryPlotPrefab)) { if (m_ShowFrames > 600) { m_Result.Step("story.plotPrefab", false, "no plot prefab"); ShowFinish(); } return; }
-                    if (!FindShowSites()) { ShowFinish(); return; }
+                    // The straightest road front first: a straight plot edge on a curved road overlaps the road.
+                    var found = false;
+                    foreach (var along in new[] { 0.9995f, 0.998f, 0.99f, 0.98f })
+                    {
+                        m_StoryAlong = along;
+                        if (FindShowSites()) { found = true; AutoTestResult.Info($"story: site with road-front parallelism >= {along}"); break; }
+                    }
+                    if (!found) { ShowFinish(); return; }
                     var trees = DeleteTreesIn(m_Story.Site, m_Story.W + 4, m_Story.D + 2);
                     AutoTestResult.Info($"story: site at ({m_Story.Site.m_Position.x:0},{m_Story.Site.m_Position.z:0}), growables left to the plot tool (it replaces them); removed {trees} tree(s)");
                     NextShow(StoryStart + 2);
@@ -135,7 +146,7 @@ namespace Architecte.Mod.Systems.AutoTest
                         m_ShowFrames = 0;
                         return;
                     }
-                    InjectCursor(m_Story.Site.m_Position, false);
+                    InjectCursor(StoryAim, false);
                     if (m_ShowFrames < 150) return;
                     if (m_ShowCapture == null)
                     {
@@ -152,7 +163,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 case StoryStart + 5: // the click
                 {
-                    if (m_ShowFrames < 5) { InjectCursor(m_Story.Site.m_Position, false); return; }
+                    if (m_ShowFrames < 5) { InjectCursor(StoryAim, false); return; }
                     if (m_ShowFrames == 20 || m_ShowFrames == 90) { InjectMouse(m_PlotCursor, true); return; }
                     if (m_ShowFrames == 21 || m_ShowFrames == 91) { InjectMouse(m_PlotCursor, false); return; }
                     if (m_ShowFrames < 22) return;

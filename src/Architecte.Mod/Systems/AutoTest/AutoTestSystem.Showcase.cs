@@ -423,7 +423,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 var bestI = -1; var bestD = float.MaxValue;
                 for (var i = 0; i < m_RoadPoints.Count; i++) { var dd = math.distance(m_RoadPoints[i].xz, front.xz); if (dd < bestD) { bestD = dd; bestI = i; } }
                 var along = bestI >= 0 ? math.abs(math.dot(right.xz, math.normalizesafe(m_RoadTangents[bestI].xz))) : 0f;
-                if (bestD > 16f || along < (m_Story != null ? 0.98f : 0.96f)) { why = $"front not on a road ({bestD:0.0} m, dot {along:0.00})"; return false; }
+                if (bestD > 16f || along < (m_Story != null ? m_StoryAlong : 0.96f)) { why = $"front not on a road ({bestD:0.0} m, dot {along:0.00})"; return false; }
             }
             foreach (var (ot, ow, od) in taken)
             {
