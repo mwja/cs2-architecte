@@ -64,6 +64,19 @@ namespace Architecte.Mod.Systems.UI
         public int Triangles { get; set; }
         /// <summary>Basement garage spaces at this level.</summary>
         public int BasementParking { get; set; }
+        /// <summary>Massing volumes for the schematic drawing (lot metres, z = 0 road side).</summary>
+        public MassBoxDto[] Boxes { get; set; } = new MassBoxDto[0];
+    }
+
+    public sealed class MassBoxDto
+    {
+        public float X0 { get; set; }
+        public float Z0 { get; set; }
+        public float X1 { get; set; }
+        public float Z1 { get; set; }
+        public float Base { get; set; }
+        public float Top { get; set; }
+        public int Floors { get; set; }
     }
 
     public sealed class PreviewDto
@@ -78,8 +91,6 @@ namespace Architecte.Mod.Systems.UI
         public int ParkingSpots { get; set; }
         /// <summary>Basement levels (setting or Auto), 0 = none.</summary>
         public int BasementLevels { get; set; }
-        /// <summary>coui:// URL of the rendered draft (geometry levels side by side), "" when none.</summary>
-        public string Image { get; set; } = "";
         /// <summary>Service designs: scaled figures of the template (empty for growables).</summary>
         public ServiceStatDto[] ServiceStats { get; set; } = new ServiceStatDto[0];
         /// <summary>Service designs: vanilla template name and the scale ratio applied to it.</summary>

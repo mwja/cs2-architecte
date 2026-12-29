@@ -1,7 +1,7 @@
 // Fake C# side for the harness: same binding names and DTO shapes as ArchitecteUISystem.cs.
 import { mockOnTrigger, mockSet } from "./mocks/api";
 import mod from "../mod.json";
-import { CellFunction, DesignSummaryDto, DraftDto, ParkingMode, PreviewDto, parkingReplacement } from "../src/domain";
+import { CellFunction, DesignSummaryDto, DraftDto, MassBoxDto, ParkingMode, PreviewDto, parkingReplacement } from "../src/domain";
 
 const G = mod.id;
 
@@ -13,19 +13,6 @@ export const THUMB = svg(
   96,
   `<rect width='240' height='96' fill='#2b3a4f'/><rect y='84' width='240' height='12' fill='#55606e'/>` +
     `<rect x='20' y='50' width='50' height='34' fill='#c9b79c'/><rect x='95' y='34' width='50' height='50' fill='#b89f80'/><rect x='170' y='14' width='50' height='70' fill='#a98d6c'/>`
-);
-const PREVIEW = svg(
-  450,
-  200,
-  `<rect width='450' height='200' fill='#26313f'/><rect y='176' width='450' height='24' fill='#4b5560'/>` +
-    [0, 1, 2]
-      .map((i) => {
-        const h = 60 + i * 45, x = 30 + i * 150;
-        return `<rect x='${x}' y='${176 - h}' width='90' height='${h}' fill='#c7b393'/><rect x='${x + 90}' y='${186 - h}' width='22' height='${h - 10}' fill='#9c8a6e'/>` +
-          Array.from({ length: Math.floor(h / 18) }, (_, k) => `<rect x='${x + 10}' y='${176 - h + 8 + k * 18}' width='70' height='6' fill='#5d6d80'/>`).join("");
-      })
-      .join("") +
-    `<text x='75' y='194' fill='#ddd' font-size='11' font-family='sans-serif'>L1</text><text x='225' y='194' fill='#ddd' font-size='11' font-family='sans-serif'>L3</text><text x='375' y='194' fill='#ddd' font-size='11' font-family='sans-serif'>L5</text>`
 );
 (window as any).ARCH_THUMB = THUMB;
 let revision = 1;
@@ -50,6 +37,29 @@ const publishLibrary = () =>
     [...library.values()].map<DesignSummaryDto>((d) => ({ Id: d.Id, Name: d.Name, Width: d.Width, Depth: d.Depth, Zone: d.Zone, Density: d.Density, StyleId: d.StyleId, Thumb: THUMB }))
   );
 
+/** Rough massing like the core: one podium volume per row run of Building cells, a tower on the deepest run when
+ * stepped (Stepped + more than 4 floors), a roof crown on top. Lot metres, z = 0 road side. */
+function mockBoxes(cells: number[], d: DraftDto, floors: number): MassBoxDto[] {
+  const boxes: MassBoxDto[] = [];
+  const podium = d.Stepped && floors > 4 ? 3 : floors;
+  for (let z = 0; z < d.Depth; z++) {
+    let x = 0;
+    while (x < d.Width) {
+      if (cells[z * d.Width + x] !== CellFunction.Building) { x++; continue; }
+      const x0 = x;
+      while (x < d.Width && cells[z * d.Width + x] === CellFunction.Building) x++;
+      boxes.push({ X0: x0 * 8, Z0: z * 8, X1: x * 8, Z1: (z + 1) * 8, Base: 0, Top: podium * 3.2, Floors: podium });
+    }
+  }
+  if (podium < floors && boxes.length > 0) {
+    const b = boxes[boxes.length - 1];
+    const tw = Math.min(16, b.X1 - b.X0);
+    boxes.push({ X0: b.X0, Z0: b.Z0, X1: b.X0 + tw, Z1: b.Z1, Base: b.Top, Top: floors * 3.2, Floors: floors - podium });
+    boxes.push({ X0: b.X0 + 2, Z0: b.Z0 + 2, X1: b.X0 + tw - 2, Z1: b.Z1 - 2, Base: floors * 3.2, Top: floors * 3.2 + 2, Floors: 0 });
+  }
+  return boxes;
+}
+
 function preview(d: DraftDto): PreviewDto {
   const underground = d.ParkingMode === ParkingMode.Underground;
   const painted = d.Cells.map((c, i) => (underground && c === CellFunction.Parking ? parkingReplacement(d.Zone, Math.floor(i / d.Width)) : c));
@@ -58,7 +68,7 @@ function preview(d: DraftDto): PreviewDto {
   const warnings = built === 0 ? ["Lot has no building cells."] : [];
   const Levels = [1, 2, 3, 4, 5].map((L) => {
     const floors = (d.Density + 1) * 2 + L;
-    return { Level: L, HeightMeters: floors * 3.2, Floors: floors, Households: d.Zone === 0 ? built * floors * 2 : 0, Jobs: d.Zone === 0 ? 0 : built * floors * 3, Triangles: 800 + built * floors * 40, BasementParking: 0 };
+    return { Level: L, HeightMeters: floors * 3.2, Floors: floors, Households: d.Zone === 0 ? built * floors * 2 : 0, Jobs: d.Zone === 0 ? 0 : built * floors * 3, Triangles: 800 + built * floors * 40, BasementParking: 0, Boxes: mockBoxes(cells, d, floors) };
   });
   // Same rule as the core SiteLanes planner (simplified): 2 spots per parking cell 4-adjacent to a road cell.
   const at = (x: number, z: number) => (x >= 0 && z >= 0 && x < d.Width && z < d.Depth ? cells[z * d.Width + x] : -1);
@@ -80,7 +90,7 @@ function preview(d: DraftDto): PreviewDto {
     warnings.push("Warning: Underground parking: Parking cells are not used (built as open space instead). Repaint them or switch parking to Surface.");
   if (cells.includes(CellFunction.Parking) && !cells.includes(CellFunction.Road))
     warnings.push("Warning: Parking without a road is just paving: paint Road cells from the street to it to get parking spots.");
-  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, BasementLevels, Image: PREVIEW };
+  return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, BasementLevels };
 }
 
 /** The C# PresetDraftForLot: fresh unsaved draft of the lot's size, zone/style carried over. */

@@ -54,6 +54,7 @@ namespace Architecte.Mod.Library
                         Jobs = st.Jobs,
                         Triangles = g.Lod0?.TriangleCount ?? 0,
                         BasementParking = basement[level - 1].Capacity,
+                        Boxes = Boxes(g.Massing),
                     });
                     if (zone != null && zone.HasZoneData && zone.Data.m_MaxHeight > 0 && g.HeightMeters > zone.Data.m_MaxHeight)
                         p.Warnings.Add($"Level {level} is {g.HeightMeters:0.#} m tall, above the zone's height limit ({zone.Data.m_MaxHeight} m).");
@@ -70,7 +71,6 @@ namespace Architecte.Mod.Library
                         foreach (var st in f.Stats) p.ServiceStats.Add(new KeyValuePair<string, string>(st.Key, st.Text));
                     }
                 }
-                if (Assets.DesignThumbnails.WriteDraft(gen)) p.ImageUrl = Assets.DesignThumbnails.DraftUrl;
                 foreach (var issue in gen.LayoutIssues) p.Warnings.Add($"{issue.Severity}: {issue.Message}");
             }
             catch (Exception e)
@@ -79,6 +79,22 @@ namespace Architecte.Mod.Library
                 Mod.Log.Warn(e, "[Architecte] Preview failed");
             }
             return p;
+        }
+
+        private static List<MassBox> Boxes(Architecte.Core.Massing.BuildingMassing? m)
+        {
+            var list = new List<MassBox>();
+            if (m == null) return list;
+            foreach (var v in m.Volumes)
+            {
+                if (v.TopY <= 0f || v.Footprint.Area <= 0f) continue;
+                list.Add(new MassBox
+                {
+                    X0 = v.Footprint.MinX, Z0 = v.Footprint.MinZ, X1 = v.Footprint.MaxX, Z1 = v.Footprint.MaxZ,
+                    Base = Math.Max(0f, v.BaseY), Top = v.TopY, Floors = v.Floors,
+                });
+            }
+            return list;
         }
     }
 }

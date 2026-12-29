@@ -14,7 +14,6 @@ namespace Architecte.Mod.Assets
     /// coui://architecte/thumbs/... (UI host registered in <see cref="RegisterHost"/>).
     ///   {id}.png       L1 / L3 / L5 side by side (library cards)
     ///   {id}_icon.png  top level, square (prefab icon: info panel, asset menus)
-    ///   draft.png      the design being edited (editor preview), rewritten on change
     /// Files are tiny (~20-60 KB) and live in ModsData/Architecte/thumbs; nothing is uploaded to the GPU by us.</summary>
     public static class DesignThumbnails
     {
@@ -41,7 +40,6 @@ namespace Architecte.Mod.Assets
         /// <summary>URL for the library card; the version query busts Gameface's image cache after a re-render.</summary>
         public static string CardUrl(string id) => File.Exists(Path.Combine(Dir, id + ".png")) ? $"coui://{Host}/thumbs/{id}.png?v={Version(id)}" : "";
         public static string IconUrl(string id) => $"coui://{Host}/thumbs/{id}_icon.png";
-        public static string DraftUrl => $"coui://{Host}/thumbs/draft.png?v={Version("draft")}";
 
         private static int Version(string key) => s_Versions.TryGetValue(key, out var v) ? v : 0;
 
@@ -60,20 +58,6 @@ namespace Architecte.Mod.Assets
             catch (Exception e) { Mod.Log.Warn($"[Architecte] Thumbnail for '{cfg.Id}' failed: {e.Message}"); }
         }
 
-        /// <summary>Editor preview of the draft (all five levels share 3 geometries; shows the geometry levels).</summary>
-        public static bool WriteDraft(GeneratedBuilding gen)
-        {
-            try
-            {
-                Directory.CreateDirectory(Dir);
-                var levels = new List<int>(gen.Geometries.Keys);
-                PngWriter.WriteFile(ThumbnailRenderer.Render(gen, Albedo(gen.TextureThemeId), levels, 150 * Math.Max(1, levels.Count), 200), Path.Combine(Dir, "draft.png"));
-                Bump("draft");
-                return true;
-            }
-            catch (Exception e) { Mod.Log.Warn($"[Architecte] Draft preview failed: {e.Message}"); return false; }
-        }
-
         public static void Delete(string id)
         {
             try
@@ -90,7 +74,7 @@ namespace Architecte.Mod.Assets
         private static void Bump(string key)
         {
             s_Versions[key] = Version(key) + 1;
-            if (key != "draft") Generation++;
+            Generation++;
         }
 
         // One CPU copy of each theme's albedo (1024² RGBA = 4 MB) for texturing previews.
