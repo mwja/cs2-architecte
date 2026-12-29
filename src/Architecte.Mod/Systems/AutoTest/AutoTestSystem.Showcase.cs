@@ -183,6 +183,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var ped = m_Show.Sum(i => EntityManager.Exists(i.Building) ? math.max(0, AutoTestProps.PedestrianAccessIcons(EntityManager, i.Building)) : 0);
                     m_Result.Step("show.pedAccessIcons", ped == 0, $"{ped} 'no pedestrian access' icon(s) on {m_Show.Count} showcase building(s) after {(Now - m_ShowRunStart) / 60f:0.0} real min");
                     m_Show.RemoveAll(i => !EntityManager.Exists(i.Building) || EntityManager.HasComponent<Deleted>(i.Building));
+                    ReportHighlights();
                     QueueShowShots();
                     m_AfterShots = () => { NextShow(5); Enter(Phase.Showcase); };
                     Enter(Phase.Shots);
@@ -190,6 +191,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 case 5: // the info panel on the tallest building (UI on)
                 {
+                    DismissUnlockPopups();
                     var b = m_Show.OrderByDescending(i => i.Level * 1000 + i.W * i.D).First().Building;
                     if (m_ShowFrames == 1) { ApplyEnvironment(m_Options.TimeOfDay); ProtectedUiOn(b); return; }
                     HoldCamera(b);
@@ -202,6 +204,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 case 6: // the editor on the first item's design (UI on), the building behind
                 {
+                    DismissUnlockPopups();
                     var it = m_Show[0];
                     if (m_ShowFrames == 1)
                     {
@@ -230,6 +233,54 @@ namespace Architecte.Mod.Systems.AutoTest
                     World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
                     ShowFinish();
                     return;
+                }
+            }
+        }
+
+        /// <summary>Diagnostic: plot-built buildings showed the blue selection outline (Game.Tools.Highlighted?) in the
+        /// shots. Report which entities carry it, then clear it for the pictures.</summary>
+        private void ReportHighlights()
+        {
+            var parts = new List<string>();
+            var total = 0;
+            foreach (var it in m_Show)
+            {
+                var list = new List<Entity> { it.Building };
+                if (EntityManager.HasBuffer<Game.Objects.SubObject>(it.Building))
+                    foreach (var so in EntityManager.GetBuffer<Game.Objects.SubObject>(it.Building, true)) list.Add(so.m_SubObject);
+                var n = 0; var onBuilding = EntityManager.HasComponent<Highlighted>(it.Building);
+                foreach (var e in list)
+                    if (EntityManager.Exists(e) && EntityManager.HasComponent<Highlighted>(e))
+                    {
+                        n++;
+                        EntityManager.RemoveComponent<Highlighted>(e);
+                        if (!EntityManager.HasComponent<BatchesUpdated>(e)) EntityManager.AddComponent<BatchesUpdated>(e);
+                    }
+                total += n;
+                parts.Add($"{it.Spec}: building={onBuilding} entities={n}/{list.Count}");
+            }
+            var all = 0;
+            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Highlighted>())) all = q.CalculateEntityCount();
+            m_Result.Step("show.highlighted", true, $"Game.Tools.Highlighted removed from {total} entit(ies) of the showcase buildings; {all} other highlighted entit(ies) in the city: " + string.Join("; ", parts));
+        }
+
+        private int m_PopupsCleared;
+
+        /// <summary>The simulation can unlock a signature building / milestone (our buildings add many residents): its
+        /// modal popup would cover the UI shots. Calls the game's own clear methods (SignatureBuildingUISystem
+        /// .ClearUnlockedSignature, the milestone's ClearUnlockedMilestone), found by name on the world's UI systems.</summary>
+        private void DismissUnlockPopups()
+        {
+            foreach (var sys in World.Systems)
+            {
+                var type = sys.GetType();
+                if (type.Namespace == null || !type.Namespace.StartsWith("Game.UI")) continue;
+                foreach (var name in new[] { "ClearUnlockedSignature", "ClearUnlockedMilestone" })
+                {
+                    var mi = type.GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    if (mi == null || mi.GetParameters().Length != 0) continue;
+                    try { mi.Invoke(sys, null); if (m_PopupsCleared++ < 4) AutoTestResult.Info($"showcase: {type.Name}.{name}() called"); }
+                    catch (Exception e) { if (m_PopupsCleared++ < 4) AutoTestResult.Warn($"showcase: {type.Name}.{name}: {e.InnerException?.Message ?? e.Message}"); }
                 }
             }
         }
@@ -314,17 +365,35 @@ namespace Architecte.Mod.Systems.AutoTest
             return true;
         }
 
-        /// <summary>The next lot along the same road front, right (+1) or left (-1) of <paramref name="prev"/>.</summary>
+        /// <summary>The next lot along the same road front, right (+1) or left (-1) of <paramref name="prev"/>: the
+        /// straight-line guess is snapped to the nearest road point and turned to follow the road's tangent (curved
+        /// streets), keeping <paramref name="prev"/>'s setback from the road centreline.</summary>
         private Transform NextAlong(Transform prev, int pw, int pd, int w, int d, int side, float gap)
         {
             var fwd = math.rotate(prev.m_Rotation, new float3(0, 0, 1));
             var right = math.rotate(prev.m_Rotation, new float3(1, 0, 0));
             var frontPrev = prev.m_Position + fwd * (pd * 4f);
-            var front = frontPrev + right * (side * (pw * 4f + gap + w * 4f));
-            var t = new Transform { m_Rotation = prev.m_Rotation, m_Position = front - fwd * (d * 4f) };
+            var setback = NearestRoad(frontPrev, out _, out _);
+            var guess = frontPrev + right * (side * (pw * 4f + gap + w * 4f));
+            NearestRoad(guess, out var rp, out var tan);
+            var nr = math.normalizesafe(new float3(tan.x, 0f, tan.z));
+            if (math.dot(nr, right) < 0f) nr = -nr;
+            var nf = new float3(-nr.z, 0f, nr.x); // perpendicular; pick the side facing the road like prev
+            if (math.dot(nf, fwd) < 0f) nf = -nf;
+            var front = new float3(rp.x, 0f, rp.z) - nf * setback;
+            var t = new Transform { m_Rotation = quaternion.LookRotationSafe(nf, new float3(0, 1, 0)), m_Position = front - nf * (d * 4f) };
             var hd = m_TerrainSystem.GetHeightData(true);
             if (hd.isCreated) t.m_Position.y = Game.Simulation.TerrainUtils.SampleHeight(ref hd, front);
             return t;
+        }
+
+        private float NearestRoad(float3 p, out float3 point, out float3 tangent)
+        {
+            var bestI = -1; var bestD = float.MaxValue;
+            for (var i = 0; i < m_RoadPoints.Count; i++) { var dd = math.distance(m_RoadPoints[i].xz, p.xz); if (dd < bestD) { bestD = dd; bestI = i; } }
+            point = bestI >= 0 ? m_RoadPoints[bestI] : p;
+            tangent = bestI >= 0 ? m_RoadTangents[bestI] : new float3(1, 0, 0);
+            return bestD;
         }
 
         private bool FindShowSites()
