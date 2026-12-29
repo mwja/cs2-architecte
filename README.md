@@ -15,12 +15,23 @@ building cell by cell, and Architecte generates a zoned building that grows from
 4. Press **Build**. The building replaces the plot, starts as a construction site and levels up like any
    growable, with its own shape at each level. It is never abandoned or condemned.
 
+Every building stands on a plot. The Architecte panel's **New building** opens the same size picker, and the
+Architecte tile in a service menu (police, fire, health, electricity) opens it for that kind of service building.
+**Place existing** places a saved design: pick it, then place it like a plot (snapping, right-click rotates); each
+copy is built right away.
+
 Select a finished building to see its level in the info panel. **Edit design** reopens it in Architecte, and
 saving updates every copy. Changing a saved design's zone (or a density that grows in other zones) rebuilds its
 placed copies as construction sites of the new zone; use **Save as new** to keep them as they are. **Mixed use**
-(shops on the ground floor, homes above) grows in the game's Mixed housing zones. The Architecte button at the top left opens your design library: share codes,
-placing copies of saved designs and editing them. Designs are stored in the save, so your city opens on another
-PC that has the mod.
+(shops on the ground floor, homes above) grows in the game's Mixed housing zones. The Architecte button at the top
+left opens your design library: share codes, placing copies of saved designs and editing them. Designs are stored in
+the save, so your city opens on another PC that has the mod.
+
+Each design is one building type in the game, in the base-game zone of your city's theme (EU or North American). A
+design set to **grow naturally** also gets one type per base-game zone of its kind (never region-pack or modded
+zones), named with the zone, e.g. "Building 18 (EU Commercial Low)". Asset browsers such as Find It list every level
+("Building 18", "Building 18 (L2)" … "(L5)"). Building types your saved cities use stay loaded
+(`ModsData/Architecte/variants.txt`).
 
 ## Install
 
