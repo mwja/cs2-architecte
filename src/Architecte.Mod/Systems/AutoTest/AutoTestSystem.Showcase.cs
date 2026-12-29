@@ -268,6 +268,32 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 parts.Add($"{it.Spec}: " + (found.Count == 0 ? "none" : string.Join(", ", found.Select(kv => $"{kv.Key} x{kv.Value}"))));
             }
+            // Temp copies (tools) at the buildings, and the building's own component types (vs a vanilla growable).
+            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>()))
+            using (var es = q.ToEntityArray(Allocator.Temp))
+            {
+                var temps = new List<string>();
+                foreach (var e in es)
+                {
+                    var tp = EntityManager.GetComponentData<Transform>(e).m_Position;
+                    foreach (var it in m_Show)
+                        if (InLot(it.Site, it.W, it.D, tp, -4f)) { temps.Add($"{m_PrefabSystem.GetPrefabName(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab)} flags {EntityManager.GetComponentData<Temp>(e).m_Flags} original {EntityManager.GetComponentData<Temp>(e).m_Original.Index}"); break; }
+                }
+                AutoTestResult.Info($"showcase: {es.Length} Temp object(s) in the city, {temps.Count} on the showcase lots: {string.Join("; ", temps.Take(12))}");
+            }
+            if (m_Show.Count > 0)
+            {
+                var types = EntityManager.GetComponentTypes(m_Show[0].Building);
+                AutoTestResult.Info($"showcase: components of {PrefabName(m_Show[0].Building)}: {string.Join(", ", types.Select(t => t.GetManagedType()?.Name ?? t.ToString()).OrderBy(x => x))}");
+                types.Dispose();
+                var g = GrowablesIn(m_Show[0].Site, m_Show[0].W + 30, m_Show[0].D + 30).FirstOrDefault();
+                if (g != Entity.Null)
+                {
+                    var gt = EntityManager.GetComponentTypes(g);
+                    AutoTestResult.Info($"showcase: components of vanilla {PrefabName(g)}: {string.Join(", ", gt.Select(t => t.GetManagedType()?.Name ?? t.ToString()).OrderBy(x => x))}");
+                    gt.Dispose();
+                }
+            }
             int err, warn;
             using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Error>())) err = q.CalculateEntityCount();
             using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Warning>())) warn = q.CalculateEntityCount();
