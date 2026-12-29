@@ -190,6 +190,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 case 9: // inspector JSON
                 {
+                    HoldCamera(m_ProtBuilding);
                     if (!ProtInspectorReady() && m_ProtFrames < 240) return;
                     CheckInspector("protected.infoSection", m_ProtBuilding, Level(m_ProtBuilding));
                     m_ProtHoldStart = Now;
@@ -358,7 +359,12 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             AutoTestCapture.SetUIVisible(true);
             m_RenderingSystem.hideOverlay = false;
-            World.GetOrCreateSystemManaged<ToolSystem>().selected = building;
+            // The inspector only shows with the default tool and our panel closed (the build tool test leaves both).
+            try { World.GetOrCreateSystemManaged<BuildInCityToolSystem>().Deactivate(); } catch (Exception e) { AutoTestResult.Warn("protected: tool deactivate: " + e.Message); }
+            World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
+            var ts = World.GetOrCreateSystemManaged<ToolSystem>();
+            ts.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>();
+            ts.selected = building;
         }
 
         private void ProtectedUiOff()
@@ -381,6 +387,8 @@ namespace Architecte.Mod.Systems.AutoTest
         private void HoldCamera(Entity building)
         {
             if (!Alive(building)) return;
+            var ts = World.GetOrCreateSystemManaged<ToolSystem>();
+            if (ts.selected != building) ts.selected = building; // a tool switch can clear the selection
             var cam = GetCamera();
             if (cam == null) return;
             var t = EntityManager.GetComponentData<Transform>(building);
