@@ -67,6 +67,12 @@ namespace Architecte.Mod.Systems.Placement
         /// <summary>City money right before / after the charge (AutoTest checks).</summary>
         public int MoneyBefore, MoneyAfter;
         public bool Charged;
+
+        // ---- plot orders (lot-first Platter route): no block; the building replaces this placed Architecte plot
+        /// <summary>A placed plot (<see cref="Plots.ArchitectePlot"/>). When set, Block/X0 are ignored: the plot's
+        /// transform is taken, the plot is deleted and the building created at exactly that transform two frames
+        /// later. Width/Depth must be the plot's size. Fails when the plot is gone (bulldozed) by then.</summary>
+        public Entity Plot;
     }
 
     /// <summary>Spawns buildings exactly the way ZoneSpawnSystem.SpawnBuildingJob.Spawn does: an entity with
@@ -364,6 +370,7 @@ namespace Architecte.Mod.Systems.Placement
         /// <summary>Step 1: re-check, zone, demolish; spawn two frames later when anything changed.</summary>
         private void Prepare(LotOrder o)
         {
+            if (o.Plot != Entity.Null) { PreparePlot(o); return; }
             if (o.Recheck)
             {
                 var lot = LotAnalyzer.PickSite(EntityManager, o.Block, o.X0, o.Width, o.Depth);
@@ -386,6 +393,23 @@ namespace Architecte.Mod.Systems.Placement
             }
             if (demolished > 0) Mod.Log.Info($"[Architecte] Build in city ({o.Source}): demolished {demolished} growable(s) to make room for '{o.PrefabName}'");
             m_Waiting.Add((o, demolished > 0 || zoned > 0 ? 2 : 0));
+        }
+
+        /// <summary>Plot order: take the plot's transform and delete it (like a bulldozed building); spawn two frames
+        /// later, when the plot and its sub-objects are gone.</summary>
+        private void PreparePlot(LotOrder o)
+        {
+            if (!Plots.PlotSystem.IsLivePlot(EntityManager, o.Plot)) { Fail(o, "the plot is gone (bulldozed?)"); return; }
+            var p = EntityManager.GetComponentData<Plots.ArchitectePlot>(o.Plot);
+            if (p.Width != o.Width || p.Depth != o.Depth) { Fail(o, $"plot is {p.Width}x{p.Depth}, the building {o.Width}x{o.Depth}"); return; }
+            var t = EntityManager.GetComponentData<Transform>(o.Plot);
+            o.Position = t.m_Position;
+            o.Rotation = t.m_Rotation;
+            o.ZoneLot = false;
+            Plots.PlotSystem.MarkConsumed(o.Plot);
+            EntityManager.AddComponent<Deleted>(o.Plot);
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): deleted plot {o.Plot.Index}:{o.Plot.Version} to build '{o.PrefabName}' at its transform");
+            m_Waiting.Add((o, 2));
         }
 
         /// <summary>ApplyZonesSystem's write for one lot: Cell.m_Zone on the visible cells x0..x0+w-1, rows
@@ -417,6 +441,7 @@ namespace Architecte.Mod.Systems.Placement
         {
             try
             {
+                if (o.Plot != Entity.Null) { SpawnOnPlot(o); return; }
                 if (!EntityManager.Exists(o.Block) || !EntityManager.HasComponent<Block>(o.Block) || !EntityManager.Exists(o.Prefab))
                 {
                     Fail(o, "block or prefab vanished");
@@ -443,6 +468,15 @@ namespace Architecte.Mod.Systems.Placement
                 Mod.Log.Error(e, $"[Architecte] Build in city ({o.Source}): spawning '{o.PrefabName}' failed");
                 Fail(o, "spawn failed: " + e.Message);
             }
+        }
+
+        private void SpawnOnPlot(LotOrder o)
+        {
+            if (!EntityManager.Exists(o.Prefab)) { Fail(o, "prefab vanished"); return; }
+            LotSpawner.CreateDefinition(EntityManager, o.Prefab, o.Position, o.Rotation, o.Seed, o.Construction);
+            if (o.IsService) Charge(o);
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): spawned '{o.PrefabName}' on plot {o.Plot.Index}:{o.Plot.Version} ({o.Width}x{o.Depth}) at ({o.Position.x:0.00},{o.Position.y:0.00},{o.Position.z:0.00}) construction={o.Construction}");
+            o.OnSpawned?.Invoke(o);
         }
     }
 }

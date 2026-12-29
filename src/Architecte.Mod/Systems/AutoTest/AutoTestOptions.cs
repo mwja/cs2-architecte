@@ -167,6 +167,15 @@ namespace Architecte.Mod.Systems.AutoTest
         /// autotest/protected_ack.txt ends the wait early). 0 = only the in-game capture.</summary>
         public float ProtectedHoldSeconds = 0f;
 
+        // ---- plot (lot-first Platter route, needs "loadSave": a populated city for renters)
+        /// <summary>Place an Architecte plot with the vanilla object tool (synthetic cursor + click), check snapping /
+        /// validity / road edge, bulldoze-guard a second plot, save + reload, build a design onto the plot, then
+        /// check transform, road edge, not condemned and renters after "plotMinutes" of simulation.</summary>
+        public bool Plot;
+        public int PlotWidth = 4, PlotDepth = 4;
+        public float PlotMinutes = 3f;
+        public int PlotSpeed = 3;
+
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services || Protected;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
@@ -258,6 +267,11 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ServicesSampleSeconds = Math.Max(5f, Num(root, "servicesSampleSeconds", o.ServicesSampleSeconds) ?? o.ServicesSampleSeconds);
                 o.ServicesCityControls = Bool(root, "servicesCityControls", o.ServicesCityControls);
                 o.ServicesIgnite = Bool(root, "servicesIgnite", o.ServicesIgnite);
+                o.Plot = Bool(root, "plot", o.Plot);
+                o.PlotWidth = Math.Max(1, Math.Min(16, (int)(Num(root, "plotWidth", o.PlotWidth) ?? o.PlotWidth)));
+                o.PlotDepth = Math.Max(1, Math.Min(12, (int)(Num(root, "plotDepth", o.PlotDepth) ?? o.PlotDepth)));
+                o.PlotMinutes = Math.Max(0f, Num(root, "plotMinutes", o.PlotMinutes) ?? o.PlotMinutes);
+                o.PlotSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "plotSpeed", o.PlotSpeed) ?? o.PlotSpeed)));
                 o.Stills = Bool(root, "stills", o.Stills);
                 o.StillsZoom = Math.Max(0.3f, Math.Min(4f, Num(root, "stillsZoom", o.StillsZoom) ?? o.StillsZoom));
                 o.ServicesGapCells = Math.Max(1, Math.Min(12, (int)(Num(root, "servicesGapCells", o.ServicesGapCells) ?? o.ServicesGapCells)));
@@ -294,6 +308,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
+            $"plot={Plot} ({PlotWidth}x{PlotDepth}, {PlotMinutes} min at speed {PlotSpeed}) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 

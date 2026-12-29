@@ -277,6 +277,18 @@ namespace Architecte.Mod.Systems.UI
 
         public int NewRequestSerial => _newRequest.Value;
 
+        /// <summary>Architecte plot (lot-first Platter route): opens the panel on New building with this draft (a
+        /// plot's stored draft, not a library design). Clears the selection like the info panel's Edit button.</summary>
+        public void OpenDraftEditor(BuildingConfig draft)
+        {
+            _lotDraft = false;
+            ReplaceDraft(Copy(draft));
+            _shareCode.Value = "";
+            _newRequest.Value = _newRequest.Value + 1;
+            _panelOpen.Value = true;
+            World.GetOrCreateSystemManaged<Game.Tools.ToolSystem>().selected = Unity.Entities.Entity.Null;
+        }
+
         /// <summary>Copy of the draft being edited (AutoTest harness).</summary>
         public BuildingConfig CurrentDraft => Copy(_working);
 

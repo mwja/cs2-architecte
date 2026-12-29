@@ -87,6 +87,8 @@ namespace Architecte.Mod
             updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.LotTestSystem>(SystemUpdatePhase.MainLoop);
             updateSystem.UpdateAt<ArchitecteDiagnosticsSystem>(SystemUpdatePhase.MainLoop);
             updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);
+            // Architecte plots (lot-first Platter route): size + draft on placement, draft dropped on bulldoze.
+            updateSystem.UpdateAt<Architecte.Mod.Systems.Plots.PlotSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateAt<Architecte.Mod.Systems.UI.ArchitecteUISystem>(SystemUpdatePhase.UIUpdate);
             // "Architecte" section of the selected-info panel; SelectedInfoUISystem updates it (not in the loop).
             updateSystem.World.GetOrCreateSystemManaged<Architecte.Mod.Systems.UI.ArchitecteInfoSection>();

@@ -35,6 +35,11 @@ namespace Architecte.Mod
         [SettingsUIButton]
         public bool AddSampleDesigns { set { Library.SampleDesigns.AddAll(); } }
 
+        /// <summary>TEMPORARY dev trigger (plot spike): the vanilla object tool with a 4x4 Architecte plot.</summary>
+        [SettingsUISection(kSection, kGroupDev)]
+        [SettingsUIButton]
+        public bool DevPlacePlot { set { Systems.Plots.PlotSystem.RequestPlotTool(4, 4); } }
+
         /// <summary>Read-only status line (get-only string = text field in the options UI).</summary>
         [SettingsUISection(kSection, kGroupDev)]
         public string Status => Mod.Status;
@@ -64,6 +69,8 @@ namespace Architecte.Mod
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.GenerateProps)),
                     "Gardens, courtyards and plazas get real trees, bushes, benches, playgrounds, lamps and fountains, roofs get air conditioning units and vents, and shop fronts get lamps, awnings and signs, all from the game's own props. Takes effect after restarting the game." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.AddSampleDesigns)), "Add sample designs" },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.DevPlacePlot)), "Dev: place a 4×4 plot" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.DevPlacePlot)), "Temporary test trigger: close the options and place an empty 4×4 Architecte plot along a road with the vanilla placement tool. Building on it isn't wired to the panel yet." },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.AddSampleDesigns)),
                     "Adds four sample buildings to your design library: brick apartments (residential medium), a podium mixed-use block (mixed use), a terrace tower (residential high) and a podium office (office high). They can grow in those zones straight away. Pressing it again just refreshes them." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.Status)), "Status" },

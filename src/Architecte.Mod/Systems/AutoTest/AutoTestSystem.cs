@@ -37,6 +37,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Services, UiTour, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
+            PlotRun, PlotAfterReload,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
         }
 
@@ -260,6 +261,10 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.Dump:
                         Enter(Phase.Finish);
                         break;
+                    case Phase.PlotRun:
+                    case Phase.PlotAfterReload:
+                        PlotFinish();
+                        break;
                     case Phase.Saving:
                     case Phase.LoadingSave:
                         Enter(Phase.Finish);
@@ -286,6 +291,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.ParkPlace: TickParkPlace(); break;
                 case Phase.ParkSpawn: TickParkSpawn(); break;
                 case Phase.ParkRun: TickParkRun(); break;
+                case Phase.PlotRun: TickPlotRun(); break;
+                case Phase.PlotAfterReload: TickPlotAfterReload(); break;
                 case Phase.Settle: TickSettle(); break;
                 case Phase.Site: TickSite(); break;
                 case Phase.Roads: TickRoads(); break;
@@ -436,6 +443,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Step(m_Reloaded ? "settleReload" : "settle", true,
                 $"paused (selectedSpeed={m_SimulationSystem.selectedSpeed}), UI hidden, timeOfDay={(m_Options.TimeOfDay?.ToString() ?? "game clock")}, camera={(GetCamera() != null ? "gameplay" : "NOT FOUND")}");
             if (!m_Reloaded && m_Options.AnyDump && !m_Dumped) { Enter(Phase.Dump); return; }
+            if (m_Reloaded && m_Options.Plot) { NextPlotStage(0); Enter(Phase.PlotAfterReload); return; } // AutoTestSystem.Plot.cs
             Enter(m_Reloaded ? Phase.VerifyReload : Phase.Site);
         }
 
@@ -611,7 +619,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     m_Result.Step(m_ShotSetName, m_ShotFailures == 0 && m_ShotFiles.Count > 0, $"{m_ShotFiles.Count} file(s), {m_ShotFailures} failure(s)", m_ShotFiles);
                     if (m_Options.TimeOfDay.HasValue) ApplyEnvironment(m_Options.TimeOfDay);
-                    if (!m_Reloaded && m_Options.SaveLoadTest) StartSave();
+                    if (!m_Reloaded && m_Options.SaveLoadTest) StartSave(m_Options.Plot ? PlotSaveName : DefaultSaveName);
                     else Enter(Phase.Finish);
                     return;
                 }

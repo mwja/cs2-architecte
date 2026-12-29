@@ -170,6 +170,8 @@ namespace Architecte.Mod.Systems
 
             MainTemplate = FindVanillaMainTemplate();
             Mod.Log.Info($"[Architecte] Main surface template: {MainTemplate}");
+            try { PlotPrefabFactory.RegisterKnown(m_PrefabSystem); } // placed plots in saves need their prefab before load
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Plot prefabs failed; saved plots may load as placeholders"); }
 
             var parts = new List<string>();
             if (Mod.Settings != null && Mod.Settings.RegisterTestBuilding) RegisterTestDesign(zones);
