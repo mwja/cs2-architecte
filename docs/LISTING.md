@@ -101,7 +101,7 @@ docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
 docs/screenshots/11_hero_courtyard_blocks_aerial.jpg
 docs/screenshots/01_zones_tab_size_picker_16x12.jpg
 docs/screenshots/03_plot_editor_auto_opened_grid.jpg
-docs/screenshots/04_plot_editor_settings_floors_4_to_9.jpg
+docs/screenshots/04_plot_editor_settings_floors_5_to_10.jpg
 docs/screenshots/05_plot_built_terrace_building.jpg
 docs/screenshots/08_info_panel_custom_building.jpg
 docs/screenshots/16_podium_towers_L5.jpg
