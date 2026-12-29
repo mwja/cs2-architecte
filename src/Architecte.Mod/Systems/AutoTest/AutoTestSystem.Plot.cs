@@ -41,6 +41,9 @@ namespace Architecte.Mod.Systems.AutoTest
         private Entity m_PlotPrefabEntity, m_PlotBlock, m_PlotObstacle, m_Plot, m_Plot2, m_PlotBuilding;
         private int m_PlotX0;
         private bool m_PlotPrefabExisted;
+        private int m_PlotReplaced;
+        private List<Entity> m_PlotGrowables = new List<Entity>();
+        private Transform m_Plot2Site;
         private Transform m_PlotTarget, m_PlotPreview, m_PlotPlaced;
         private float3 m_PlotCamPivot;
         private float m_PlotCamYaw, m_PlotCamZoom;
@@ -207,6 +210,11 @@ namespace Architecte.Mod.Systems.AutoTest
                     var renters = EntityManager.HasBuffer<Renter>(m_Plot);
                     m_Result.Step("plot.placed", p.Width == w && p.Depth == d && draft != null && draft.Width == math.min(w, Architecte.Core.Layout.LotLayout.MaxWidth) && dist < 0.05f && !renters,
                         $"{PlotSystem.Describe(EntityManager, m_Plot)}; {dist:0.000} m from the preview; draft {(draft == null ? "MISSING" : $"{draft.Width}x{draft.Depth} '{draft.Name}'")}; Renter buffer={renters}");
+                    if (m_PlotGrowables.Count > 0)
+                    {
+                        var left = m_PlotGrowables.Count(g => EntityManager.Exists(g) && !EntityManager.HasComponent<Deleted>(g));
+                        m_Result.Step("plot.replacedGrowables", left == 0, $"{m_PlotGrowables.Count - left}/{m_PlotGrowables.Count} growable(s) under the plot removed by the object tool");
+                    }
                     m_Result.Step("plot.roadEdge", roadEdge != Entity.Null, $"Building.m_RoadEdge={(roadEdge == Entity.Null ? "none" : $"{roadEdge.Index}:{roadEdge.Version}")} after {m_PlotStageFrames} frames (RoadConnectionSystem, 8.4 m)");
                     NextPlotStage(8);
                     return;
@@ -215,9 +223,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     if (m_PlotStageFrames == 1)
                     {
-                        var right = math.rotate(m_PlotPlaced.m_Rotation, new float3(1, 0, 0));
-                        m_Plot2Pos = m_PlotPlaced.m_Position + right * (w * 8f + 16f);
-                        LotSpawner.CreateDefinition(EntityManager, m_PlotPrefabEntity, m_Plot2Pos, m_PlotPlaced.m_Rotation, 4712, construction: false);
+                        m_Plot2Pos = m_Plot2Site.m_Position;
+                        LotSpawner.CreateDefinition(EntityManager, m_PlotPrefabEntity, m_Plot2Pos, m_Plot2Site.m_Rotation, 4712, construction: false);
                         return;
                     }
                     if (m_Plot2 == Entity.Null)
@@ -274,25 +281,33 @@ namespace Architecte.Mod.Systems.AutoTest
             using (var bs = q.ToComponentDataArray<Block>(Allocator.Temp))
                 for (var i = 0; i < es.Length; i++) blocks.Add((es[i], math.distance(bs[i].m_Position.xz, centre)));
             blocks.Sort((a, b) => a.dist != b.dist ? a.dist.CompareTo(b.dist) : a.e.Index.CompareTo(b.e.Index));
+            // Free lots of road frontage (w cells, depth min(d, 6)) near the centre; lots with growables only when
+            // there are too few free ones (the object tool replaces growables, LotAnalyzer counts them).
             var tried = 0;
-            // The second plot goes w + 2 cells further along the road: keep that span free too.
-            var span = w * 2 + 2;
+            var free = new List<(Entity block, int x0, int growables)>();
+            var busy = new List<(Entity block, int x0, int growables)>();
+            var dd = math.min(d, 6);
             foreach (var (e, _) in blocks)
             {
-                if (tried++ > 800) break;
+                if (tried++ > 1500 || free.Count >= 2) break;
                 var b = EntityManager.GetComponentData<Block>(e);
-                if (b.m_Size.x < span || b.m_Size.y < math.min(d, 6)) continue;
-                for (var x0 = 0; x0 + span <= b.m_Size.x; x0++)
+                if (b.m_Size.x < w || b.m_Size.y < dd) continue;
+                for (var x0 = 0; x0 + w <= b.m_Size.x; x0++)
                 {
-                    var lot = LotAnalyzer.PickSite(EntityManager, e, x0, span, math.min(d, 6));
-                    if (lot == null || !lot.Selection.CanBuild || lot.Growables.Count > 0 || lot.Others > 0) continue;
-                    m_PlotBlock = e;
-                    m_PlotX0 = x0;
-                    break;
+                    var lot = LotAnalyzer.PickSite(EntityManager, e, x0, w, dd);
+                    if (lot == null || !lot.Selection.CanBuild || lot.Others > 0) continue;
+                    (lot.Growables.Count == 0 ? free : busy).Add((e, x0, lot.Growables.Count));
+                    break; // one lot per block (the second plot goes to another block)
                 }
-                if (m_PlotBlock != Entity.Null) break;
             }
-            if (m_PlotBlock == Entity.Null) { m_Result.Step("plot.site", false, $"no free {span}x{math.min(d, 6)} lot of road frontage in {tried} block(s)"); return false; }
+            var sites = free.Concat(busy).Take(2).ToList();
+            if (sites.Count < 2) { m_Result.Step("plot.site", false, $"{sites.Count} usable {w}x{dd} lot(s) of road frontage in {tried} block(s) (need 2)"); return false; }
+            m_PlotBlock = sites[0].block;
+            m_PlotX0 = sites[0].x0;
+            m_PlotReplaced = sites[0].growables;
+            m_PlotGrowables = LotAnalyzer.PickSite(EntityManager, m_PlotBlock, m_PlotX0, w, dd)?.Growables ?? new List<Entity>();
+            var hd2 = m_TerrainSystem.GetHeightData(true);
+            m_Plot2Site = LotSpawner.LotTransform(EntityManager.GetComponentData<Block>(sites[1].block), sites[1].x0, w, dd, ref hd2);
             var hd = m_TerrainSystem.GetHeightData(true);
             m_PlotTarget = LotSpawner.LotTransform(EntityManager.GetComponentData<Block>(m_PlotBlock), m_PlotX0, w, math.min(d, 6), ref hd);
             var fwd = math.rotate(m_PlotTarget.m_Rotation, new float3(0, 0, 1));
@@ -315,7 +330,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var dist = math.distance(ts[i].m_Position.xz, m_PlotTarget.m_Position.xz);
                     if (dist < best && dist > w * 8f + 30f) { best = dist; m_PlotObstacle = es[i]; }
                 }
-            m_Result.Step("plot.site", true, $"block {m_PlotBlock.Index}:{m_PlotBlock.Version} x{m_PlotX0} (+{span} free cells), zone-lot centre ({m_PlotTarget.m_Position.x:0.0},{m_PlotTarget.m_Position.y:0.0},{m_PlotTarget.m_Position.z:0.0}); " +
+            m_Result.Step("plot.site", true, $"block {m_PlotBlock.Index}:{m_PlotBlock.Version} x{m_PlotX0}, {m_PlotReplaced} growable(s) on it (the object tool replaces them), zone-lot centre ({m_PlotTarget.m_Position.x:0.0},{m_PlotTarget.m_Position.y:0.0},{m_PlotTarget.m_Position.z:0.0}); " +
                 $"red-check building: {(m_PlotObstacle == Entity.Null ? "none" : $"'{PrefabName(m_PlotObstacle)}' {best:0} m away")}");
             return true;
         }
