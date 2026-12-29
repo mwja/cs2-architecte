@@ -236,13 +236,18 @@ namespace Architecte.Mod.Prefabs
                     copy.Remove<Game.Prefabs.SpawnLocation>();
                     copy.Remove<ObsoleteIdentifiers>(); // they belong to the vanilla prefab (duplicate IDs otherwise)
                     copy.Remove<UIObject>();            // never offered in any menu
-                    AssetBrowserVisibility.Hide(copy);  // nor in Find It (it lists props without a UIObject)
                     if (copy.TryGet<ObjectSubLanes>(out var sl) && sl.m_SubLanes != null && sl.m_SubLanes.Any(IsPedestrianLane))
                     {
                         var rest = sl.m_SubLanes.Where(l => !IsPedestrianLane(l)).ToArray();
                         if (rest.Length == 0) copy.Remove<ObjectSubLanes>(); else sl.m_SubLanes = rest;
                     }
                     if (!prefabSystem.AddPrefab(copy)) copy = null;
+                    else
+                    {
+                        // Asset browsers (Find It) list it: same title as the vanilla prop it decorates with.
+                        PrefabLocale.Set(PrefabLocale.NameKey(copy.name), PrefabLocale.Localized(PrefabLocale.NameKey(p.name), p.name));
+                        PrefabLocale.Set(PrefabLocale.DescriptionKey(copy.name), PrefabLocale.Localized(PrefabLocale.DescriptionKey(p.name), "Decorative copy used by Architecte buildings."));
+                    }
                 }
                 catch (Exception e) { Mod.Log.Warn(e, $"[Architecte] Props: decorative copy of '{p.name}' failed; it stays usable everywhere"); copy = null; }
                 s_Deco[p] = copy; // null = tried and failed: Decorative() falls back to the vanilla prefab

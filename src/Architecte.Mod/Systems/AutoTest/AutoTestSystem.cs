@@ -33,8 +33,8 @@ namespace Architecte.Mod.Systems.AutoTest
             Off, WaitMenu, LoadingNewGame, ParkLoading, Settle, Site,
             Roads, WaitRoads, Zone, WaitZone,
             Place, VerifyPlace,
-            BuildTool, BuildToolChoose, BuildToolRun, BuildNew, BuildNewChoose, BuildNewBuild, BuildNewRun, Protected, ProtectedReload, LotTest, LotTestWait,
-            Services, UiTour, Dump,
+            Protected, ProtectedReload, LotTest, LotTestWait,
+            Services, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
             PlotRun, PlotAfterReload, Showcase, Migration, RearRoad,
@@ -220,23 +220,6 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.WaitZone:
                         Enter(Phase.Place);
                         break;
-                    case Phase.BuildTool:
-                    case Phase.BuildToolChoose:
-                    case Phase.BuildToolRun:
-                        try { m_Tool?.Deactivate(); } catch { /* best effort */ }
-                        m_BuildStage = 99;
-                        SimWindow(false);
-                        AfterVerify();
-                        break;
-                    case Phase.BuildNew:
-                    case Phase.BuildNewChoose:
-                    case Phase.BuildNewBuild:
-                    case Phase.BuildNewRun:
-                        try { m_Tool?.Deactivate(); } catch { /* best effort */ }
-                        m_NewStage = 99;
-                        SimWindow(false);
-                        AfterVerify();
-                        break;
                     case Phase.LotTest:
                     case Phase.LotTestWait:
                         ToShots();
@@ -251,12 +234,8 @@ namespace Architecte.Mod.Systems.AutoTest
                         Enter(Phase.Shots);
                         break;
                     case Phase.Services:
-                        try { m_Tool?.Deactivate(); } catch { /* best effort */ }
                         m_Result.Step("services", false, "exception: " + e.Message);
                         if (!m_ServicesDone) FinishServices(); else ToShots();
-                        break;
-                    case Phase.UiTour:
-                        UiTourFailed("exception: " + e.Message);
                         break;
                     case Phase.Dump:
                         Enter(Phase.Finish);
@@ -308,19 +287,11 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.WaitRoads: TickWaitRoads(); break;
                 case Phase.Zone: TickZone(); break;
                 case Phase.WaitZone: TickWaitZone(); break;
-                case Phase.BuildTool: TickBuildTool(); break;
-                case Phase.BuildToolChoose: TickBuildToolChoose(); break;
-                case Phase.BuildToolRun: TickBuildToolRun(); break;
-                case Phase.BuildNew: TickBuildNew(); break;
-                case Phase.BuildNewChoose: TickBuildNewChoose(); break;
-                case Phase.BuildNewBuild: TickBuildNewBuild(); break;
-                case Phase.BuildNewRun: TickBuildNewRun(); break;
                 case Phase.Protected: TickProtected(); break;
                 case Phase.ProtectedReload: TickProtectedReload(); break;
                 case Phase.LotTest: TickLotTest(); break;
                 case Phase.LotTestWait: TickLotTestWait(); break;
                 case Phase.Services: TickServices(); break;
-                case Phase.UiTour: TickUiTour(); break;
                 case Phase.Dump: TickDump(); break;
                 case Phase.Place: TickPlace(); break;
                 case Phase.VerifyPlace: TickVerify(false); break;
@@ -448,7 +419,6 @@ namespace Architecte.Mod.Systems.AutoTest
             // The simulation runs its warm-up steps for a new game; give rendering/streaming time too.
             if (m_PhaseFrames < 180 && !TimedOut(60f)) return;
             ApplyEnvironment(m_Options.TimeOfDay);
-            if (m_Options.UiTour) { AutoTestCapture.SetUIVisible(true); m_RenderingSystem.hideOverlay = false; } // the UI is the subject
             m_Result.Step(m_Reloaded ? "settleReload" : "settle", true,
                 $"paused (selectedSpeed={m_SimulationSystem.selectedSpeed}), UI hidden, timeOfDay={(m_Options.TimeOfDay?.ToString() ?? "game clock")}, camera={(GetCamera() != null ? "gameplay" : "NOT FOUND")}");
             if (!m_Reloaded && m_Options.AnyDump && !m_Dumped) { Enter(Phase.Dump); return; }
@@ -489,7 +459,6 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void TickSite()
         {
-            if (m_Options.UiTour) { TickSiteUiTour(); return; }
             var designs = AutoTestWorld.SelectDesigns(m_Options, out var dsel);
             m_Result.Step("selectDesigns", designs.Count > 0, dsel);
             m_Rows = AutoTestWorld.BuildRows(EntityManager, m_PrefabSystem, designs, m_Options, out var notes);
@@ -513,7 +482,6 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void TickPlace()
         {
-            if (m_Options.UiTour) { Enter(Phase.UiTour); return; } // roads built; nothing else to place
             if (RoadsWanted && m_Options.PlaceOnRoad && m_Roads.Count > 0)
             {
                 LayoutRowsOnRoad();
@@ -823,7 +791,6 @@ namespace Architecte.Mod.Systems.AutoTest
                     return;
                 }
             }
-            CleanUpUiTour();
             CleanUpRoadRun();
             RestoreEnvironment();
             SuspendAutoSave(false);

@@ -16,7 +16,7 @@ using Transform = Game.Objects.Transform;
 
 namespace Architecte.Mod.Systems.Placement
 {
-    /// <summary>A lot picked on a zone block, with everything the tool and the picker need.</summary>
+    /// <summary>A lot on a zone block (LotSpawnSystem block orders: AutoTest harness and lot test).</summary>
     public sealed class PickedLot
     {
         public Entity Block;
@@ -30,7 +30,7 @@ namespace Architecte.Mod.Systems.Placement
         public int Others;
     }
 
-    /// <summary>Main-thread reads of zone blocks for the "Build in city" tool: cells to a core LotGrid, zone type
+    /// <summary>Main-thread reads of zone blocks for block orders (harness): cells to a core LotGrid, zone type
     /// to our ZoneInfo, buildings standing on a lot, and which registered designs fit.</summary>
     public static class LotAnalyzer
     {
@@ -101,6 +101,9 @@ namespace Architecte.Mod.Systems.Placement
 
         /// <summary>Name of the city's theme prefab ("" when unknown), to give an unzoned lot the zone variant of the
         /// city's theme.</summary>
+        public static string Describe(PickedLot l) => l == null ? "none"
+            : $"block {l.Block.Index}:{l.Block.Version} {l.Selection} zone '{l.Zone?.Name ?? "-"}' growables {l.Growables.Count} others {l.Others}";
+
         public static string CityTheme(World world, PrefabSystem ps)
         {
             try

@@ -1,6 +1,6 @@
 # Plopped Architecte lots (Platter-style route) vs in-zone Route A
 
-P0, P1, P3 and the lot-first plot flow (P2/P4 done the vanilla way) are implemented (see the "Status" sections at the end). Decompile refs are relative to the decompiled `Game` assembly. Route A details: `docs/ROUTE_A_WORLDPAINT.md`.
+P0, P1, P3 and the lot-first plot flow (P2/P4 done the vanilla way) are implemented (see the "Status" sections at the end). Decompile refs are relative to the decompiled `Game` assembly. Route A (zone blocks) was dropped: plots are the only way to build (see "Status: plots only" at the end; history in `docs/ROUTE_A_WORLDPAINT.md`).
 
 ## Summary
 - Plopped lots are feasible without Harmony patches. Every level prefab (L1–L5) of the design gets only the empty `PlaceableZonedBuildingData` tag, added by our own ComponentBase. Not the vanilla `PlaceableZonedBuilding` component: that forces level 5 and gives signature behaviour.
@@ -247,3 +247,47 @@ deleted) → editor write-back, size lock, close + reopen → save (sizes record
 → the editor's Build on both plots → Place existing on a third → 4 min simulation: road edge, not condemned, renters.
 UI states for an external capture: `autotest/plot_ui_ready.txt` / `plot_ui_ack.txt`. `"plotCheckOnly"` after a restart
 with plot-sizes.txt moved away checks the sizes-from-save path and the reload.
+
+## Status: plots only, one zone variant per design (2026-12-29)
+
+**Route A removed.** The zone-block "Build in city" tool (`BuildInCityToolSystem`/`BuildInCityUISystem`, the lot
+drag/stepper/tool-options arrows, "Change lot", `BuildInCity.tsx`, `buildTool.ts`, `ToolOptions.tsx`, the drag/hover
+part of `Core/Placement/LotPicker`) is gone. Every way to build goes through plots:
+- panel **New building** → `PlotOpenPicker` → the size picker (panel closes);
+- a service menu's Architecte tile → `PlotPickerToolSystem.TrySetPrefab` accepts it (it is an `ArchitecteShortcutPrefab`
+  like the plot tile) → the picker; plots placed from it start as that service type (`PlotSystem.NextServiceType`);
+- panel **Place existing** → `PlotPlaceDesign(id)` → plots of the design's size with the vanilla object tool; each
+  placed plot is built as the design at once (`PlotSystem.BuildExisting`, construction site), the tool stays on for
+  more copies. Service designs keep their own prefab: the vanilla object tool places it directly.
+What stays from the block route: `LotSpawnSystem` block orders, `LotAnalyzer` and the evaluate/fit part of `LotPicker`
+(the AutoTest harness puts test buildings on zoned test roads with them), zone writing on block orders.
+
+**Zone variants.** A design used to register 5 level prefabs for every zone matching its kind/density (EU, NA, region
+packs: up to 15 zones). Now (`Core/Placement/ZoneVariants.cs`, `DesignRegistrar.SelectVariants`):
+- place-only: ONE base-game variant per city theme seen (`VariantIndex.Themes`, recorded on every city load; both EU
+  and NA until one is known). Boot registration runs before any city, so the theme can't be read then; a city of a theme
+  the design has no variant for re-registers it with that theme before the plot is built (`LotSpawnSystem.WantsThemeVariant`).
+- grow-naturally: every base-game zone of the same type and density (`VariantPlan.BaseZoneNames`, minus prefabs with a
+  `ContentPrerequisite`/`AssetPackItem`); never region packs, DLC or modded zones.
+- always: variants used by placed buildings (`ModsData/Architecte/variants.txt`, recorded on spawn, on save and on
+  load). Nothing else: no first-run window that keeps every base variant for existing designs (the mod isn't released;
+  the only older saves are our own). Older builds' `legacy=` lines are ignored and dropped on the next write.
+- safety net: a save whose building uses a variant that matches its design but isn't registered (placeholder) gets it
+  recorded and registered, and the player is asked to load the save again (`DesignMigrationSystem.RecordUsage`); no
+  rebuild, so level and residents stay. The next boot registers it before any save is read, so each city asks once.
+  Variants whose zone no longer matches the design are rebuilt as before.
+- one reload dialog per load (`Systems/ReloadPrompt`): designs added from the save, unregistered variants and plots of
+  unknown sizes are reported there and shown together ("Architecte: load this save again") after the post-load scan,
+  once the registrations and plot prefabs exist, so reloading right away binds everything.
+Find It hiding (`AssetBrowserVisibility`) is gone: level prefabs are titled "Name", "Name (L3)", and "Name (EU Commercial
+Low)" where several variants exist; plots "Architecte plot W×D"; decorative prop copies carry the vanilla prop's name.
+
+**Plot creation cost (2026-12-29).** Creating a plot prefab took ~160 ms (16 sizes at boot: 2.6 s), almost all of it
+`PrefabLocale.Refresh` calling `LocalizationManager.ReloadActiveLocale`: it re-reads every locale source of the game and
+all mods and fires `onActiveDictionaryChanged`, which re-renders the UI and rebuilds every road-name label and district
+name mesh (`AggregateMeshSystem`, `AreaBufferSystem`). That was the hitch on picking a new size, and the same call ran
+after every design registration (Build, library Save). Refresh now writes the changed keys straight into the en-US
+fallback dictionary and the active one (the UI translates through a synchronous `activeDictionary` lookup), which also
+fixes new names not showing in other languages. The mesh + geometry file of a plot take ~1 ms (44 vertices); the shared
+material (5 small textures, ~35 ms) is now made at boot. Plots stay on demand (only sizes in use exist, so Find It lists
+only those, all titled "Architecte plot W×D"); the log line "Plot prefab … created … in N ms" has the per-size time.

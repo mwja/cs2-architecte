@@ -5,7 +5,7 @@ namespace Architecte.Core.Placement
     /// <summary>Whether the game's zone spawner may pick a design on its own. Stored in
     /// <see cref="BuildingConfig.StyleOptions"/> so the config format doesn't change: <c>growth = natural</c>
     /// lets the design grow on any matching zoned lot like a vanilla building. If the key is absent (the default),
-    /// the design is place-only: it appears only where the player builds it with the "Build in city" tool.
+    /// the design is place-only: it appears only where the player builds it on an Architecte plot.
     /// Placed buildings level up L1 → L5 either way. The option doesn't affect generation: geometry, seed and
     /// stats are the same.</summary>
     public static class GrowthPolicy

@@ -27,7 +27,7 @@ namespace Architecte.Mod.Systems.AutoTest
     /// <summary>autotest.json "loadSave": parking occupancy in a POPULATED city instead of a new map.
     /// Main menu → load the named save (read only: it is never saved over) → place each selected design (one zone
     /// variant each, at most "parkingMax") on a free lot of road frontage near the city's centre of buildings, through
-    /// the same LotOrder path as the "Build in city" tool (zone the lot cells, spawn finished) → structural check
+    /// a LotSpawnSystem block order (zone the lot cells, spawn finished) → structural check
     /// (markers, garage lanes, capacity) → run the simulation "parkingMinutes" real minutes at "parkingSpeed"
     /// (1..3, the game's speed buttons) → occupancy per building: garage and surface cars, residents vs visitors.
     /// With "saveLoadTest": true the result city is saved as a NEW save "ArchitecteAutoTest_Parking", never under
@@ -49,7 +49,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private float m_SimSpeed = 1f;
         private bool m_SaveOnly;
 
-        private bool ParkingMode => !string.IsNullOrEmpty(m_Options.LoadSave) && !m_Options.UiTour; // the UI tour needs its own road on a new map
+        private bool ParkingMode => !string.IsNullOrEmpty(m_Options.LoadSave);
 
         private void StartLoadUserSave()
         {

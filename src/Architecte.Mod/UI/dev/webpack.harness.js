@@ -37,7 +37,7 @@ module.exports = {
         compiler.hooks.thisCompilation.tap("HarnessHtml", (compilation) => {
           compilation.hooks.processAssets.tap({ name: "HarnessHtml", stage: compilation.PROCESS_ASSETS_STAGE_ADDITIONAL }, () => {
             const html = `<!doctype html><html><head><meta charset="utf-8"><title>Architecte UI harness</title>
-<style>html{font-size:1px}body{margin:0;font-size:14px}.harnessToolOptions{background:rgba(24,38,58,0.92);border-radius:4px;padding:4px 0}.harnessNumber{min-width:70px;text-align:center;color:white}</style><link rel="stylesheet" href="harness.css"></head>
+<style>html{font-size:1px}body{margin:0;font-size:14px}</style><link rel="stylesheet" href="harness.css"></head>
 <body><div id="root"></div><script src="harness.js"></script></body></html>`;
             compilation.emitAsset("index.html", new compiler.webpack.sources.RawSource(html));
           });

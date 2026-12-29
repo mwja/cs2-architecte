@@ -4,7 +4,7 @@
 // UI falls back to plain HTML elements instead of crashing.
 import { ModuleRegistry } from "cs2/modding";
 import { FocusKey } from "cs2/ui";
-import { ChangeEvent, KeyboardEvent, ReactNode } from "react";
+import { ChangeEvent, KeyboardEvent } from "react";
 
 export interface VanillaTextInputProps {
   focusKey?: FocusKey;
@@ -23,35 +23,9 @@ export interface VanillaTextInputProps {
   onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
 }
 
-/** game-ui/game/components/tool-options/tool-button/tool-button.tsx (the square buttons of the tool options). */
-export interface VanillaToolButtonProps {
-  focusKey?: unknown;
-  src?: string;
-  selected?: boolean;
-  multiSelect?: boolean;
-  disabled?: boolean;
-  tooltip?: ReactNode;
-  className?: string;
-  children?: ReactNode;
-  onSelect?: () => void;
-}
-
-/** The titled row of the vanilla tool options (mouse-tool-options.tsx exports it as Section). */
-export interface VanillaToolSectionProps {
-  focusKey?: unknown;
-  title?: ReactNode;
-  uiTag?: string;
-  children?: ReactNode;
-}
-
 const registryIndex = {
   TextInput: ["game-ui/common/input/text/text-input.tsx", "TextInput"],
   textInputTheme: ["game-ui/editor/widgets/item/editor-item.module.scss", "classes"],
-  ToolButton: ["game-ui/game/components/tool-options/tool-button/tool-button.tsx", "ToolButton"],
-  toolButtonTheme: ["game-ui/game/components/tool-options/tool-button/tool-button.module.scss", "classes"],
-  ToolSection: ["game-ui/game/components/tool-options/mouse-tool-options/mouse-tool-options.tsx", "Section"],
-  mouseToolOptionsTheme: ["game-ui/game/components/tool-options/mouse-tool-options/mouse-tool-options.module.scss", "classes"],
-  toolOptionsPanelTheme: ["game-ui/game/components/tool-options/tool-options-panel.module.scss", "classes"],
   FOCUS_DISABLED: ["game-ui/common/focus/focus-key.ts", "FOCUS_DISABLED"],
   // The dropdown theme of the in-game panels (selected-info-panel vehicle selector uses it). Without a theme the
   // cs2/ui Dropdown falls back to common/input/dropdown/themes/default.module.scss, which looks out of place.
@@ -86,21 +60,6 @@ export const Vanilla = {
   },
   get textInputTheme(): Record<string, string> | undefined {
     return resolve("textInputTheme");
-  },
-  get ToolButton(): ((props: VanillaToolButtonProps) => JSX.Element) | undefined {
-    return resolve("ToolButton");
-  },
-  get toolButtonTheme(): Record<string, string> | undefined {
-    return resolve("toolButtonTheme");
-  },
-  get ToolSection(): ((props: VanillaToolSectionProps) => JSX.Element) | undefined {
-    return resolve("ToolSection");
-  },
-  get mouseToolOptionsTheme(): Record<string, string> | undefined {
-    return resolve("mouseToolOptionsTheme");
-  },
-  get toolOptionsPanelTheme(): Record<string, string> | undefined {
-    return resolve("toolOptionsPanelTheme");
   },
   get gameDropdownTheme(): Record<string, string> | undefined {
     return resolve("gameDropdownTheme");

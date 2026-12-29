@@ -20,27 +20,17 @@ using Transform = Game.Objects.Transform;
 
 namespace Architecte.Mod.Systems.AutoTest
 {
-    /// <summary>Roads + zoning, the Build-in-city tool check and the embedded lot test (autotest.json "roads",
-    /// "placeOnRoad", "buildTool", "lotTest"). Flow: Site → Roads → WaitRoads → Zone → WaitZone → Place →
-    /// VerifyPlace → BuildTool… → LotTest… → Shots. The city stays paused (ZoneSpawnSystem is a GameSimulation
+    /// <summary>Roads + zoning and the embedded lot test (autotest.json "roads", "placeOnRoad", "lotTest"). Flow: Site →
+    /// Roads → WaitRoads → Zone → WaitZone → Place → VerifyPlace → (rear road, protected) → LotTest… → Shots. The city stays paused (ZoneSpawnSystem is a GameSimulation
     /// system and doesn't run paused, so nothing fills the lots) except in "simulation windows" for construction
     /// and level-ups, during which ZoneSpawnSystem is disabled unless "zoneSpawns": true.</summary>
     public partial class AutoTestSystem
     {
         private readonly List<RoadPlan> m_Roads = new List<RoadPlan>();
         private Entity m_RoadPrefab;
-        private RegisteredDesign m_LotDesign, m_BuildVariant;
+        private RegisteredDesign m_LotDesign;
         private bool m_SimWindow, m_SimForce;
         private ZoneSpawnSystem m_ZoneSpawnSystem;
-
-        // build tool run
-        private BuildInCityToolSystem m_Tool;
-        private int m_BuildStage, m_BuildStageFrames, m_BuildLevel;
-        private Entity m_BuildBlock, m_BuildL1, m_BuildBuilding;
-        private int m_BuildX0, m_BuildW, m_BuildD;
-        private float3 m_BuildExpected;
-        private quaternion m_BuildRotation;
-        private bool m_BuildOk;
 
         // lot test run
         private LotTestSystem m_LotTest;
@@ -104,14 +94,6 @@ namespace Architecte.Mod.Systems.AutoTest
                     ? $"{m_LotDesign.DesignId} ({(SpawnPolicy.IsNatural(m_LotDesign) ? "natural" : "place-only")}) zone '{m_LotDesign.ZoneName}' lot {LotOf(m_LotDesign).x}x{LotOf(m_LotDesign).y}"
                     : $"no design for '{m_Options.LotTestDesign ?? "<auto>"}'");
             }
-            if (m_Options.BuildTool)
-            {
-                m_BuildVariant = ResolveDesign(m_Options.BuildDesign, selected);
-                if (m_BuildVariant != null) Need(m_BuildVariant.ZoneName, LotOf(m_BuildVariant).x + 2);
-                m_Result.Step("buildTool.design", m_BuildVariant != null, m_BuildVariant != null
-                    ? $"{m_BuildVariant.DesignId} (config {m_BuildVariant.ConfigId}, {(SpawnPolicy.IsNatural(m_BuildVariant) ? "natural" : "place-only")}) zone '{m_BuildVariant.ZoneName}' lot {LotOf(m_BuildVariant).x}x{LotOf(m_BuildVariant).y}"
-                    : $"no design for '{m_Options.BuildDesign ?? "<auto>"}'");
-            }
             if (m_Options.Protected)
             {
                 m_ProtVariant = ResolveDesign(m_Options.ProtectedDesign ?? m_Options.BuildDesign, selected);
@@ -124,8 +106,6 @@ namespace Architecte.Mod.Systems.AutoTest
             foreach (var k in cols.Keys.ToList()) cols[k] += 4; // spare
             var notes = new List<string>();
             m_Roads.AddRange(AutoTestRoads.Plan(EntityManager, cols, notes));
-            if (m_Options.BuildNew)
-                m_Roads.Add(new RoadPlan { Index = m_Roads.Count, ZoneName = null, Unzoned = true, Cells = math.max(16, m_Options.BuildNewWidth + 12) });
             if (m_Options.Services) // last unzoned road (TickServices)
                 m_Roads.Add(new RoadPlan { Index = m_Roads.Count, ZoneName = null, Unzoned = true, Cells = math.max(16, ServiceRoadCells()) });
             foreach (var n in notes) m_Result.Step("roads.plan", false, n);
@@ -271,12 +251,10 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Rows.RemoveAll(r => r.Items.Count == 0);
         }
 
-        /// <summary>After VerifyPlace: build tool, then lot test, then the screenshots.</summary>
+        /// <summary>After VerifyPlace: rear road, protected, lot test, services, then the screenshots.</summary>
         private void AfterVerify()
         {
             if (m_Options.RearRoad && !m_RearDone) { Enter(Phase.RearRoad); return; }
-            if (m_Options.BuildTool && m_BuildVariant != null && m_BuildStage == 0) { Enter(Phase.BuildTool); return; }
-            if (m_Options.BuildNew && m_NewStage == 0) { Enter(Phase.BuildNew); return; }
             if (m_Options.Protected && m_ProtVariant != null && m_ProtStage == 0) { Enter(Phase.Protected); return; }
             if (m_Options.LotTest && m_LotDesign != null && m_LotTest == null) { Enter(Phase.LotTest); return; }
             if (m_Options.Services && !m_ServicesDone && m_ServiceIndex < 0) { Enter(Phase.Services); return; }
@@ -288,164 +266,6 @@ namespace Architecte.Mod.Systems.AutoTest
             SimWindow(false);
             QueueShots(false);
             Enter(Phase.Shots);
-        }
-
-        // ------------------------------------------------------------------ build tool
-
-        private void TickBuildTool()
-        {
-            m_BuildStage = 1;
-            var lot = LotOf(m_BuildVariant);
-            m_BuildW = lot.x;
-            m_BuildD = lot.y;
-            m_BuildL1 = PrefabRegistry.GetLevelEntity(m_PrefabSystem, m_BuildVariant, 1);
-            var roads = m_Roads.Where(r => r.ZoneName == m_BuildVariant.ZoneName).ToList();
-            if (!AutoTestRoads.TryAllocate(EntityManager, roads, m_BuildW, m_BuildD, out var road, out m_BuildBlock, out m_BuildX0))
-            {
-                m_Result.Step("buildTool.lot", false, $"no free {m_BuildW}x{m_BuildD} lot zoned '{m_BuildVariant.ZoneName}' on {roads.Count} road(s)");
-                AfterVerify();
-                return;
-            }
-            AutoTestResult.Info($"buildTool: lot for {m_BuildVariant.DesignId} on road#{road.Index} {AutoTestRoads.DescribeBlock(EntityManager, m_BuildBlock)} x{m_BuildX0}+{m_BuildW}");
-            m_Tool = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
-            World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(true); // the tool ends while the panel is closed
-            m_Tool.Activate();
-            Enter(Phase.BuildToolChoose);
-        }
-
-        private void TickBuildToolChoose()
-        {
-            // Activation takes effect on the tool system's next update (OnStartRunning resets the lot → Picking).
-            if (m_Tool.Phase != BuildToolPhase.Picking && m_PhaseFrames < 120) return;
-            if (m_PhaseFrames < 10) return;
-            var active = World.GetOrCreateSystemManaged<ToolSystem>().activeTool == m_Tool;
-            m_Result.Step("buildTool.activate", active && m_Tool.Phase == BuildToolPhase.Picking, $"active={active} phase={m_Tool.Phase} after {m_PhaseFrames} frames");
-            var chosen = m_Tool.ChooseLot(m_BuildBlock, m_BuildX0, m_BuildX0, m_BuildW);
-            var lot = m_Tool.Lot;
-            m_Result.Step("buildTool.chooseLot", chosen && m_Tool.Phase == BuildToolPhase.Editing, $"{BuildInCityToolSystem.Describe(lot)}; phase={m_Tool.Phase} message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
-            var cfg = DesignLibrary.Instance?.Get(m_BuildVariant.ConfigId);
-            if (chosen && lot != null && cfg != null)
-            {
-                var lib = DesignLibrary.Instance.StoredConfigs;
-                var cands = LotAnalyzer.Candidates(EntityManager, m_PrefabSystem, lot, lib);
-                var mine = cands.FirstOrDefault(c => c.Config.Id == cfg.Id);
-                m_Result.Step("buildTool.candidates", mine != null && mine.Fit == LotFit.Fits,
-                    $"{cands.Count} candidate(s) for zone '{lot.Zone?.Name}', {cands.Count(c => c.Fit == LotFit.Fits)} fit; '{cfg.Name}' fit={(mine != null ? mine.Fit.ToString() : "not listed")}");
-            }
-            var built = chosen && cfg != null && m_Tool.BuildDesign(cfg.Id);
-            m_Result.Step("buildTool.buildDesign", built, $"BuildDesign('{m_BuildVariant.ConfigId}') -> {built}; message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}; phase={m_Tool.Phase}");
-            m_Tool.Deactivate();
-            if (!built) { AfterVerify(); return; }
-            var block = EntityManager.GetComponentData<Block>(m_BuildBlock);
-            var hd = m_TerrainSystem.GetHeightData(true);
-            var t = LotSpawner.LotTransform(block, m_BuildX0, m_BuildW, m_BuildD, ref hd);
-            m_BuildExpected = t.m_Position;
-            m_BuildRotation = t.m_Rotation;
-            m_BuildStage = 1;
-            Enter(Phase.BuildToolRun);
-        }
-
-        private void NextBuildStage(int s) { m_BuildStage = s; m_BuildStageFrames = 0; }
-
-        private void TickBuildToolRun()
-        {
-            m_BuildStageFrames++;
-            switch (m_BuildStage)
-            {
-                case 1: // wait for the building (LotSpawnSystem → GenerateObjectsSystem, paused)
-                {
-                    if (m_BuildStageFrames < 5) return;
-                    m_BuildBuilding = FindBuilding(m_BuildL1, m_BuildExpected, 2f);
-                    if (m_BuildBuilding == Entity.Null)
-                    {
-                        if (m_BuildStageFrames > 600) { m_Result.Step("buildTool.spawned", false, $"no '{m_PrefabSystem.GetPrefabName(m_BuildL1)}' at ({m_BuildExpected.x:0.0},{m_BuildExpected.z:0.0}) within 600 frames"); FinishBuildTool(); }
-                        return;
-                    }
-                    var t = EntityManager.GetComponentData<Transform>(m_BuildBuilding);
-                    var dist = math.distance(t.m_Position.xz, m_BuildExpected.xz);
-                    var facing = math.dot(math.rotate(t.m_Rotation, new float3(0, 0, 1)), math.rotate(m_BuildRotation, new float3(0, 0, 1)));
-                    var uc = EntityManager.HasComponent<UnderConstruction>(m_BuildBuilding);
-                    m_Result.Step("buildTool.spawned", true, $"building {m_BuildBuilding.Index}:{m_BuildBuilding.Version} '{m_PrefabSystem.GetPrefabName(m_BuildL1)}' after {m_BuildStageFrames} frames, underConstruction={uc}");
-                    m_Result.Step("buildTool.onLot", dist < 1f && facing > 0.99f, $"{dist:0.00} m from the lot centre of block {m_BuildBlock.Index} x{m_BuildX0}+{m_BuildW}x{m_BuildD}; facing the road dot={facing:0.000}");
-                    if (uc)
-                    {
-                        // Skip the crane phase: progress ≥ 100 finishes on BuildingConstructionSystem's next pass.
-                        var c = EntityManager.GetComponentData<UnderConstruction>(m_BuildBuilding);
-                        c.m_Progress = 100;
-                        EntityManager.SetComponentData(m_BuildBuilding, c);
-                    }
-                    SimWindow(true);
-                    NextBuildStage(2);
-                    return;
-                }
-                case 2: // construction done
-                    if (!EntityManager.Exists(m_BuildBuilding)) { m_Result.Step("buildTool.construction", false, "building vanished"); FinishBuildTool(); return; }
-                    if (EntityManager.HasComponent<UnderConstruction>(m_BuildBuilding))
-                    {
-                        if (m_BuildStageFrames > 3000) { m_Result.Step("buildTool.construction", false, "still UnderConstruction after 3000 frames"); FinishBuildTool(); }
-                        return;
-                    }
-                    m_Result.Step("buildTool.construction", true, $"finished after {m_BuildStageFrames} frames, prefab '{PrefabName(m_BuildBuilding)}'");
-                    NextBuildStage(3);
-                    return;
-                case 3: // zone check settled
-                    if (m_BuildStageFrames < 240) return;
-                    m_Result.Step("buildTool.notCondemned", EntityManager.Exists(m_BuildBuilding) && !EntityManager.HasComponent<Condemned>(m_BuildBuilding), "ZoneCheckSystem accepted the tool's building");
-                    m_BuildLevel = Level(m_BuildBuilding);
-                    NextBuildStage(m_BuildLevel < m_Options.BuildToolLevel ? 4 : 6);
-                    return;
-                case 4: // force the next level the way BuildingUpkeepSystem.LevelupJob does
-                {
-                    var cands = LotTestSystem.LevelUpCandidates(EntityManager, m_PrefabSystem, m_BuildBuilding, out var ourNext, out var detail);
-                    AutoTestResult.Info("buildTool level-up candidates: " + detail);
-                    if (cands.Count == 0) { m_Result.Step($"buildTool.levelUp L{m_BuildLevel}", false, "no candidate: " + detail); NextBuildStage(6); return; }
-                    var vanilla = cands.Where(c => !PrefabRegistry.TryGetByEntity(c, out _, out _)).ToList();
-                    var pick = vanilla.Count > 0 ? vanilla[0] : cands[0];
-                    EntityManager.AddComponentData(m_BuildBuilding, new UnderConstruction { m_NewPrefab = pick, m_Progress = byte.MaxValue });
-                    AutoTestResult.Info($"buildTool: forced level-up L{m_BuildLevel}: UnderConstruction(m_NewPrefab='{m_PrefabSystem.GetPrefabName(pick)}', progress 255); our next included={ourNext}");
-                    NextBuildStage(5);
-                    return;
-                }
-                case 5:
-                {
-                    if (!EntityManager.Exists(m_BuildBuilding)) { m_Result.Step($"buildTool.levelUp L{m_BuildLevel}", false, "building vanished"); FinishBuildTool(); return; }
-                    if (EntityManager.HasComponent<UnderConstruction>(m_BuildBuilding))
-                    {
-                        if (m_BuildStageFrames > 3000) { m_Result.Step($"buildTool.levelUp L{m_BuildLevel}", false, "UnderConstruction never completed"); NextBuildStage(6); }
-                        return;
-                    }
-                    var prefab = EntityManager.GetComponentData<PrefabRef>(m_BuildBuilding).m_Prefab;
-                    PrefabRegistry.TryGetByEntity(prefab, out var d, out var level);
-                    var ok = d == m_BuildVariant && level == m_BuildLevel + 1;
-                    m_Result.Step($"buildTool.levelUp L{m_BuildLevel}->L{m_BuildLevel + 1}", ok, $"building now '{m_PrefabSystem.GetPrefabName(prefab)}' (expected {m_BuildVariant.DesignId} L{m_BuildLevel + 1}) after {m_BuildStageFrames} frames");
-                    if (!ok) { NextBuildStage(6); return; }
-                    m_BuildLevel = level;
-                    NextBuildStage(level < m_Options.BuildToolLevel ? 4 : 6);
-                    return;
-                }
-                case 6: // final state after the zone check
-                {
-                    if (m_BuildStageFrames < 240) return;
-                    var exists = EntityManager.Exists(m_BuildBuilding);
-                    var condemned = exists && EntityManager.HasComponent<Condemned>(m_BuildBuilding);
-                    var level = exists ? Level(m_BuildBuilding) : 0;
-                    var ours = exists && PrefabRegistry.TryGetByEntity(EntityManager.GetComponentData<PrefabRef>(m_BuildBuilding).m_Prefab, out var d, out _) && d == m_BuildVariant;
-                    m_BuildOk = exists && !condemned && ours && level >= math.min(m_Options.BuildToolLevel, 5);
-                    m_Result.Step("buildTool", m_BuildOk, $"'{(exists ? PrefabName(m_BuildBuilding) : "-")}' level {level} (target {m_Options.BuildToolLevel}), ours={ours}, condemned={condemned}");
-                    m_Result.Fact("buildToolBuilding", exists ? $"{m_BuildBuilding.Index}:{m_BuildBuilding.Version}" : "-");
-                    m_Result.Fact("buildToolLevel", level);
-                    m_Result.Fact("buildToolCondemned", condemned);
-                    FinishBuildTool();
-                    return;
-                }
-            }
-        }
-
-        private void FinishBuildTool()
-        {
-            m_BuildStage = 99;
-            SimWindow(false);
-            AfterVerify();
         }
 
         // ------------------------------------------------------------------ embedded lot test
@@ -491,8 +311,6 @@ namespace Architecte.Mod.Systems.AutoTest
                 m_Shots.Enqueue(new Shot { Name = $"{prefix}road{r.Index}_overview", Pivot = pivot, Yaw = 180f, Pitch = 35f, Zoom = math.clamp(r.Length * 0.8f, 150f, 700f) });
             }
             if (prefix.Length > 0) return;
-            AddBuildingShots("buildtool", m_BuildBuilding);
-            AddBuildingShots("buildnew", m_NewBuilding);
             AddBuildingShots("lottest", m_LotBuilding);
             QueueServiceShots();
         }
@@ -578,7 +396,6 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 SimWindow(false);
                 if (m_ZoneSpawnSystem != null) m_ZoneSpawnSystem.Enabled = true;
-                if (m_Tool != null) m_Tool.Deactivate();
             }
             catch (Exception e) { AutoTestResult.Warn("road run clean-up failed: " + e.Message); }
         }

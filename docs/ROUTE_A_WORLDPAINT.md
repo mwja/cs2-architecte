@@ -1,6 +1,12 @@
 # Route A: drag depth + paint cells on the lot in the world (Citystate-style), inside vanilla zone blocks
 
-Status: **study only.** No code was written. No branch or worktree was created, and main is untouched (HEAD 0bb3e4f).
+Status: **dropped (2026-12-29).** Jacob decided to keep only the Platter-style plot flow (docs/PLATTER_PLAN.md). The
+zone-block route (the "Build in city" tool with its lot drag, stepper, tool-options arrows, "Change lot" and zone writing
+on the lot cells) was removed from the mod: New building opens the plot size picker and Place existing places plots
+built as the saved design. The depth drag described in §1 had been implemented and is gone with it; world painting (§2)
+was never built. The text below is kept as the study it was.
+
+Original status: study only. No code was written. No branch or worktree was created, and main is untouched (HEAD 0bb3e4f).
 Sources: `src/Architecte.Mod/Systems/Placement/BuildInCityToolSystem.cs`, `LotSpawner.cs`, `Core/Placement/LotPicker.cs`,
 `UI/src/components/{GridPainter,BuildInCity,useDraft}.tsx/ts`, `docs/RICO_SIZING.md`, and the decompiled
 `Game.Tools.ToolBaseSystem`, `Game.Tools.ZoneToolSystem` and `Game.Rendering.OverlayRenderSystem`.

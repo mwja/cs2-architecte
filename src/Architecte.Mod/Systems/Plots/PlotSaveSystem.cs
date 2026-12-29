@@ -145,16 +145,7 @@ namespace Architecte.Mod.Systems.Plots
             if (loaded.Count == 0 && LastPlaceholderPlots == 0) return;
             Mod.Log.Info($"[Architecte] Load: save has plot sizes [{Format(loaded)}]; missing prefabs [{Format(LastMissingSizes)}] (requested now); {LastPlaceholderPlots} placeholder plot(s)");
             if (LastPlaceholderPlots > 0 && mode == GameMode.Game && !AutoTest.AutoTestOptions.Exists())
-            {
-                try
-                {
-                    GameManager.instance.userInterface.appBindings.ShowMessageDialog(new MessageDialog(
-                        LocalizedString.Value("Architecte"),
-                        LocalizedString.Value($"This city has {LastPlaceholderPlots} Architecte plot(s) whose size wasn't known on this computer. The plot types have been created now. Load this save again to see those plots (until then they are invisible)."),
-                        LocalizedString.Value("OK")), null);
-                }
-                catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Could not show the plot reload dialog"); }
-            }
+                ReloadPrompt.AddPlots(LastPlaceholderPlots); // one dialog for the whole load (DesignMigrationSystem shows it)
         }
 
         private int CountPlaceholders()

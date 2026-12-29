@@ -80,6 +80,9 @@ namespace Architecte.Mod.Prefabs
 
         private static readonly List<int2> s_Requests = new List<int2>();
 
+        /// <summary>Sizes requested and not created yet.</summary>
+        public static bool AnyRequested => s_Requests.Count > 0;
+
         /// <summary>The plot prefab of that size, or null while it is being created: the first call queues it and
         /// <see cref="ProcessRequests"/> creates it on the next PrefabSystem update. Prefabs must be added in the
         /// PrefabUpdate phase before PrefabInitializeSystem: one added elsewhere (e.g. from a MainLoop system after
@@ -109,6 +112,11 @@ namespace Architecte.Mod.Prefabs
         /// <summary>Boot: creates every size listed in plot-sizes.txt (saves may contain them).</summary>
         public static void RegisterKnown(PrefabSystem prefabSystem)
         {
+            // The shared material (5 tiny textures + 1 surface, ~35 ms) is made here, at boot, so the first size picked
+            // in a city doesn't pay for it.
+            try { Surfaces(); }
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Plot material failed; it is retried with the first plot"); }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var sizes = ReadSizes();
             var made = new List<string>();
             foreach (var s in sizes)
@@ -116,7 +124,7 @@ namespace Architecte.Mod.Prefabs
                 try { if (Create(prefabSystem, s.x, s.y) != null) made.Add($"{s.x}x{s.y}"); }
                 catch (Exception e) { Mod.Log.Error(e, $"[Architecte] Plot {s.x}x{s.y}: creating the prefab failed"); }
             }
-            Mod.Log.Info($"[Architecte] Plot prefabs at boot: {made.Count} size(s) from {SizesFile}: [{string.Join(", ", made)}]");
+            Mod.Log.Info($"[Architecte] Plot prefabs at boot: {made.Count} size(s) in {sw.ElapsedMilliseconds} ms from {SizesFile}: [{string.Join(", ", made)}]");
         }
 
         /// <summary>Plot size of a prefab entity, or false when it isn't a plot.</summary>
@@ -132,6 +140,7 @@ namespace Architecte.Mod.Prefabs
         {
             var key = new int2(w, d);
             if (s_Prefabs.TryGetValue(key, out var existing)) return existing;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var surfaces = Surfaces();
             var name = PrefabName(w, d);
             var render = RuntimeAssetFactory.CreateRenderPrefab(Folder, name, BuildMesh(w, d), new BuildingSpace(w, d), surfaces);
@@ -146,13 +155,12 @@ namespace Architecte.Mod.Prefabs
             var marker = b.AddComponent<ArchitectePlotMarker>();
             marker.m_Width = w;
             marker.m_Depth = d;
-            AssetBrowserVisibility.Hide(b); // placed from the Zones menu's Architecte tab only
             if (!prefabSystem.AddPrefab(b)) throw new InvalidOperationException($"AddPrefab rejected {b.name}");
             s_Prefabs[key] = b;
             PrefabLocale.Set(PrefabLocale.NameKey(name), $"Architecte plot {w}×{d}");
             PrefabLocale.Set(PrefabLocale.DescriptionKey(name), $"A reserved {w}×{d} lot ({w * 8}×{d * 8} m). Design the building for it with Architecte, then build it here.");
             PrefabLocale.Refresh();
-            Mod.Log.Info($"[Architecte] Plot prefab '{name}' created ({w * 8}x{d * 8} m)");
+            Mod.Log.Info($"[Architecte] Plot prefab '{name}' created ({w * 8}x{d * 8} m) in {sw.Elapsed.TotalMilliseconds:0.0} ms");
             return b;
         }
 

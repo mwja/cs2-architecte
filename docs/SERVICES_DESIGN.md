@@ -52,7 +52,7 @@ do the same, plus a bounded follow-up nudge (≤ 3, 32 frames apart) while a ser
 but no connection (also heals plants placed before the fix). Our template has no Transformer component (vanilla
 solar has none either): the old test's "transformerEdges" check was wrong.
 
-**Placement**: New building flow (our lot tool) → `LotSpawnSystem.TryResolveService`: no zoning, no construction
+**Placement** (since 2026-12-29 through a plot, like every Architecte building): plot Build → `LotSpawnSystem.TryResolveService`: no zoning, no construction
 phase (the vanilla object tool builds service buildings finished too), construction cost subtracted from
 `PlayerMoney` at spawn. `SiteNetSystem` now also runs when site lanes are off if any service design exists (it
 emits the marker sub-nets for LotSpawner-placed buildings). "Place existing" for a service design hands its
@@ -62,10 +62,9 @@ prefab to the vanilla object tool (`ToolSystem.ActivatePrefabTool`).
 with a `UIObject`, priority 1 000 000 so it is last and never the category's auto-selected first tile) per
 available type, in the template's category (Police, Fire & Rescue, Healthcare, Electricity), icon
 `coui://ui-mods/images/Architecte_Shortcut.svg`. Selecting it: ToolbarUISystem → `ToolSystem.ActivatePrefabTool`
-→ only `BuildInCityToolSystem.TrySetPrefab` accepts it → New building mode → `BuildInCityUISystem` calls
-`ArchitecteUISystem.PrepareNewService` (draft = unsaved service design of that type, panel open, "NewRequest"
-binding → panel tab New building). The toolbar then clears its selection (our tool has no prefab), which closes
-the vanilla menu. `ToolbarCleanup` removes the tile from ToolbarUISystem's private "last selected asset per
+→ only `PlotPickerToolSystem.TrySetPrefab` accepts it → the plot size picker for that type (the tile stays selected
+while it is open); plots placed from it start as an unsaved service design of that type (`PlotSystem.NextServiceType`),
+and the editor opens on them as for any plot. (Before 2026-12-29 the zone-block "Build in city" tool took the tile.) `ToolbarCleanup` removes the tile from ToolbarUISystem's private "last selected asset per
 category" map (reflection, best effort) so reopening the Police menu doesn't reopen Architecte.
 Fallbacks if a game version stops listing non-object prefabs: make the tile a `StaticObjectPrefab` subclass with
 no meshes and order our tool before ObjectToolSystem in `ToolSystem.tools`, or watch `ToolSystem.EventPrefabChanged`

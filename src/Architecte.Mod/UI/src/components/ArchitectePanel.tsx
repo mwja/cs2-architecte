@@ -3,11 +3,9 @@ import { useValue } from "cs2/api";
 import { Button, Panel, Scrollable, Tooltip } from "cs2/ui";
 import { useEffect, useState } from "react";
 import { deleteDesign, designs$, editDesign, editRequest$, newDesign, newRequest$, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
-import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } from "buildTool";
 import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, isLargeLot, isService, variantGroup } from "domain";
 import { useT } from "l10n";
-import { NewBuildingTab, PlaceTab } from "./BuildInCity";
-import { PlotEditor, PlotPlaceTab } from "./PlotEditor";
+import { NewBuildingStart, PlaceExistingTab, PlotEditor, PlotPlaceTab } from "./PlotEditor";
 import { plotTool$ } from "plotTool";
 import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
@@ -32,7 +30,7 @@ export const setInitialTab = (tab: string) => {
 
 // Last EditRequest (C# OpenDesignEditor, e.g. the inspector's "Edit design") the panel has acted on.
 let handledEditRequest = 0;
-// Last NewRequest (a toolbar shortcut tile: New building with a service type) the panel has acted on.
+// Last NewRequest (C# OpenDraftEditor: a plot opened in the editor) the panel has acted on.
 let handledNewRequest = 0;
 
 /** Mounted in "Game"; renders nothing while closed. */
@@ -65,8 +63,8 @@ const ArchitectePanel = ({ editRequest, newRequest }: { editRequest: number; new
 
 const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: number }) => {
   const t = useT();
-  const state = useValue(buildTool$);
-  // Designing an Architecte plot: "new" is the plot editor, "place" builds a same-size design on it; no lot tool.
+  // Designing an Architecte plot: "new" is the plot editor, "place" builds a same-size design on it. Otherwise "new"
+  // opens the plot size picker and "place" places plots built as a saved design (every building stands on a plot).
   const plot = useValue(plotTool$);
   const plotMode = plot.Editing;
   const pendingEdit = editRequest > handledEditRequest;
@@ -78,31 +76,20 @@ const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: nu
     lastTab = next;
     setTabState(next);
     if (next !== "library") setLibraryEditing(false);
-    if (plotMode) return;
-    // The lot tool belongs to the first two tabs; the library doesn't use it.
-    if (next === "new") startNewBuilding();
-    else if (next === "library" && state.Phase !== BuildPhase.Off) stopBuildTool();
-    else if (next === "place" && state.Mode === BuildMode.New && state.Phase !== BuildPhase.Off) stopBuildTool();
   };
 
-  // Opening the panel on "New building" starts picking straight away (not during the AutoTest uiTour: the
-  // harness drives the tool itself).
   const tour = useValue(uiTour$);
-  useEffect(() => {
-    if (tab === "new" && state.Phase === BuildPhase.Off && !plotMode && !parseTour(tour).active) startNewBuilding();
-  }, []);
 
-  // C# asked for Library → Edit (the draft is already that design): no build tool there.
+  // C# asked for Library → Edit (the draft is already that design).
   useEffect(() => {
     if (editRequest <= handledEditRequest) return;
     handledEditRequest = editRequest;
     lastTab = "library";
     setTabState("library");
     setLibraryEditing(true);
-    stopBuildTool(); // unconditional: a just-mounted "New building" tab may have started it this frame
   }, [editRequest]);
 
-  // C# (a shortcut tile) asked for New building with a service type: the tool is already picking, the draft is set.
+  // C# opened a plot in the editor: show the plot editor tab.
   useEffect(() => {
     if (newRequest <= handledNewRequest) return;
     handledNewRequest = newRequest;
@@ -111,7 +98,7 @@ const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: nu
     setLibraryEditing(false);
   }, [newRequest]);
 
-  // AutoTest uiTour: switch tabs without the tool side effects of a click (the harness sets the tool state).
+  // AutoTest UI states: switch tabs as a click would.
   useEffect(() => {
     const want = parseTour(tour).tab;
     if (want && (TABS as string[]).includes(want) && want !== tab) {
@@ -130,8 +117,8 @@ const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: nu
           </div>
         ))}
       </div>
-      {tab === "new" && (plotMode ? <PlotEditor s={plot} /> : <NewBuildingTab state={state} />)}
-      {tab === "place" && (plotMode ? <PlotPlaceTab s={plot} /> : <PlaceTab state={state} />)}
+      {tab === "new" && (plotMode ? <PlotEditor s={plot} /> : <NewBuildingStart />)}
+      {tab === "place" && (plotMode ? <PlotPlaceTab s={plot} /> : <PlaceExistingTab s={plot} />)}
       {tab === "library" && <LibraryTab editing={libraryEditing} setEditing={setLibraryEditing} />}
     </>
   );

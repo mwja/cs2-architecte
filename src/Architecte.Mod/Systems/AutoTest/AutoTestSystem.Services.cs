@@ -22,8 +22,9 @@ namespace Architecte.Mod.Systems.AutoTest
 {
     /// <summary>autotest.json "services": city service designs (docs/SERVICES_DESIGN.md) through the real flows, on an
     /// unzoned test road. Per service type: the type's toolbar shortcut tile → ToolSystem.ActivatePrefabTool (what
-    /// ToolbarUISystem.SelectAsset does) → our tool active, panel open on New building, draft preset to the type →
-    /// ChooseLot → Build (save, runtime registration, spawn) → checks: cloned prefab data (vehicles, capacity, MW,
+    /// ToolbarUISystem.SelectAsset does) → the plot size picker open for that service type → a plot of the lot's size
+    /// placed on the lot (definition at the lot transform, as the object tool's click would) → its draft is a service
+    /// design of the type → the plot's Build (save, runtime registration, spawn on the plot) → checks: cloned prefab data (vehicles, capacity, MW,
     /// workers, upkeep, cost), prefab in the template's toolbar category, building on the lot with a road edge, lot
     /// left unzoned, finished (no construction phase), money charged by the construction cost, inspector section
     /// would show (registry lookup). Then a simulation window: power plants connected to the grid
@@ -67,6 +68,8 @@ namespace Architecte.Mod.Systems.AutoTest
         private bool m_ServicesDone, m_ServiceMoneyWasUnlimited, m_ServiceMoneySaved;
         private int m_ServiceMoneyOriginal;
         private RoadPlan m_ServiceRoad;
+        private int m_ServicePlotsBefore;
+        private LotOrder m_ServiceOrder;
 
         private ServiceRun CurrentService => m_ServiceIndex >= 0 && m_ServiceIndex < m_Services.Count ? m_Services[m_ServiceIndex] : null;
 
@@ -103,7 +106,6 @@ namespace Architecte.Mod.Systems.AutoTest
                     m_Services.Add(new ServiceRun { Type = type, W = lot.x, D = lot.y });
                 }
                 if (m_ServicesInCity) PlanCityServices(); // lots near the dense centre + the vanilla controls' lots
-                m_Tool = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
                 // Money: unlimited money hides the charge; make it limited for the run (restored at the end).
                 var city = World.GetOrCreateSystemManaged<CitySystem>().City;
                 if (city != Entity.Null && EntityManager.HasComponent<Game.City.PlayerMoney>(city))
@@ -184,10 +186,8 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             else
             {
-                m_Result.Step($"services.{s.Type.Id}.shortcut", false, "no shortcut tile registered; using the panel's New building + service picker");
-                World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(true);
-                m_Tool.ActivateNew();
-                World.GetOrCreateSystemManaged<ArchitecteUISystem>().PrepareNewService(s.Type.Id);
+                m_Result.Step($"services.{s.Type.Id}.shortcut", false, "no shortcut tile registered; plots get the service type directly");
+                Plots.PlotSystem.NextServiceType = s.Type.Id;
             }
             m_ServiceStage = 1;
             m_ServiceFrames = 0;
@@ -208,65 +208,67 @@ namespace Architecte.Mod.Systems.AutoTest
             if (m_ServiceStage >= 30) { TickCityServices(); return; }
             if (m_ServiceStage >= 20) { TickControls(); return; }
             if (s == null) return;
-            var main = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
-            var ui = World.GetOrCreateSystemManaged<BuildInCityUISystem>();
+            var picker = World.GetOrCreateSystemManaged<Plots.PlotPickerToolSystem>();
             switch (m_ServiceStage)
             {
-                case 1: // shortcut → our tool picking, panel open on New building, draft = the service type
+                case 1: // shortcut → the plot size picker for this service type
                 {
                     if (m_ServiceFrames < 15) return;
-                    var active = World.GetOrCreateSystemManaged<ToolSystem>().activeTool == m_Tool;
-                    var draft = main.CurrentDraft;
-                    var type = BuildingProfile.ServiceTypeOf(draft);
-                    var ok = active && m_Tool.Phase == BuildToolPhase.Picking && m_Tool.Mode == BuildToolMode.New && main.IsPanelOpen && type == s.Type;
+                    var active = World.GetOrCreateSystemManaged<ToolSystem>().activeTool == picker;
+                    var ok = active && picker.ServiceType == s.Type.Id && Plots.PlotSystem.NextServiceType == s.Type.Id;
                     if (!ok && m_ServiceFrames < 120) return;
                     if (ShortcutTiles.For(s.Type.Id) != null)
                         m_Result.Step($"services.{s.Type.Id}.shortcut", ok,
-                            $"tile '{ShortcutTiles.PrefabName(s.Type)}': active={active} phase={m_Tool.Phase} mode={m_Tool.Mode} panelOpen={main.IsPanelOpen} newRequest={main.NewRequestSerial} draft kind={draft.Kind} type={type?.Id ?? "-"} zone={draft.Zone}/{draft.Density} levels=[{string.Join(",", draft.GeometryLevels)}]");
-                    if (!active) { main.SetPanelOpenForTest(true); m_Tool.ActivateNew(); main.PrepareNewService(s.Type.Id); }
+                            $"tile '{ShortcutTiles.PrefabName(s.Type)}': picker active={active} serviceType='{picker.ServiceType}' next plots '{Plots.PlotSystem.NextServiceType}'");
+                    picker.Close(); // the click in the world: placed below by definition instead
+                    Plots.PlotSystem.NextServiceType = s.Type.Id;
                     m_ServiceStage = 2;
                     m_ServiceFrames = 0;
                     return;
                 }
-                case 2: // pick the lot
+                case 2: // a plot of the lot's size on the lot (what the vanilla object tool's click creates)
                 {
-                    if (m_ServiceFrames < 5) return;
-                    var chosen = m_Tool.ChooseLot(s.Block, s.X0, s.X0, s.W, s.D);
-                    if (!chosen)
+                    var prefab = PlotPrefabFactory.Request(s.W, s.D);
+                    if (prefab == null || !m_PrefabSystem.TryGetEntity(prefab, out var pe) || !EntityManager.HasComponent<ObjectGeometryData>(pe))
                     {
-                        m_Result.Step($"services.{s.Type.Id}.chooseLot", false, $"{BuildInCityToolSystem.Describe(m_Tool.Lot)}; message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
-                        m_Tool.Deactivate();
-                        NextService();
+                        if (m_ServiceFrames > 600) { m_Result.Step($"services.{s.Type.Id}.plot", false, $"plot prefab {s.W}x{s.D} not ready"); NextService(); }
                         return;
                     }
+                    var block = EntityManager.GetComponentData<Block>(s.Block);
+                    var hd = m_TerrainSystem.GetHeightData(true);
+                    var t = LotSpawner.LotTransform(block, s.X0, s.W, s.D, ref hd);
+                    s.Expected = t.m_Position;
+                    s.Rotation = t.m_Rotation;
+                    m_ServicePlotsBefore = Plots.PlotSystem.PlacedCount;
+                    LotSpawner.CreateDefinition(EntityManager, pe, t.m_Position, t.m_Rotation, 4800 + m_ServiceIndex, construction: false);
                     m_ServiceStage = 3;
                     m_ServiceFrames = 0;
                     return;
                 }
-                case 3: // the preset draft keeps the service type; Build
+                case 3: // the plot's draft is the service type; the plot's Build
                 {
-                    if (m_ServiceFrames < 3) return;
-                    ui.SyncDraftWithLot();
-                    var draft = main.CurrentDraft;
-                    var keeps = BuildingProfile.ServiceTypeOf(draft) == s.Type && draft.Width == s.W && draft.Depth == s.D;
-                    m_Result.Step($"services.{s.Type.Id}.draftPreset", keeps, $"draft {draft.Width}x{draft.Depth} kind={draft.Kind} type={BuildingProfile.ServiceTypeOf(draft)?.Id ?? "-"} (want {s.Type.Id} {s.W}x{s.D})");
+                    if (Plots.PlotSystem.PlacedCount == m_ServicePlotsBefore || !Plots.PlotSystem.IsLivePlot(EntityManager, Plots.PlotSystem.LastPlaced))
+                    {
+                        if (m_ServiceFrames > 300) { m_Result.Step($"services.{s.Type.Id}.plot", false, "the plot wasn't placed"); Plots.PlotSystem.NextServiceType = ""; NextService(); }
+                        return;
+                    }
+                    var plot = Plots.PlotSystem.LastPlaced;
+                    Plots.PlotSystem.NextServiceType = "";
+                    var draft = Plots.PlotSystem.DraftOf(EntityManager, plot);
+                    var keeps = draft != null && BuildingProfile.ServiceTypeOf(draft) == s.Type && draft.Width == s.W && draft.Depth == s.D;
+                    m_Result.Step($"services.{s.Type.Id}.draftPreset", keeps, draft == null ? "no draft" : $"plot draft {draft.Width}x{draft.Depth} kind={draft.Kind} type={BuildingProfile.ServiceTypeOf(draft)?.Id ?? "-"} (want {s.Type.Id} {s.W}x{s.D})");
+                    if (draft == null) { NextService(); return; }
                     if (!keeps) BuildingProfile.SetServiceType(draft, s.Type);
                     draft.Name = $"AutoTest {s.Type.Id} {DateTime.Now:HHmmss}";
                     draft.Seed = 4242;
                     draft.LayoutMode = LayoutMode.Auto;
                     draft.Cells = null;
                     if (!string.IsNullOrEmpty(m_Options.BuildNewStyle)) draft.StyleId = m_Options.BuildNewStyle;
-                    main.SetDraftConfig(draft);
                     s.MoneyBefore = CityMoney();
-                    var built = ui.BuildDraft();
-                    s.ConfigId = ui.LastBuiltConfigId;
-                    m_Result.Step($"services.{s.Type.Id}.build", built, $"BuildDraft -> {built}; saved as '{s.ConfigId}'; phase={m_Tool.Phase} message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}; money {s.MoneyBefore}");
-                    if (!built) { m_Tool.Deactivate(); NextService(); return; }
-                    var block = EntityManager.GetComponentData<Block>(s.Block);
-                    var hd = m_TerrainSystem.GetHeightData(true);
-                    var t = LotSpawner.LotTransform(block, s.X0, s.W, s.D, ref hd);
-                    s.Expected = t.m_Position;
-                    s.Rotation = t.m_Rotation;
+                    m_ServiceOrder = Plots.PlotSystem.Build(EntityManager, plot, draft, "autotest-service");
+                    s.ConfigId = m_ServiceOrder?.ConfigId ?? "";
+                    m_Result.Step($"services.{s.Type.Id}.build", m_ServiceOrder != null, $"plot Build -> {(m_ServiceOrder != null ? "ordered" : "refused")}; saved as '{s.ConfigId}'; money {s.MoneyBefore}");
+                    if (m_ServiceOrder == null) { NextService(); return; }
                     m_ServiceStage = 4;
                     m_ServiceFrames = 0;
                     return;
@@ -278,17 +280,15 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (s.Prefab != Entity.Null) s.Building = FindBuilding(s.Prefab, s.Expected, 2f);
                     if (s.Building == Entity.Null)
                     {
-                        if (m_Tool.MessageKey == "Build.Msg.Failed" || m_ServiceFrames > LotSpawnSystem.RegistrationTimeoutFrames + 300)
+                        if (m_ServiceOrder?.Problem != null || m_ServiceFrames > LotSpawnSystem.RegistrationTimeoutFrames + 300)
                         {
-                            m_Result.Step($"services.{s.Type.Id}.spawned", false, $"no building after {m_ServiceFrames} frames; registered={(design != null)}; outcome='{(ArchitectePrefabSystem.TryGetOutcome(s.ConfigId, out var o) ? o : "-")}' message='{m_Tool.MessageKey}' {m_Tool.MessageDetail}");
-                            m_Tool.Deactivate();
+                            m_Result.Step($"services.{s.Type.Id}.spawned", false, $"no building after {m_ServiceFrames} frames; registered={(design != null)}; outcome='{(ArchitectePrefabSystem.TryGetOutcome(s.ConfigId, out var o) ? o : "-")}' problem='{m_ServiceOrder?.Problem}'");
                             NextService();
                         }
                         return;
                     }
                     if (m_ServiceFrames < 30) return; // let the spawn's charge and sub-objects settle
                     VerifyService(s, design);
-                    m_Tool.Deactivate();
                     NextService();
                     return;
                 }
@@ -420,7 +420,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
         /// <summary>Vanilla controls for the electricity diagnostics, on the same road: the vanilla producer
         /// <c>servicesControlPrefab</c> (default WindTurbine03, 3x3, one low-voltage marker) spawned by the same
-        /// Permanent CreationDefinition path as our lot tool, three ways:
+        /// Permanent CreationDefinition path as our LotSpawnSystem, three ways:
         /// "ownerdef" = sub-nets in the same frame via OwnerDefinition (ZoneSpawnSystem.Spawn, the vanilla way);
         /// "late" = sub-nets ~10 frames later via m_Owner (what SiteNetSystem did before the fix), no nudge;
         /// "lateTouch" = like late, then the building marked Updated (what SiteNetSystem does now).

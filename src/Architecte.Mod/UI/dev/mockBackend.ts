@@ -93,10 +93,6 @@ function preview(d: DraftDto): PreviewDto {
   return { Width: d.Width, Depth: d.Depth, Cells: cells, Levels, Warnings: warnings, Error: "", ParkingSpots, BasementLevels };
 }
 
-/** The C# PresetDraftForLot: fresh unsaved draft of the lot's size, zone/style carried over. */
-export function presetDraftForLot(w: number, d: number) {
-  publishDraft({ ...draft, Id: "", Name: `Building ${library.size + 1}`, Width: w, Depth: d, Cells: new Array(w * d).fill(0) }, true);
-}
 export const libraryName = (id: string) => library.get(id)?.Name ?? id;
 
 export function startMockBackend() {

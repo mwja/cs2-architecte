@@ -281,7 +281,7 @@ namespace Architecte.Mod.Systems.Placement
                                 Construction = m_Construction, Seed = 12345, Source = "lottest",
                             };
                             LotSpawnSystem.Enqueue(m_Order);
-                            Check("lot found", true, $"{v.DesignId} on {BuildInCityToolSystem.Describe(lot)}");
+                            Check("lot found", true, $"{v.DesignId} on {LotAnalyzer.Describe(lot)}");
                             Go(Step.WaitBuilding);
                             return;
                         }

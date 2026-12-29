@@ -3,7 +3,7 @@ using Architecte.Core.Layout;
 
 namespace Architecte.Core.Placement
 {
-    /// <summary>One zone cell as the "Build in city" tool sees it. The game layer fills it from a zone block's
+    /// <summary>One zone cell of a block lot. The game layer fills it from a zone block's
     /// cell buffer (Game.Zones.Cell).</summary>
     public struct LotCellInfo
     {
@@ -97,64 +97,17 @@ namespace Architecte.Core.Placement
         public override string ToString() => $"x{X0}+{Width} depth {Depth}/{AvailableDepth} zone {Zone} {Status} occupied {OccupiedCells}";
     }
 
-    /// <summary>Pure lot-selection rules for the "Build in city" tool. Lots always start at the road (row 0),
-    /// like ZoneSpawnSystem's lots, and cover whole 8 m cells.</summary>
+    /// <summary>Pure checks for a lot on a vanilla zone block (cells x0..x0+w-1, rows from the road). The player-facing
+    /// zone-block route is gone (every building goes through an Architecte plot); these checks remain for the
+    /// LotSpawnSystem block orders the AutoTest harness and the lot test use to put buildings on test roads.</summary>
     public static class LotPicker
     {
-        /// <summary>Widest lot a drag along a block may mark: the design limit (<see cref="LotLayout.MaxWidth"/>).</summary>
+        /// <summary>Widest block lot: the design limit (<see cref="LotLayout.MaxWidth"/>).</summary>
         public const int MaxLotWidth = LotLayout.MaxWidth;
         /// <summary>Deepest lot picked against a zone block: vanilla zone blocks are at most 6 cells deep, so this stays
         /// at the vanilla depth even though designs may be up to <see cref="LotLayout.MaxDepth"/> deep (deeper designs
         /// need a plopped lot, not a zone block).</summary>
         public const int MaxLotDepth = LotLayout.VanillaMaxDepth;
-
-        /// <summary>Hover preview: <paramref name="preferredWidth"/> columns starting at the hovered column, shifted
-        /// back so the lot stays inside the block.</summary>
-        public static (int x0, int width) HoverSpan(int blockWidth, int anchorX, int preferredWidth)
-        {
-            var w = Clamp(preferredWidth, 1, System.Math.Min(MaxLotWidth, System.Math.Max(1, blockWidth)));
-            var x0 = Clamp(anchorX, 0, System.Math.Max(0, blockWidth - 1));
-            if (x0 + w > blockWidth) x0 = System.Math.Max(0, blockWidth - w);
-            return (x0, w);
-        }
-
-        /// <summary>Drag: from the anchor column to the current column (either direction), at most
-        /// <see cref="MaxLotWidth"/> wide. The anchor column is always included.</summary>
-        public static (int x0, int width) DragSpan(int blockWidth, int anchorX, int currentX)
-        {
-            var a = Clamp(anchorX, 0, System.Math.Max(0, blockWidth - 1));
-            var c = Clamp(currentX, 0, System.Math.Max(0, blockWidth - 1));
-            if (c >= a) return (a, System.Math.Min(c - a + 1, MaxLotWidth));
-            var w = System.Math.Min(a - c + 1, MaxLotWidth);
-            return (a - w + 1, w);
-        }
-
-        /// <summary>Drag depth: the anchor row is where the press landed, <paramref name="currentRow"/> the cursor's
-        /// row (from the road, may be negative over the road or past the block). Depth only follows the cursor once
-        /// it has left the press row (<paramref name="engaged"/> latches), so a drag straight along the road keeps
-        /// <paramref name="fallbackDepth"/> (the stepper's). Following, it is the cursor row + 1, clamped to
-        /// 1..<paramref name="blockDepth"/> (capped at <see cref="MaxLotDepth"/>): lots never reach past the zone
-        /// block.</summary>
-        public static int DragDepth(int anchorRow, int currentRow, int blockDepth, int fallbackDepth, ref bool engaged)
-        {
-            if (currentRow != anchorRow) engaged = true;
-            if (!engaged) return ClampDepth(fallbackDepth);
-            return Clamp(currentRow + 1, 1, Clamp(blockDepth, 1, MaxLotDepth));
-        }
-
-        /// <summary>Drag rectangle on a block: width from the anchor column to the cursor column (<see cref="DragSpan"/>;
-        /// while the cursor is still in the anchor column the hover width <paramref name="preferredWidth"/> is kept, so
-        /// a plain click or a drag straight away from the road doesn't collapse to 1 cell), depth from
-        /// <see cref="DragDepth"/>. The road side is always the anchor (lots start at row 0).</summary>
-        public static (int x0, int width, int depth) DragRect(int blockWidth, int blockDepth, int anchorX, int anchorRow,
-            int currentX, int currentRow, int preferredWidth, int fallbackDepth, ref bool engaged)
-        {
-            var cx = Clamp(currentX, 0, System.Math.Max(0, blockWidth - 1));
-            var ax = Clamp(anchorX, 0, System.Math.Max(0, blockWidth - 1));
-            var span = cx == ax ? HoverSpan(blockWidth, ax, preferredWidth) : DragSpan(blockWidth, ax, cx);
-            var depth = DragDepth(anchorRow, currentRow, blockDepth, fallbackDepth, ref engaged);
-            return (span.x0, span.width, depth);
-        }
 
         /// <summary>Contiguous usable cells of <paramref name="zone"/> from the road in column x (capped at 6).</summary>
         public static int DepthAt(LotGrid grid, int x, int zone)

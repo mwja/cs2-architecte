@@ -18,59 +18,6 @@ namespace Architecte.Core.Tests.Placement
         }
 
         [Fact]
-        public void HoverSpan_ShiftsBackInsideBlock()
-        {
-            Assert.Equal((0, 2), LotPicker.HoverSpan(10, 0, 2));
-            Assert.Equal((8, 2), LotPicker.HoverSpan(10, 9, 2));
-            Assert.Equal((0, 3), LotPicker.HoverSpan(3, 2, 5)); // capped to block width
-            Assert.Equal((0, 12), LotPicker.HoverSpan(12, 0, 20)); // capped to block width
-            Assert.Equal((0, 16), LotPicker.HoverSpan(24, 0, 20)); // capped to max lot width
-        }
-
-        [Fact]
-        public void DragSpan_BothDirections_KeepsAnchor()
-        {
-            Assert.Equal((2, 4), LotPicker.DragSpan(10, 2, 5));
-            Assert.Equal((3, 3), LotPicker.DragSpan(10, 5, 3));
-            Assert.Equal((4, 1), LotPicker.DragSpan(10, 4, 4));
-            Assert.Equal((0, 12), LotPicker.DragSpan(12, 0, 11));
-            Assert.Equal((0, 16), LotPicker.DragSpan(24, 0, 23)); // max 16 wide
-            Assert.Equal((8, 16), LotPicker.DragSpan(24, 23, 0)); // max 16, still ends at the anchor
-        }
-
-        [Fact]
-        public void DragDepth_FollowsCursorOnlyAfterLeavingThePressRow()
-        {
-            var engaged = false;
-            Assert.Equal(4, LotPicker.DragDepth(0, 0, 6, 4, ref engaged)); // along the road: the stepper's depth
-            Assert.False(engaged);
-            Assert.Equal(3, LotPicker.DragDepth(0, 2, 6, 4, ref engaged)); // row 2 -> 3 deep
-            Assert.True(engaged);
-            Assert.Equal(1, LotPicker.DragDepth(0, 0, 6, 4, ref engaged)); // back on the road row: latched, 1 deep
-            Assert.Equal(1, LotPicker.DragDepth(0, -3, 6, 4, ref engaged)); // over the road
-            Assert.Equal(6, LotPicker.DragDepth(0, 9, 6, 4, ref engaged)); // past the block: its depth
-            Assert.Equal(5, LotPicker.DragDepth(0, 9, 5, 4, ref engaged)); // shallower block
-            Assert.Equal(6, LotPicker.DragDepth(0, 20, 12, 4, ref engaged)); // never past the vanilla 6
-            var e2 = false;
-            Assert.Equal(6, LotPicker.DragDepth(3, 3, 6, 9, ref e2)); // fallback clamped to 1..6
-            Assert.Equal(3, LotPicker.DragDepth(3, 2, 6, 6, ref e2)); // pressed deep, moved one row closer
-        }
-
-        [Fact]
-        public void DragRect_WidthAlongRoad_DepthAwayFromIt()
-        {
-            var e = false;
-            Assert.Equal((2, 3, 4), LotPicker.DragRect(10, 6, 2, 0, 2, 0, 3, 4, ref e)); // click: hover width, stepper depth
-            Assert.Equal((2, 4, 4), LotPicker.DragRect(10, 6, 2, 0, 5, 0, 3, 4, ref e)); // along the road
-            Assert.False(e);
-            Assert.Equal((2, 4, 6), LotPicker.DragRect(10, 6, 2, 0, 5, 5, 3, 4, ref e)); // diagonal
-            Assert.Equal((0, 3, 2), LotPicker.DragRect(10, 6, 2, 0, -4, 1, 3, 4, ref e)); // left past the block end
-            Assert.Equal((2, 3, 6), LotPicker.DragRect(10, 6, 2, 0, 2, 8, 3, 4, ref e)); // straight back: hover width kept
-            Assert.Equal((8, 2, 6), LotPicker.DragRect(10, 6, 9, 0, 9, 8, 2, 4, ref e)); // hover width shifted inside
-            Assert.Equal((0, 16, 6), LotPicker.DragRect(24, 6, 0, 0, 23, 7, 2, 4, ref e)); // max 16 wide
-        }
-
-        [Fact]
         public void Evaluate_EmptyZonedLot_IsOkWithCommonDepth()
         {
             var g = Block(6, 6, Res);

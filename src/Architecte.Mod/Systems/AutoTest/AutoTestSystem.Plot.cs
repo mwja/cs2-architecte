@@ -127,9 +127,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 case 3: // the tab's first tile = the plot tile → the picker, no other tool
                 {
                     if (m_PlotStageFrames < 10) return;
-                    var build = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
-                    var ok = Tools.activeTool == PlotPicker && PlotUi.Flow == PlotFlow.Picking && build.Phase == BuildToolPhase.Off && PlotPicker.Tile == PlotTiles.Tile;
-                    m_Result.Step("plot.tileOpensPicker", ok, $"active tool '{Tools.activeTool?.toolID}', picker flow {PlotUi.Flow}, build-in-city phase {build.Phase}, active prefab '{Tools.activePrefab?.name}', last size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
+                    var ok = Tools.activeTool == PlotPicker && PlotUi.Flow == PlotFlow.Picking && PlotPicker.Tile == PlotTiles.Tile && PlotPicker.ServiceType == "";
+                    m_Result.Step("plot.tileOpensPicker", ok, $"active tool '{Tools.activeTool?.toolID}', picker flow {PlotUi.Flow}, active prefab '{Tools.activePrefab?.name}', service type '{PlotPicker.ServiceType}', last size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
                     if (!ok) { PlotFinish(); return; }
                     NextPlotStage(4);
                     return;

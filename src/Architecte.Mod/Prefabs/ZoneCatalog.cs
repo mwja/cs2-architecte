@@ -26,6 +26,9 @@ namespace Architecte.Mod.Prefabs
         public bool HasZoneData;
         public ZoneData Data;
         public ZoneDensity GameDensity;
+        /// <summary>A base-game zone (Core VariantPlan.BaseZoneNames, and the prefab carries no DLC / asset pack
+        /// component): the only zones new variants are registered for. Region packs, DLC and mod zones are not.</summary>
+        public bool IsBase;
         /// <summary>Our classification (null = not a zone Architecte builds for).</summary>
         public ZoneKind? Kind;
         public string ClassifyNote = "";
@@ -40,7 +43,7 @@ namespace Architecte.Mod.Prefabs
             sb.Append($"'{Name}' theme='{Theme}' area={Area} office={Office} entity={Entity.Index}");
             if (HasZoneData) sb.Append($" maxHeight={Data.m_MaxHeight} flags={Data.m_ZoneFlags}");
             if (HasProps) sb.Append($" residentialProps={Props.m_ResidentialProperties} spaceMult={Props.m_SpaceMultiplier} scaleResidentials={Props.m_ScaleResidentials} ignoreLandValue={Props.m_IgnoreLandValue} sold={Props.m_AllowedSold}");
-            sb.Append($" gameDensity={GameDensity} -> architecte={(Kind.HasValue ? Kind.Value.ToString() : "none")} {ClassifyNote}");
+            sb.Append($" gameDensity={GameDensity} -> architecte={(Kind.HasValue ? Kind.Value.ToString() : "none")}{(IsBase ? " base" : "")} {ClassifyNote}");
             return sb.ToString();
         }
     }
@@ -88,6 +91,9 @@ namespace Architecte.Mod.Prefabs
                     else if (em.HasComponent<ZonePropertiesData>(e)) { info.HasProps = true; info.Props = em.GetComponentData<ZonePropertiesData>(e); }
                     if (em.HasComponent<ZoneData>(e)) { info.HasZoneData = true; info.Data = em.GetComponentData<ZoneData>(e); }
                     Classify(info);
+                    // Base game: the known base zone names (a name list is the reliable part: region packs and
+                    // DLC ship zones from the game's own database too), minus anything tagged as DLC / pack content.
+                    info.IsBase = Architecte.Core.Placement.VariantPlan.IsBaseZoneName(info.Name) && !zone.Has<ContentPrerequisite>() && !zone.Has<AssetPackItem>();
                     list.Add(info);
                 }
             }
@@ -147,6 +153,14 @@ namespace Architecte.Mod.Prefabs
                 default:
                     return true;
             }
+        }
+
+        /// <summary>Core view of zones for VariantPlan.</summary>
+        public static List<Architecte.Core.Placement.ZoneCandidate> Candidates(IEnumerable<ZoneInfo> zones)
+        {
+            var list = new List<Architecte.Core.Placement.ZoneCandidate>();
+            foreach (var z in zones) list.Add(new Architecte.Core.Placement.ZoneCandidate(z.Name, z.Theme, z.IsBase));
+            return list;
         }
 
         public static List<ZoneInfo> For(IEnumerable<ZoneInfo> all, ZoneKind kind, Density density)
