@@ -145,6 +145,7 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             var seed = 777;
             foreach (var r in m_Roads) AutoTestRoads.CreateCourse(EntityManager, m_RoadPrefab, r.Start, r.End, seed++);
+            if (m_Options.RearRoad && m_Options.RearRoadFirst) CreateRearRoadFirst();
             m_Result.Step("roads.create", true, $"prefab {pdet}; {m_Roads.Count} CreationDefinition(Permanent)+NetCourse definition(s): " + string.Join("; ", m_Roads.Select(r => r.ToString())));
             Enter(Phase.WaitRoads);
         }

@@ -47,6 +47,9 @@ namespace Architecte.Mod.Systems.AutoTest
         public bool PlaceOnRoad;
         /// <summary>With placeOnRoad: a short road along the back edge of the first placed lot (AutoTestSystem.RearRoad.cs).</summary>
         public bool RearRoad;
+        /// <summary>With rearRoad: build that road together with the zoned road, BEFORE the rows are placed (the road
+        /// sits 48 m behind the zoned road's south edge, over the first lot's width only).</summary>
+        public bool RearRoadFirst;
         /// <summary>Run the LotTestSystem checks on the zoned road (no lottest.json needed). Implies roads.</summary>
         public bool LotTest;
         /// <summary>Exercise the Build-in-city tool end to end on the zoned road. Implies roads.</summary>
@@ -280,6 +283,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.RoadPrefab = Str(root, "roadPrefab") ?? o.RoadPrefab;
                 o.PlaceOnRoad = Bool(root, "placeOnRoad", o.PlaceOnRoad);
                 o.RearRoad = Bool(root, "rearRoad", o.RearRoad);
+                o.RearRoadFirst = Bool(root, "rearRoadFirst", o.RearRoadFirst);
                 o.LotTest = Bool(root, "lotTest", o.LotTest);
                 o.BuildTool = Bool(root, "buildTool", o.BuildTool);
                 o.LotTestDesign = Str(root, "lotTestDesign");
