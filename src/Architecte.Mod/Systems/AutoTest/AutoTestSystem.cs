@@ -37,7 +37,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Services, UiTour, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
-            PlotRun, PlotAfterReload, Showcase,
+            PlotRun, PlotAfterReload, Showcase, Migration,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
         }
 
@@ -266,6 +266,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.PlotAfterReload:
                         PlotFinish();
                         break;
+                    case Phase.Migration:
                     case Phase.Saving:
                     case Phase.LoadingSave:
                         Enter(Phase.Finish);
@@ -295,6 +296,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.PlotRun: TickPlotRun(); break;
                 case Phase.PlotAfterReload: TickPlotAfterReload(); break;
                 case Phase.Showcase: TickShowcase(); break;
+                case Phase.Migration: TickMigration(); break;
                 case Phase.Settle: TickSettle(); break;
                 case Phase.Site: TickSite(); break;
                 case Phase.Roads: TickRoads(); break;
@@ -797,8 +799,25 @@ namespace Architecte.Mod.Systems.AutoTest
             Enter(Phase.Finish);
         }
 
+        private bool m_SaveAsDone;
+
         private void TickFinish()
         {
+            // "saveAs": one more save of the loaded city under a harness-owned name (e.g. for the mod removal test).
+            if (!m_SaveAsDone && !string.IsNullOrEmpty(m_Options.SaveAs) && ParkingMode && !m_Reloaded && GameManager.instance.gameMode == GameMode.Game)
+            {
+                m_SaveAsDone = true;
+                if (!m_Options.SaveAs.StartsWith("Architecte", StringComparison.OrdinalIgnoreCase) || Eq(m_Options.SaveAs, m_Options.LoadSave))
+                    m_Result.Step("saveAs", false, $"refused: '{m_Options.SaveAs}' must start with 'Architecte' and differ from loadSave");
+                else
+                {
+                    RestoreEnvironment();
+                    SimWindow(false);
+                    m_SaveOnly = true;
+                    StartSave(m_Options.SaveAs);
+                    return;
+                }
+            }
             CleanUpUiTour();
             CleanUpRoadRun();
             RestoreEnvironment();

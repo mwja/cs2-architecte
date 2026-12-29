@@ -80,6 +80,13 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>Name of an existing save to load instead of a new map (display name or asset name). It is only
         /// read: with saveLoadTest the result is saved under the new name "ArchitecteAutoTest_Parking".</summary>
         public string LoadSave;
+        /// <summary>With "loadSave": when the run ends (any loadSave mode: showcase, services, plot...), save the city
+        /// once more under this NEW name (save-only, no reload check). Must start with "Architecte" so a user save can
+        /// never be overwritten. "" = no extra save.</summary>
+        public string SaveAs = "";
+        /// <summary>With "loadSave": only check that the load-time design migration rebuilt this design's placed
+        /// copies (missing-prefab placeholders) and take shots of them (AutoTestSystem.Migration.cs). "" = off.</summary>
+        public string MigrationDesign = "";
         /// <summary>Real minutes the simulation runs after placing, before the occupancy report.</summary>
         public float ParkingMinutes = 10f;
         /// <summary>Game speed button 1..3 (selectedSpeed 1, 2, 4).</summary>
@@ -191,7 +198,8 @@ namespace Architecte.Mod.Systems.AutoTest
 
         // ---- showcase (presentation pictures in a populated city, AutoTestSystem.Showcase.cs; needs "loadSave")
         public bool Showcase;
-        /// <summary>"configId|zoneTag|level" per building, in street order.</summary>
+        /// <summary>"configId|zoneTag|level" per building, in street order. Level "plot" = only the design's plot,
+        /// left unbuilt (with "saveAs": a city that holds an empty plot).</summary>
         public List<string> ShowcaseItems = new List<string>();
         public float ShowcaseMinutes = 1f;
         public float? ShowcaseDuskHour = 19.2f;
@@ -284,6 +292,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildNewParking = Str(root, "buildNewParking") ?? o.BuildNewParking;
                 o.BuildNewRezone = Str(root, "buildNewRezone") ?? o.BuildNewRezone;
                 o.LoadSave = Str(root, "loadSave");
+                o.SaveAs = Str(root, "saveAs") ?? "";
+                o.MigrationDesign = Str(root, "migrationDesign") ?? "";
                 o.Services = Bool(root, "services", o.Services);
                 var st = StrList(root["serviceTypes"]);
                 if (st.Count > 0) o.ServiceTypes = st;
@@ -361,7 +371,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
             $"showcase={Showcase} ([{string.Join(", ", ShowcaseItems)}], {ShowcaseMinutes} min, dusk {ShowcaseDuskHour?.ToString() ?? "-"}, gap {ShowcaseGap} m) plotEdit=({PlotEditStyle},{PlotEditZone},{PlotEditMinFloors}-{PlotEditMaxFloors}) " +
-            $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
+            $"loadSave={(LoadSave ?? "-")} saveAs={(string.IsNullOrEmpty(SaveAs) ? "-" : SaveAs)} migrationDesign={(string.IsNullOrEmpty(MigrationDesign) ? "-" : MigrationDesign)} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 
         private static bool Bool(JsonValue o, string key, bool def)

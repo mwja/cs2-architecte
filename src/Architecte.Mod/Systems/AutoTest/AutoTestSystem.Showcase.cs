@@ -39,6 +39,8 @@ namespace Architecte.Mod.Systems.AutoTest
             public int W, D;
             public Transform Site;
             public bool Chained;
+            /// <summary>Level token "plot": the plot is placed and left unbuilt.</summary>
+            public bool PlotOnly;
             public LotOrder Order;
         }
 
@@ -69,7 +71,8 @@ namespace Architecte.Mod.Systems.AutoTest
                         foreach (var spec in m_Options.ShowcaseItems)
                         {
                             var parts = spec.Split('|');
-                            m_Show.Add(new ShowItem { Spec = spec, ConfigId = parts[0].Trim(), ZoneTag = parts.Length > 1 ? parts[1].Trim() : "", Level = parts.Length > 2 && int.TryParse(parts[2], out var l) ? math.clamp(l, 1, 5) : 1 });
+                            var plotOnly = parts.Length > 2 && parts[2].Trim().Equals("plot", StringComparison.OrdinalIgnoreCase);
+                            m_Show.Add(new ShowItem { Spec = spec, ConfigId = parts[0].Trim(), ZoneTag = parts.Length > 1 ? parts[1].Trim() : "", Level = parts.Length > 2 && int.TryParse(parts[2], out var l) ? math.clamp(l, 1, 5) : 1, PlotOnly = plotOnly });
                         }
                     var missing = new List<string>();
                     foreach (var it in m_Show)
@@ -131,6 +134,9 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (m_Show.Any(i => i.Plot == Entity.Null) && m_ShowFrames < 400) return;
                     m_Result.Step("show.plots", m_Show.All(i => i.Plot != Entity.Null), $"{m_Show.Count(i => i.Plot != Entity.Null)}/{m_Show.Count} plot(s) placed");
                     var seed2 = 500;
+                    var unbuilt = m_Show.Where(i => i.Plot != Entity.Null && i.PlotOnly).ToList();
+                    if (unbuilt.Count > 0) AutoTestResult.Info("showcase: left unbuilt (plot only): " + string.Join("; ", unbuilt.Select(i => $"{i.Spec} {PlotSystem.Describe(EntityManager, i.Plot)}")));
+                    m_Show.RemoveAll(i => i.PlotOnly);
                     foreach (var it in m_Show.Where(i => i.Plot != Entity.Null))
                     {
                         it.Order = new LotOrder
