@@ -21,6 +21,8 @@ namespace Architecte.Mod.Systems
         private static readonly HashSet<string> s_NewDesigns = new HashSet<string>(StringComparer.Ordinal);
 
         public static bool Pending => s_Designs + s_Variants + s_Plots > 0;
+        /// <summary>Dialogs shown this session (AutoTest).</summary>
+        public static int ShownCount { get; private set; }
 
         /// <summary>Designs from the save that were added to the library.</summary>
         public static void AddDesigns(IReadOnlyCollection<string> configIds)
@@ -64,6 +66,7 @@ namespace Architecte.Mod.Systems
             var text = Text(s_Designs, s_Variants, s_Plots);
             Mod.Log.Info($"[Architecte] Reload needed: {s_Designs} design(s) added, {s_Variants} zone variant(s) registered, {s_Plots} placeholder plot(s); asking the player to load the save again");
             Clear();
+            ShownCount++;
             Mod.SetStatus(text);
             try
             {

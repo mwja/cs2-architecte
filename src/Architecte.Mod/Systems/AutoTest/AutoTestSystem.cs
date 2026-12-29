@@ -423,6 +423,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 $"paused (selectedSpeed={m_SimulationSystem.selectedSpeed}), UI hidden, timeOfDay={(m_Options.TimeOfDay?.ToString() ?? "game clock")}, camera={(GetCamera() != null ? "gameplay" : "NOT FOUND")}");
             if (!m_Reloaded && m_Options.AnyDump && !m_Dumped) { Enter(Phase.Dump); return; }
             if (m_Reloaded && m_Options.Plot) { NextPlotStage(0); Enter(Phase.PlotAfterReload); return; } // AutoTestSystem.Plot.cs
+            if (m_Reloaded && m_MigReloading) { Enter(Phase.Migration); return; } // AutoTestSystem.Migration.cs (reload check)
             Enter(m_Reloaded ? Phase.VerifyReload : Phase.Site);
         }
 

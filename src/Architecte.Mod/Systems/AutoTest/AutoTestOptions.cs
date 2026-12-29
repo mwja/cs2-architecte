@@ -73,6 +73,11 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>With "loadSave": only check that the load-time design migration rebuilt this design's placed
         /// copies (missing-prefab placeholders) and take shots of them (AutoTestSystem.Migration.cs). "" = off.</summary>
         public string MigrationDesign = "";
+        /// <summary>With "migrationDesign": expect the reload safety net instead of a rebuild (a variant the design
+        /// still matches but that isn't registered): exactly one reload dialog and no rebuild order, then the harness
+        /// loads the save again and the design's buildings must be back (no placeholders) with their level and
+        /// renters, and no second dialog (AutoTestSystem.Migration.cs).</summary>
+        public bool MigrationReload;
         /// <summary>Real minutes the simulation runs after placing, before the occupancy report.</summary>
         public float ParkingMinutes = 10f;
         /// <summary>Game speed button 1..3 (selectedSpeed 1, 2, 4).</summary>
@@ -260,6 +265,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.LoadSave = Str(root, "loadSave");
                 o.SaveAs = Str(root, "saveAs") ?? "";
                 o.MigrationDesign = Str(root, "migrationDesign") ?? "";
+                o.MigrationReload = Bool(root, "migrationReload", o.MigrationReload);
                 o.Services = Bool(root, "services", o.Services);
                 var st = StrList(root["serviceTypes"]);
                 if (st.Count > 0) o.ServiceTypes = st;
@@ -332,7 +338,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) " +
             $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
             $"showcase={Showcase} ([{string.Join(", ", ShowcaseItems)}], {ShowcaseMinutes} min, dusk {ShowcaseDuskHour?.ToString() ?? "-"}, gap {ShowcaseGap} m) plotEdit=({PlotEditStyle},{PlotEditZone},{PlotEditMinFloors}-{PlotEditMaxFloors}) " +
-            $"loadSave={(LoadSave ?? "-")} saveAs={(string.IsNullOrEmpty(SaveAs) ? "-" : SaveAs)} migrationDesign={(string.IsNullOrEmpty(MigrationDesign) ? "-" : MigrationDesign)} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
+            $"loadSave={(LoadSave ?? "-")} saveAs={(string.IsNullOrEmpty(SaveAs) ? "-" : SaveAs)} migrationDesign={(string.IsNullOrEmpty(MigrationDesign) ? "-" : MigrationDesign)}{(MigrationReload ? " (reload check)" : "")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 
         private static bool Bool(JsonValue o, string key, bool def)
