@@ -42,13 +42,15 @@ namespace Architecte.Mod.Systems.Placement
     /// New building: hover a road frontage to see a lot of the last used width and <see cref="LotDepth"/> rows,
     /// green when free, yellow when growables stand on it (they'll be replaced), red when it can't be built on
     /// (blocked roadside cells – water, steep slope, a network –, the block is too shallow, or a non-growable is in
-    /// the way). Press and drag along the road for the width (1–16 cells); release locks the lot (Editing) and the
-    /// panel becomes its editor. <see cref="BuildNew"/> then saves, registers, zones and spawns (Building), and the
+    /// the way). Press and drag: along the road sets the width (1–16 cells), away from the road the depth (whole 8 m
+    /// rows, 1 up to the block's depth, at most 6; only once the cursor leaves the row it was pressed on, so a drag
+    /// straight along the road keeps the stepper's depth). The road side stays the anchor. Release locks the lot
+    /// (Editing) and the panel becomes its editor; the dragged depth stays the stepper's depth. <see cref="BuildNew"/> then saves, registers, zones and spawns (Building), and the
     /// tool returns to Picking for the next one.
     ///
     /// Place existing: the lot is fixed to the chosen design's size; a click builds a copy, the tool stays on.
     ///
-    /// Right-click / cancel steps back: drag → Picking, Editing → Picking, Picking → tool off.
+    /// Right-click / cancel steps back: drag → Picking (the depth from before the drag comes back), Editing → Picking, Picking → tool off.
     /// Snapping: lots start at the road (row 0) and cover whole 8 m cells; rotation is the block's (facing the
     /// road), like ZoneSpawnSystem.</summary>
     public partial class BuildInCityToolSystem : ToolBaseSystem
@@ -106,6 +108,9 @@ namespace Architecte.Mod.Systems.Placement
         private bool m_Dragging;
         private Entity m_AnchorBlock;
         private int m_AnchorX;
+        private int m_AnchorRow;
+        private int m_DepthBeforeDrag;
+        private bool m_DepthEngaged;
         private (Entity block, int x0, int w, int d) m_LastKey;
         private int m_Frame;
         private LotOrder m_PendingOrder;
@@ -176,6 +181,9 @@ namespace Architecte.Mod.Systems.Placement
             if (Phase == BuildToolPhase.Editing) { ClearLot(); SetPhase(BuildToolPhase.Picking); }
         }
 
+        /// <summary>New building: a press-drag is marking the lot.</summary>
+        public bool Dragging => m_Dragging;
+
         public void SetLotDepth(int depth)
         {
             depth = LotPicker.ClampDepth(depth);
@@ -231,7 +239,7 @@ namespace Architecte.Mod.Systems.Placement
 
             if (cancelAction.WasPressedThisFrame())
             {
-                if (m_Dragging) { m_Dragging = false; m_LastKey = default; }
+                if (m_Dragging) { m_Dragging = false; SetLotDepth(m_DepthBeforeDrag); m_LastKey = default; Version++; }
                 else if (Phase == BuildToolPhase.Editing) BackToPicking();
                 else if (Phase == BuildToolPhase.Picking) { Deactivate(); return inputDeps; }
             }
@@ -254,9 +262,20 @@ namespace Architecte.Mod.Systems.Placement
                 return inputDeps;
             }
 
-            var hit = GetCell(out var block, out var cellX);
-            if (m_Dragging && block != m_AnchorBlock) hit = false; // dragging stays on the anchor's block
-            if (hit)
+            if (m_Dragging && Mode != BuildToolMode.New) { m_Dragging = false; Version++; }
+            if (m_Dragging)
+            {
+                // The drag stays on the anchor's block; the cursor is projected into its cell frame, so it keeps
+                // working past the block's ends, over the road or behind the block (it just clamps).
+                if (!LotAnalyzer.TryReadGrid(EntityManager, m_AnchorBlock, out var ab, out _)) { m_Dragging = false; ClearLot(); }
+                else if (GetCursor(out var cursor))
+                {
+                    var r = DragLot(ab, m_AnchorX, m_AnchorRow, cursor, m_PreferredWidth, m_DepthBeforeDrag, ref m_DepthEngaged);
+                    if (r.depth != LotDepth) { LotDepth = r.depth; Version++; } // the stepper follows the drag
+                    Refresh(m_AnchorBlock, r.x0, r.width, r.depth, force: (m_Frame % 30) == 0);
+                }
+            }
+            else if (GetCell(out var block, out var cellX, out var cellY))
             {
                 var bw = LotAnalyzer.TryReadGrid(EntityManager, block, out var b, out _) ? b.m_Size.x : 1;
                 (int x0, int width) span;
@@ -268,23 +287,27 @@ namespace Architecte.Mod.Systems.Placement
                 }
                 else
                 {
-                    if (!m_Dragging && applyAction.WasPressedThisFrame())
+                    if (applyAction.WasPressedThisFrame())
                     {
                         m_Dragging = true;
                         m_AnchorBlock = block;
                         m_AnchorX = cellX;
+                        m_AnchorRow = cellY;
+                        m_DepthBeforeDrag = LotDepth;
+                        m_DepthEngaged = false;
+                        Version++;
                     }
-                    span = m_Dragging ? LotPicker.DragSpan(bw, m_AnchorX, cellX) : LotPicker.HoverSpan(bw, cellX, m_PreferredWidth);
                     // A plain click (no drag) keeps the hover width rather than collapsing to 1 cell.
-                    if (m_Dragging && cellX == m_AnchorX) span = LotPicker.HoverSpan(bw, m_AnchorX, m_PreferredWidth);
+                    span = LotPicker.HoverSpan(bw, cellX, m_PreferredWidth);
                 }
                 Refresh(block, span.x0, span.width, TargetDepth, force: (m_Frame % 30) == 0);
             }
-            else if (!m_Dragging && Lot != null) ClearLot();
+            else if (Lot != null) ClearLot();
 
             if (m_Dragging && applyAction.WasReleasedThisFrame())
             {
                 m_Dragging = false;
+                Version++;
                 if (Lot != null && Lot.Selection.CanBuild) Lock("");
                 else if (Lot != null) SetMessage("Build.Msg.CantBuild", Lot.Selection.Status.ToString());
             }
@@ -293,15 +316,46 @@ namespace Architecte.Mod.Systems.Placement
             return inputDeps;
         }
 
-        private bool GetCell(out Entity block, out int cellX)
+        private bool GetCell(out Entity block, out int cellX, out int cellY)
         {
             block = Entity.Null;
             cellX = -1;
+            cellY = -1;
             if (!GetRaycastResult(out Entity e, out Game.Common.RaycastHit hit)) return false;
             if (e == Entity.Null || !EntityManager.HasComponent<Block>(e) || hit.m_CellIndex.x < 0 || hit.m_CellIndex.y < 0) return false;
             block = e;
             cellX = hit.m_CellIndex.x;
+            cellY = hit.m_CellIndex.y;
             return true;
+        }
+
+        /// <summary>Where the cursor hits the ground or a zone cell (any block), for the drag projection.</summary>
+        private bool GetCursor(out float3 position)
+        {
+            position = default;
+            if (!GetRaycastResult(out Entity _, out Game.Common.RaycastHit hit)) return false;
+            position = hit.m_HitPosition;
+            return true;
+        }
+
+        /// <summary>The cell of <paramref name="block"/> a world position falls in, unclamped (may be outside the
+        /// block: negative y = over the road). Axes come from the block's own cell centres (ZoneUtils), so they match
+        /// the raycast's cell indices and LotGrid.</summary>
+        public static int2 CellAt(Block block, float3 position)
+        {
+            var c00 = ZoneUtils.GetCellPosition(block, new int2(0, 0)).xz;
+            var ax = math.normalizesafe(ZoneUtils.GetCellPosition(block, new int2(1, 0)).xz - c00);
+            var ay = math.normalizesafe(ZoneUtils.GetCellPosition(block, new int2(0, 1)).xz - c00);
+            var d = position.xz - c00;
+            return new int2(LotPicker.CellFromOffset(math.dot(d, ax)), LotPicker.CellFromOffset(math.dot(d, ay)));
+        }
+
+        /// <summary>The drag's lot on the anchor block for a cursor position: <see cref="LotPicker.DragRect"/> on the
+        /// projected cell (public for the AutoTest harness, which checks the projection on real blocks).</summary>
+        public static (int x0, int width, int depth) DragLot(Block block, int anchorX, int anchorRow, float3 cursor, int preferredWidth, int fallbackDepth, ref bool engaged)
+        {
+            var cell = CellAt(block, cursor);
+            return LotPicker.DragRect(block.m_Size.x, block.m_Size.y, anchorX, anchorRow, cell.x, cell.y, preferredWidth, fallbackDepth, ref engaged);
         }
 
         private void Refresh(Entity block, int x0, int w, int d, bool force)
