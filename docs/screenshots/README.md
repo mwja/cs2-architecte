@@ -38,5 +38,5 @@ Files 01–08 show the UI flow as one story on one plot (`showcaseStory`: the sa
 | File | Caption |
 |---|---|
 | `40_city_office_block_with_parking.png` | An Architecte office block with its own car park on a busy corner. |
-| `41_city_mixed_use_corner_block.png` | A mixed-use corner block with shopfronts and parking, between vanilla buildings. |
-| `42_city_commercial_strip_with_car_park.png` | A commercial strip with a front car park, fitting into an existing street. |
+| `41_city_mixed_use_corner_block_tram.png` | A mixed-use corner block with shopfronts on a tram street, among vanilla row houses. |
+| `42_city_commercial_strip_car_park_tram.png` | A commercial strip with its own car park on a tram street. |

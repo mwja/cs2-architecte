@@ -9,30 +9,38 @@ tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone
 electricity generation), and get building.
 
 # Key Features
-- *Painted construction zones*: Use the zoning tool to designate a plot/parcel to edit.
 - *Ploppable construction zones*: Pick a size and plop a construction zone, for zones up to 16x12 cells.
 - *Vanilla simulation*: The buildings use the vanilla upgrade logic and autogenerate models for the upgraded levels.
 - *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
-- *Underground parking*: Or opt for underground parking, in those dense urban cores
+- *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores
+- *Three designs*: Three architectural styles for now.
 
 # How To Use
-1. Zone a construction area or plop one
+1. Plop a construction zone
 2. Paint/edit the construction area to your liking, you'll see a 3d preview
 3. Click build
-4. Your building will go through the regular vanilla construction.
+4. Your building will go through the regular vanilla construction
+
+You can plop a zone and come back to it later, if you want a work-in-progress
+look. Any designs you make on the construction site stay saved to the site until
+you click 'save'.
 
 # Experimental
 This mod is still early in development, and may break at any time. Backup your saves frequently.
 
-It modifies your save by adding the buildings you construct into it.</LongDescription>
+It modifies your save by adding the buildings you construct into it.
+
+# Removal
+The mod is safe to remove, though related assets will become grey boxes. If you still have the mod installed, you can
+remove all Architecte buildings in the options in the settings menu.</LongDescription>
 	<!--Thumbnail and screenshots: paths relative to src/Architecte.Mod (the directory ModPublisher runs in)-->
 	<Thumbnail Value="Properties/Thumbnail.png" />
 	<Screenshot Value="../../docs/screenshots/10_hero_courtyard_blocks_day.jpg" />
 	<Screenshot Value="../../docs/screenshots/12_hero_courtyard_blocks_dusk.jpg" />
 	<Screenshot Value="../../docs/screenshots/11_hero_courtyard_blocks_aerial.jpg" />
 	<Screenshot Value="../../docs/screenshots/40_city_office_block_with_parking.png" />
-	<Screenshot Value="../../docs/screenshots/41_city_mixed_use_corner_block.png" />
-	<Screenshot Value="../../docs/screenshots/42_city_commercial_strip_with_car_park.png" />
+	<Screenshot Value="../../docs/screenshots/41_city_mixed_use_corner_block_tram.png" />
+	<Screenshot Value="../../docs/screenshots/42_city_commercial_strip_car_park_tram.png" />
 	<Screenshot Value="../../docs/screenshots/01_zones_tab_size_picker_16x12.jpg" />
 	<Screenshot Value="../../docs/screenshots/03_plot_editor_auto_opened_grid.jpg" />
 	<Screenshot Value="../../docs/screenshots/04_plot_editor_settings_floors_5_to_10.jpg" />
