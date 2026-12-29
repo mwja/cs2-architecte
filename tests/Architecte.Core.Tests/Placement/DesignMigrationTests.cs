@@ -77,5 +77,55 @@ namespace Architecte.Core.Tests.Placement
             Assert.Equal((6, 6), DesignMigration.RebuildLot(6, 6, new List<(int, int)> { (4, 4), (6, 6) }));
             Assert.Equal((4, 4), DesignMigration.RebuildLot(6, 6, new List<(int, int)> { (4, 4) }));
         }
+
+        // ---- placed-variant fate (DesignMigrationSystem) ----
+
+        [Fact]
+        public void Fate_missing_pack_zone_is_left_alone_never_rebuilt()
+        {
+            // Heartland Historic Commercial / American Townhomes / AK Industrial with the pack not loaded: the zone
+            // doesn't exist in this session, so it can't be judged; the in-game report rebuilt these at L1.
+            Assert.Equal(VariantFate.LeaveAlone, DesignMigration.Fate(registered: false, retired: false, zoneMatches: null, newDesignFromSave: false));
+        }
+
+        [Fact]
+        public void Fate_unregistered_matching_variant_is_registered_with_a_reload()
+        {
+            // pack / DLC / mod zone loaded, or a base variant the one-variant rule doesn't register (other theme)
+            Assert.Equal(VariantFate.Register, DesignMigration.Fate(false, false, true, false));
+        }
+
+        [Fact]
+        public void Fate_rebuilds_only_when_the_zone_is_known_and_no_longer_matches()
+        {
+            Assert.Equal(VariantFate.Rebuild, DesignMigration.Fate(false, false, false, false)); // after a restart
+            Assert.Equal(VariantFate.Rebuild, DesignMigration.Fate(true, true, false, false));   // retired this session
+        }
+
+        [Fact]
+        public void Fate_live_variants_are_kept_even_when_marked_retired_but_still_matching()
+        {
+            Assert.Equal(VariantFate.Keep, DesignMigration.Fate(true, false, true, false));
+            Assert.Equal(VariantFate.Keep, DesignMigration.Fate(true, false, false, false)); // live: the registrar decides
+            Assert.Equal(VariantFate.Keep, DesignMigration.Fate(true, true, true, false));
+            Assert.Equal(VariantFate.Keep, DesignMigration.Fate(true, true, null, false));
+        }
+
+        [Fact]
+        public void Fate_designs_added_from_the_save_register_their_variant()
+        {
+            Assert.Equal(VariantFate.Register, DesignMigration.Fate(false, false, null, true));
+            Assert.Equal(VariantFate.Register, DesignMigration.Fate(false, false, false, true));
+        }
+
+        [Fact]
+        public void Fate_never_rebuilds_without_a_known_non_matching_zone()
+        {
+            foreach (var registered in new[] { false, true })
+            foreach (var retired in new[] { false, true })
+            foreach (var matches in new bool?[] { null, true })
+            foreach (var fromSave in new[] { false, true })
+                Assert.NotEqual(VariantFate.Rebuild, DesignMigration.Fate(registered, retired, matches, fromSave));
+        }
     }
 }

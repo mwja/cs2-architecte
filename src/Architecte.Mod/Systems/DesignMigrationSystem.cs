@@ -24,12 +24,14 @@ namespace Architecte.Mod.Systems
     /// Growable prefab names carry the zone ("{configId}_{zoneSlug}_L{n}"). Saving a design with another zone or
     /// density registers new prefabs and retires the old zone variants (<see cref="RegisteredDesign.Retired"/>); after
     /// a restart the old names don't exist at all, so a save referencing them loads those buildings as grey
-    /// placeholders ("Unknown prefab ID"). This system finds
-    /// - buildings on a retired variant (right after such a library Save, and after loading a save in the same session),
-    /// - buildings whose prefab is missing and whose name belongs to a library design that is registered under other
-    ///   zone variants (after a load),
-    /// and rebuilds each one as a construction site of the design's current variant at the same spot (LotSpawnSystem
-    /// rebuild order). The old building is deleted like a demolished growable: residents and companies move out, as
+    /// placeholders ("Unknown prefab ID"). Each such building gets core <see cref="DesignMigration.Fate"/>:
+    /// - Rebuild ONLY when the variant's zone exists in this session and no longer accepts the design's kind/density
+    ///   (retired variants right after such a library Save, or their placeholders after a restart): a construction
+    ///   site of the design's current variant at the same spot (LotSpawnSystem rebuild order);
+    /// - Register: the zone still accepts the design but the variant isn't registered (one variant per design, a pack
+    ///   zone's variant): registered, recorded in variants.txt, and the player is asked to load the save again;
+    /// - LeaveAlone: the zone doesn't exist in this session (pack, DLC or mod zone not loaded): recorded, not touched.
+    ///  The old building is deleted like a demolished growable: residents and companies move out, as
     /// when the game replaces a building after rezoning. Designs that are now city services are left alone, and so are
     /// placeholders of designs this session just added from the save (they bind on the next load).</summary>
     public partial class DesignMigrationSystem : GameSystemBase
@@ -110,6 +112,7 @@ namespace Architecte.Mod.Systems
             var missing = new HashSet<string>(StringComparer.Ordinal);
             var toRegister = new HashSet<string>(StringComparer.Ordinal);
             var newDesignVariants = new HashSet<string>(StringComparer.Ordinal);
+            var absent = new HashSet<string>(StringComparer.Ordinal);
             using (var entities = m_Buildings.ToEntityArray(Allocator.Temp))
             using (var refs = m_Buildings.ToComponentDataArray<PrefabRef>(Allocator.Temp))
             {
@@ -124,6 +127,9 @@ namespace Architecte.Mod.Systems
                     {
                         if (!variant.IsService && variant.ConfigId != null) used.Add(variant.DesignId);
                         if (!variant.Retired || variant.IsService || variant.ConfigId == null || !lib.Contains(variant.ConfigId)) continue;
+                        // Retired this session: rebuild only if its zone really no longer takes the design.
+                        var fate = DesignMigration.Fate(true, true, ZoneMatches(lib.Get(variant.ConfigId), variant.ZoneName, byName: true), false);
+                        if (fate != VariantFate.Rebuild) continue;
                         configId = variant.ConfigId;
                         oldName = variant.DesignId;
                         oldDepth = variant.LotDepth;
@@ -136,24 +142,30 @@ namespace Architecte.Mod.Systems
                         try { name = m_PrefabSystem.GetObsoleteID(prefab).GetName(); }
                         catch { continue; }
                         if (!DesignMigration.TryParseLevelPrefabName(name, ids, out configId, out var variantId, out _)) continue;
-                        // A live variant of that name exists: the design was added from this save after the prefabs were
-                        // resolved. Reloading binds the building (the reload dialog already covers it).
-                        if (PrefabRegistry.TryGet(variantId, out var named) && !named.Retired) continue;
-                        // A design added from this save (maybe not registered yet): make sure the registration includes
-                        // the variant its buildings use; the dialog counts the design, not the variant.
-                        if (named == null && ReloadPrompt.IsNewDesign(configId))
+                        PrefabRegistry.TryGet(variantId, out var named);
+                        var cfg = lib.Get(configId);
+                        var slug = variantId.Substring(configId.Length + 1);
+                        var fate = DesignMigration.Fate(named != null, named != null && named.Retired,
+                            ZoneMatches(cfg, slug, byName: false), named == null && ReloadPrompt.IsNewDesign(configId));
+                        if (fate == VariantFate.Keep) continue; // a live variant of that name: reloading binds it (the dialog covers it)
+                        if (fate == VariantFate.LeaveAlone)
                         {
+                            // Its zone (a region pack's, a DLC's or a mod's) isn't in this session: no way to tell whether
+                            // the design still fits it, and rebuilding would cost the building its level and residents.
                             used.Add(variantId);
-                            if (newDesignVariants.Add(variantId)) toRegister.Add(configId);
+                            if (absent.Add(variantId)) Mod.Log.Info($"[Architecte] Design migration ({reason}): buildings on '{variantId}' are left as they are: zone '{slug}' isn't loaded in this session (pack, DLC or mod zone); they load again once it is");
                             continue;
                         }
-                        // A variant the design still matches but that isn't registered (one variant per design: this
-                        // city uses another theme's / an older variant the index didn't know yet): register it and
-                        // ask for a reload, which binds the building with its level and residents. No rebuild.
-                        if (named == null && IsMatchingVariant(lib.Get(configId), variantId))
+                        if (fate == VariantFate.Register)
                         {
                             used.Add(variantId);
-                            if (missing.Add(variantId)) toRegister.Add(configId);
+                            // A design added from this save (maybe not registered yet): make sure the registration includes
+                            // the variant its buildings use; the dialog counts the design, not the variant.
+                            if (named == null && ReloadPrompt.IsNewDesign(configId)) { if (newDesignVariants.Add(variantId)) toRegister.Add(configId); }
+                            // A variant the design still matches but that isn't registered (one variant per design: this
+                            // city uses another theme's / a pack zone's variant the index didn't know yet): register it and
+                            // ask for a reload, which binds the building with its level and residents. No rebuild.
+                            else if (missing.Add(variantId)) toRegister.Add(configId);
                             continue;
                         }
                         oldName = name;
@@ -176,13 +188,15 @@ namespace Architecte.Mod.Systems
             Mod.SetStatus($"Rebuilding {total} placed building(s) for their design's new zone: {names}. They restart as construction sites.");
         }
 
-        /// <summary>True when <paramref name="variantId"/> ("{configId}_{zoneSlug}") names a zone that matches the design's
-        /// current kind/density, i.e. the variant is valid, just not registered this session.</summary>
-        private static bool IsMatchingVariant(Architecte.Core.Config.BuildingConfig cfg, string variantId)
+        /// <summary>Does the variant's zone (by zone slug, or by zone name for registered variants) accept the design's
+        /// current kind and density? Null when no such zone exists in this session (a pack / DLC / mod zone that isn't
+        /// loaded): core <see cref="DesignMigration.Fate"/> then leaves the building alone. Service designs: false.</summary>
+        private static bool? ZoneMatches(Architecte.Core.Config.BuildingConfig cfg, string zoneKey, bool byName)
         {
-            if (cfg == null || cfg.IsService || variantId.Length <= cfg.Id.Length + 1) return false;
-            var slug = variantId.Substring(cfg.Id.Length + 1);
-            return ZoneCatalog.For(ZoneCatalog.Snapshot, cfg.Zone, cfg.Density).Exists(z => z.Slug == slug);
+            if (cfg == null || string.IsNullOrEmpty(zoneKey)) return null;
+            var zone = ZoneCatalog.Snapshot.Find(z => byName ? z.Name == zoneKey : z.Slug == zoneKey);
+            if (zone == null) return null;
+            return !cfg.IsService && ZoneCatalog.Matches(zone, cfg.Zone, cfg.Density);
         }
 
         /// <summary>Variant index upkeep after a load / library save: the variants this city's buildings use and the

@@ -13,8 +13,40 @@ namespace Architecte.Core.Placement
     /// ("Unknown prefab ID"). The mod therefore rebuilds every placed copy that is on a retired variant (this
     /// session) or on a missing prefab of a known design (after a load) as a construction site of the current
     /// variant, at the same spot (front edge kept when the lot depth differs).</summary>
+    /// <summary>What happens to a placed building of a design's zone variant (see <see cref="DesignMigration.Fate"/>).</summary>
+    public enum VariantFate
+    {
+        /// <summary>Its variant is live (or a reload binds it): nothing to do.</summary>
+        Keep,
+        /// <summary>A valid variant that isn't registered this session: register it, record it in the variant index and
+        /// ask for a reload, which binds the building with its level and residents.</summary>
+        Register,
+        /// <summary>The design's zone kind or density group changed (the variant is retired): rebuild the copy as a
+        /// construction site of the current variant. Residents and companies move out.</summary>
+        Rebuild,
+        /// <summary>Can't tell: the variant's zone doesn't exist in this session (a region pack, DLC or mod zone that
+        /// isn't loaded). The placeholder is left as it is; it binds again once the zone is back.</summary>
+        LeaveAlone,
+    }
+
     public static class DesignMigration
     {
+        /// <summary>The migration decision for a placed building whose prefab is a zone variant of a library design.
+        /// <paramref name="registered"/>: a variant of that name is registered this session; <paramref name="retired"/>:
+        /// it was retired this session (a library Save changed the design's zone). <paramref name="zoneMatches"/>: the
+        /// variant's zone accepts the design's current kind and density (<see cref="VariantGroup"/>), null when that
+        /// zone doesn't exist in this session. <paramref name="newDesignFromSave"/>: the design was added from this save
+        /// (its registration is still to come or just happened).
+        /// Rebuild ONLY when the zone is known and no longer matches: a missing pack zone, an unregistered but valid
+        /// variant or a variant dropped by the one-variant rule must never cost the building its level and residents.</summary>
+        public static VariantFate Fate(bool registered, bool retired, bool? zoneMatches, bool newDesignFromSave)
+        {
+            if (registered) return retired && zoneMatches == false ? VariantFate.Rebuild : VariantFate.Keep;
+            if (newDesignFromSave) return VariantFate.Register;
+            if (zoneMatches == null) return VariantFate.LeaveAlone;
+            return zoneMatches.Value ? VariantFate.Register : VariantFate.Rebuild;
+        }
+
         /// <summary>Key of the set of game zones a growable design is registered for. Two zone/density pairs with
         /// the same key produce the same prefab names, so changing between them keeps placed copies as they are.
         /// Mirrors the mod's ZoneCatalog.Matches: residential matches the exact density; commercial and office
