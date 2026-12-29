@@ -37,7 +37,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Services, UiTour, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
-            PlotRun, PlotAfterReload,
+            PlotRun, PlotAfterReload, Showcase,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
         }
 
@@ -261,6 +261,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.Dump:
                         Enter(Phase.Finish);
                         break;
+                    case Phase.Showcase:
                     case Phase.PlotRun:
                     case Phase.PlotAfterReload:
                         PlotFinish();
@@ -293,6 +294,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.ParkRun: TickParkRun(); break;
                 case Phase.PlotRun: TickPlotRun(); break;
                 case Phase.PlotAfterReload: TickPlotAfterReload(); break;
+                case Phase.Showcase: TickShowcase(); break;
                 case Phase.Settle: TickSettle(); break;
                 case Phase.Site: TickSite(); break;
                 case Phase.Roads: TickRoads(); break;
@@ -619,6 +621,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     m_Result.Step(m_ShotSetName, m_ShotFailures == 0 && m_ShotFiles.Count > 0, $"{m_ShotFiles.Count} file(s), {m_ShotFailures} failure(s)", m_ShotFiles);
                     if (m_Options.TimeOfDay.HasValue) ApplyEnvironment(m_Options.TimeOfDay);
+                    if (m_AfterShots != null) { var after = m_AfterShots; m_AfterShots = null; after(); return; }
                     if (!m_Reloaded && m_Options.SaveLoadTest) StartSave(m_Options.Plot ? PlotSaveName : DefaultSaveName);
                     else Enter(Phase.Finish);
                     return;

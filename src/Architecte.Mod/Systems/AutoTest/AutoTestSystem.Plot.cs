@@ -73,6 +73,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private int m_PlotUiIndex, m_PlotUiFrames;
         private bool m_PlotUiWaiting;
         private float m_PlotUiStart;
+        private AutoTestCapture.Request m_PlotUiCapture;
 
         private PlotUISystem PlotUi => World.GetOrCreateSystemManaged<PlotUISystem>();
         private PlotPickerToolSystem PlotPicker => World.GetOrCreateSystemManaged<PlotPickerToolSystem>();
@@ -116,6 +117,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 case 2: // camera settles, then click the Architecte tab (ToolbarUISystem.SelectUIObject, what the tab button does)
                 {
                     if (m_PlotStageFrames < 120) return;
+                    PlotUISystem.SetLastSizeForTest(new int2(w, d)); // the picker shows the big size as the last one used (screenshots)
                     m_PrefabSystem.TryGetEntity(PlotTiles.Category, out var cat);
                     World.GetOrCreateSystemManaged<ToolbarUISystem>().SelectUIObject(cat);
                     NextPlotStage(3);
@@ -268,6 +270,12 @@ namespace Architecte.Mod.Systems.AutoTest
                                                          && Tools.activeTool is DefaultToolSystem && editorDraft.Width == w && editorDraft.Depth == d,
                         $"after placing: auto-opened plot {PlotUi.AutoOpened.Index}:{PlotUi.AutoOpened.Version} (placed {m_Plot.Index}:{m_Plot.Version}), editing {PlotSystem.EditingPlot.Index}, panel open={mainUi.IsPanelOpen}, " +
                         $"flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}', editor draft {editorDraft.Width}x{editorDraft.Depth} '{editorDraft.Name}'");
+                    NextPlotStage(30);
+                    return;
+                }
+                case 30: // UI state: the editor opened by itself on the new plot
+                {
+                    if (!PlotUiState("editor_auto_opened")) return;
                     NextPlotStage(11);
                     return;
                 }
@@ -385,6 +393,10 @@ namespace Architecte.Mod.Systems.AutoTest
                         m_PlotDraftName = "AutoTest plot " + DateTime.Now.ToString("HHmmss");
                         cur.Name = m_PlotDraftName;
                         cur.Density = Density.Medium; // the build: residential medium (renters move in quickly)
+                        // Optional screenshot edits (autotest.json plotEdit*): style, zone, floor range.
+                        if (!string.IsNullOrEmpty(m_Options.PlotEditStyle)) cur.StyleId = m_Options.PlotEditStyle;
+                        if (!string.IsNullOrEmpty(m_Options.PlotEditZone) && Enum.TryParse<ZoneKind>(m_Options.PlotEditZone, true, out var editZone)) cur.Zone = editZone;
+                        if (m_Options.PlotEditMinFloors > 0 && m_Options.PlotEditMaxFloors >= m_Options.PlotEditMinFloors) { cur.MinFloors = m_Options.PlotEditMinFloors; cur.MaxFloors = m_Options.PlotEditMaxFloors; }
                         ui.ApplyUiEditForTest(cur); // the panel's SetDraft trigger
                         AutoTestResult.Info($"plot: opened in the editor={opened}, panel open={ui.IsPanelOpen}; edited name/density through SetDraft");
                         return;
@@ -493,8 +505,16 @@ namespace Architecte.Mod.Systems.AutoTest
             if (m_PlotUiFrames < 90) return false; // the UI renders, meshes settle
             if (m_PlotUiFrames == 90)
             {
+                m_PlotUiCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_ui{m_PlotUiIndex}_{name}.png"), keepUI: true);
                 try { File.WriteAllText(ready, $"{m_PlotUiIndex} {name}"); } catch (Exception e) { AutoTestResult.Warn("plot: writing the UI ready file failed: " + e.Message); }
                 return false;
+            }
+            if (m_PlotUiCapture != null)
+            {
+                if (!m_PlotUiCapture.Done) return false;
+                if (m_PlotUiCapture.Ok) m_Result.File(Path.GetFileName(m_PlotUiCapture.Path));
+                AutoTestResult.Info($"plot: UI state {m_PlotUiIndex} '{name}' captured in game: {(m_PlotUiCapture.Ok ? Path.GetFileName(m_PlotUiCapture.Path) : m_PlotUiCapture.Error)}");
+                m_PlotUiCapture = null;
             }
             var acked = false;
             try { acked = File.Exists(ack) && File.ReadAllText(ack).Trim() == m_PlotUiIndex.ToString(); } catch { }

@@ -97,6 +97,8 @@ namespace Architecte.Mod.Systems.Plots
 
         /// <summary>Last picked size (session).</summary>
         public static int2 LastSize => s_LastSize;
+        /// <summary>AutoTest screenshots: the size the picker shows as "last used".</summary>
+        internal static void SetLastSizeForTest(int2 size) => s_LastSize = size;
         public PlotFlow Flow { get; private set; }
         /// <summary>The last plot build ordered from the panel (AutoTest).</summary>
         public LotOrder? LastOrder { get; private set; }

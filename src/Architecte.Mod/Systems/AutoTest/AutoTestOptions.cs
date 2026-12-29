@@ -185,6 +185,19 @@ namespace Architecte.Mod.Systems.AutoTest
         /// index ends the wait early. 0 = no UI states.</summary>
         public float PlotUiHoldSeconds = 40f;
 
+        // ---- showcase (presentation pictures in a populated city, AutoTestSystem.Showcase.cs; needs "loadSave")
+        public bool Showcase;
+        /// <summary>"configId|zoneTag|level" per building, in street order.</summary>
+        public List<string> ShowcaseItems = new List<string>();
+        public float ShowcaseMinutes = 1f;
+        public float? ShowcaseDuskHour = 19.2f;
+        /// <summary>Metres between neighbouring showcase lots.</summary>
+        public float ShowcaseGap = 8f;
+        /// <summary>Plot run: the big plot's draft edit (stage 14) also sets these (screenshots of the editor; the
+        /// build after the reload then exercises them). Empty / 0 = unchanged.</summary>
+        public string PlotEditStyle = "", PlotEditZone = "";
+        public int PlotEditMinFloors, PlotEditMaxFloors;
+
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services || Protected;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
@@ -285,6 +298,15 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.PlotSmallWidth = Math.Max(1, Math.Min(16, (int)(Num(root, "plotSmallWidth", o.PlotSmallWidth) ?? o.PlotSmallWidth)));
                 o.PlotSmallDepth = Math.Max(1, Math.Min(6, (int)(Num(root, "plotSmallDepth", o.PlotSmallDepth) ?? o.PlotSmallDepth)));
                 o.PlotUiHoldSeconds = Math.Max(0f, Num(root, "plotUiHoldSeconds", o.PlotUiHoldSeconds) ?? o.PlotUiHoldSeconds);
+                o.Showcase = Bool(root, "showcase", o.Showcase);
+                o.ShowcaseItems.AddRange(StrList(root["showcaseItems"]));
+                o.ShowcaseMinutes = Math.Max(0f, Num(root, "showcaseMinutes", o.ShowcaseMinutes) ?? o.ShowcaseMinutes);
+                o.ShowcaseDuskHour = Num(root, "showcaseDuskHour", o.ShowcaseDuskHour);
+                o.ShowcaseGap = Math.Max(0f, Num(root, "showcaseGap", o.ShowcaseGap) ?? o.ShowcaseGap);
+                o.PlotEditStyle = Str(root, "plotEditStyle") ?? "";
+                o.PlotEditZone = Str(root, "plotEditZone") ?? "";
+                o.PlotEditMinFloors = (int)(Num(root, "plotEditMinFloors", 0) ?? 0);
+                o.PlotEditMaxFloors = (int)(Num(root, "plotEditMaxFloors", 0) ?? 0);
                 o.Stills = Bool(root, "stills", o.Stills);
                 o.StillsZoom = Math.Max(0.3f, Math.Min(4f, Num(root, "stillsZoom", o.StillsZoom) ?? o.StillsZoom));
                 o.ServicesGapCells = Math.Max(1, Math.Min(12, (int)(Num(root, "servicesGapCells", o.ServicesGapCells) ?? o.ServicesGapCells)));
@@ -322,6 +344,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
+            $"showcase={Showcase} ([{string.Join(", ", ShowcaseItems)}], {ShowcaseMinutes} min, dusk {ShowcaseDuskHour?.ToString() ?? "-"}, gap {ShowcaseGap} m) plotEdit=({PlotEditStyle},{PlotEditZone},{PlotEditMinFloors}-{PlotEditMaxFloors}) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 

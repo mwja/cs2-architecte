@@ -91,6 +91,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Step("parkSettle", true, $"paused; city buildings={CountBuildings(out _)}");
             if (m_Options.Services) { StartServicesInCity(); return; } // city services instead of parking (ServicesCity.cs)
             if (m_Options.Plot && m_Options.PlotCheckOnly) { ApplyEnvironment(m_Options.TimeOfDay); NextPlotStage(0); Enter(Phase.PlotAfterReload); return; }
+            if (m_Options.Showcase) { StartShowcase(); return; } // presentation pictures (Showcase.cs)
             if (m_Options.Plot) { StartPlot(); return; } // Architecte plot spike (Plot.cs)
             Enter(Phase.ParkPlace);
         }
