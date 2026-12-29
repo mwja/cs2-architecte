@@ -291,3 +291,20 @@ fallback dictionary and the active one (the UI translates through a synchronous 
 fixes new names not showing in other languages. The mesh + geometry file of a plot take ~1 ms (44 vertices); the shared
 material (5 small textures, ~35 ms) is now made at boot. Plots stay on demand (only sizes in use exist, so Find It lists
 only those, all titled "Architecte plot W×D"); the log line "Plot prefab … created … in N ms" has the per-size time.
+
+**Rear access (2026-12-29).** A driveway that reaches only the back or a side edge of the lot (core `SiteLanes`) gets
+street entries on that edge; each is a dead end of the invisible drive pathway. The road found it (GenerateEdgesSystem
+`FindNodeConnections`), but `Net/ReferencesSystem` dropped the attachment: `AllowConnection` rejects a link that crosses
+the lot's back / left / right edge unless the building prefab has `BackAccess` / `LeftAccess` / `RightAccess`, and
+`ValidateConnection` rejects a dead end pointing backwards or sideways without them. `SiteLaneBuilder.AccessFor` now sets
+the prefab's `m_AccessType` from the entry sides (left = lot x 0 = building-local +X). Checked in game with the rear road
+drawn by the vanilla net tool after placing (`rearRoad` + `rearRoadTool`): the back entry is in the road's ConnectedNode
+buffer, the road builds 6 connection lanes to the driveway, the car park stays a spawn location (30 vs 18 on the copy
+without a road behind) and survives save + reload. A road made from a Permanent creation definition (the harness without
+`rearRoadTool`) never attaches dead ends that already exist: vanilla matches them only against the Temp copies the net
+tool makes.
+
+**Migration decision (2026-12-29).** `DesignMigration.Fate`: a placed copy is rebuilt only when its variant's zone exists
+in this session and no longer accepts the design's kind/density. A matching unregistered variant (pack / DLC / mod zone,
+or a base variant the one-variant rule doesn't register) is registered and recorded with the reload dialog; a variant
+whose zone isn't loaded (pack not in the playset) is left alone and recorded, so it binds again when the pack is back.
