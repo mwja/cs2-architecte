@@ -37,7 +37,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Services, UiTour, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
-            PlotRun, PlotAfterReload, Showcase, Migration,
+            PlotRun, PlotAfterReload, Showcase, Migration, RearRoad,
             Saving, LoadingSave, SettleReload, VerifyReload, Finish, Quit, Done,
         }
 
@@ -266,6 +266,10 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.PlotAfterReload:
                         PlotFinish();
                         break;
+                    case Phase.RearRoad:
+                        m_RearDone = true;
+                        AfterVerify();
+                        break;
                     case Phase.Migration:
                     case Phase.Saving:
                     case Phase.LoadingSave:
@@ -297,6 +301,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.PlotAfterReload: TickPlotAfterReload(); break;
                 case Phase.Showcase: TickShowcase(); break;
                 case Phase.Migration: TickMigration(); break;
+                case Phase.RearRoad: TickRearRoad(); break;
                 case Phase.Settle: TickSettle(); break;
                 case Phase.Site: TickSite(); break;
                 case Phase.Roads: TickRoads(); break;

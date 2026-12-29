@@ -273,6 +273,7 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>After VerifyPlace: build tool, then lot test, then the screenshots.</summary>
         private void AfterVerify()
         {
+            if (m_Options.RearRoad && !m_RearDone) { Enter(Phase.RearRoad); return; }
             if (m_Options.BuildTool && m_BuildVariant != null && m_BuildStage == 0) { Enter(Phase.BuildTool); return; }
             if (m_Options.BuildNew && m_NewStage == 0) { Enter(Phase.BuildNew); return; }
             if (m_Options.Protected && m_ProtVariant != null && m_ProtStage == 0) { Enter(Phase.Protected); return; }
