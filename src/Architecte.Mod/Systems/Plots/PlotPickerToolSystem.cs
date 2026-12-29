@@ -65,11 +65,13 @@ namespace Architecte.Mod.Systems.Plots
         protected override void OnStartRunning()
         {
             base.OnStartRunning();
+            requireZones = true; // show the zone cell grid in the world while a size is picked (as zoning tools do)
             Mod.Log.Info("[Architecte] Plot size picker open");
         }
 
         protected override JobHandle OnUpdate(JobHandle inputDeps)
         {
+            requireZones = true;
             applyAction.shouldBeEnabled = false;
             cancelAction.shouldBeEnabled = true;
             if (cancelAction.WasPressedThisFrame()) Close(); // right-click
