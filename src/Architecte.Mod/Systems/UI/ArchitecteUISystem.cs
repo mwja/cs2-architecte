@@ -783,6 +783,7 @@ namespace Architecte.Mod.Systems.UI
                 Warnings = (p.Warnings ?? new List<string>()).ToArray(),
                 Error = "",
                 ParkingSpots = p.ParkingSpots,
+                RearParkingSpots = p.RearParkingSpots,
                 BasementLevels = p.BasementLevels,
                 ServiceStats = (p.ServiceStats ?? new List<KeyValuePair<string, string>>()).Select(kv => new ServiceStatDto { Key = kv.Key, Text = kv.Value }).ToArray(),
                 ServiceTemplate = p.ServiceTemplate ?? "",

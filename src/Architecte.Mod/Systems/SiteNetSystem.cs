@@ -52,6 +52,9 @@ namespace Architecte.Mod.Systems
 
         private PrefabSystem m_PrefabSystem;
         private SimulationSystem m_SimulationSystem;
+        private Game.Net.SearchSystem m_NetSearch;
+        /// <summary>Last parking gate outcome per building (logged when it changes).</summary>
+        private readonly Dictionary<Entity, string> m_GateStatus = new Dictionary<Entity, string>();
         private EntityQuery m_BuildingQuery;
         private EntityQuery m_SubNetBuildingQuery;
         private readonly Dictionary<Entity, int> m_FirstSeen = new Dictionary<Entity, int>();
@@ -71,6 +74,7 @@ namespace Architecte.Mod.Systems
             base.OnCreate();
             m_PrefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             m_SimulationSystem = World.GetOrCreateSystemManaged<SimulationSystem>();
+            m_NetSearch = World.GetOrCreateSystemManaged<Game.Net.SearchSystem>();
             m_BuildingQuery = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() },
@@ -102,6 +106,8 @@ namespace Architecte.Mod.Systems
         {
             PrefabRegistry.EnsureEntityMap(m_PrefabSystem);
             var statusLines = 0;
+            var gateTree = default(Colossal.Collections.NativeQuadTree<Entity, Game.Common.QuadTreeBoundsXZ>);
+            var gateReady = false;
             using (var buildings = (full ? m_BuildingQuery : m_SubNetBuildingQuery).ToEntityArray(Allocator.Temp))
             {
                 var alive = new HashSet<Entity>();
@@ -114,6 +120,16 @@ namespace Architecte.Mod.Systems
                     if (HasLiveSubNets(e))
                     {
                         m_FirstSeen.Remove(e);
+                        if (full && SiteLaneBuilder.Enabled)
+                        {
+                            if (!gateReady)
+                            {
+                                gateTree = m_NetSearch.GetNetSearchTree(true, out var deps);
+                                deps.Complete();
+                                gateReady = true;
+                            }
+                            Gate(gateTree, e, design.DesignId, level);
+                        }
                         if (design.IsService) TouchForElectricity(e, design.DesignId);
                         if (logStatus && statusLines++ < 12) LogStatus(e, design.DesignId, level); // each one scans all cars: cap it
                         continue;
@@ -138,9 +154,37 @@ namespace Architecte.Mod.Systems
                 foreach (var k in m_FirstSeen.Keys) if (!alive.Contains(k)) stale.Add(k);
                 foreach (var k in m_LastStatus.Keys) if (!alive.Contains(k)) stale.Add(k);
                 foreach (var k in m_ElectricityTouches.Keys) if (!alive.Contains(k)) stale.Add(k);
-                foreach (var k in stale) { m_FirstSeen.Remove(k); m_LastStatus.Remove(k); m_ElectricityTouches.Remove(k); }
+                foreach (var k in m_GateStatus.Keys) if (!alive.Contains(k)) stale.Add(k);
+                foreach (var k in stale) { m_FirstSeen.Remove(k); m_LastStatus.Remove(k); m_ElectricityTouches.Remove(k); m_GateStatus.Remove(k); }
             }
         }
+
+        /// <summary>Rear / side access: parking lanes on a pathway island stop attracting car trips until a road
+        /// reaches that part of the driveway (<see cref="SiteParkingGate"/>). One log line when the outcome changes.</summary>
+        private void Gate(Colossal.Collections.NativeQuadTree<Entity, Game.Common.QuadTreeBoundsXZ> tree, Entity building, string designId, int level)
+        {
+            try
+            {
+                var r = SiteParkingGate.Apply(EntityManager, tree, building);
+                if (r.Lanes == 0) return;
+                GateDisabledLanes += r.Disabled; GateEnabledLanes += r.Enabled;
+                var s = r.ToString();
+                var key = $"{r.ConnectedGroups}/{r.Groups}";
+                if (m_GateStatus.TryGetValue(building, out var last) && last == key && !r.Changed) return;
+                m_GateStatus[building] = key;
+                if (r.ConnectedGroups < r.Groups || r.Changed)
+                    Mod.Log.Info($"[Architecte][SiteNets] {designId} L{level} building={building.Index}:{building.Version}: {s}" +
+                                 (r.ConnectedGroups < r.Groups ? " (no road reaches part of the driveway: that parking is decorative until one does)" : ""));
+            }
+            catch (Exception e)
+            {
+                Mod.Log.Warn(e, $"[Architecte][SiteNets] parking gate failed for building {building.Index}:{building.Version}");
+            }
+        }
+
+        /// <summary>Parking lanes taken out of / put back into buildings' spawn locations this session.</summary>
+        public static int GateDisabledLanes { get; private set; }
+        public static int GateEnabledLanes { get; private set; }
 
         private bool HasLiveSubNets(Entity building)
         {

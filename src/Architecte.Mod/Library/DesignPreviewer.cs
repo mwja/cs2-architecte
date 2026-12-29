@@ -34,6 +34,7 @@ namespace Architecte.Mod.Library
                 var gen = DesignRegistrar.Generator.Generate(cfg, DesignRegistrar.Options(cfg, zone, meshes: true, lods: false));
                 p.Cells = gen.Layout.ToArray().Select(c => (byte)c).ToArray();
                 p.ParkingSpots = gen.ParkingSpots;
+                p.RearParkingSpots = gen.Site.RearAccessSpotCount;
                 p.FloorsMin = gen.TargetFloors[0];
                 p.FloorsMax = gen.TargetFloors[4];
                 p.FloorsCap = Architecte.Core.Generation.FloorRange.Cap(cfg.Zone, cfg.Density);

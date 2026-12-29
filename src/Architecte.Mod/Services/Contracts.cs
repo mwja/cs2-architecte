@@ -41,6 +41,8 @@ namespace Architecte.Mod.Services
         public List<string> Warnings { get; set; } = new List<string>();
         /// <summary>Parking spots from Road + Parking cells (two per served parking cell).</summary>
         public int ParkingSpots { get; set; }
+        /// <summary>Of <see cref="ParkingSpots"/>: spots on a driveway that reaches only the back / a side edge (rear access).</summary>
+        public int RearParkingSpots { get; set; }
         /// <summary>Basement levels the design gets (setting or Auto), 0 = none.</summary>
         public int BasementLevels { get; set; }
         /// <summary>Service designs: (localization key suffix, formatted value) of the scaled template figures.</summary>

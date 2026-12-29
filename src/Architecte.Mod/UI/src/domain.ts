@@ -172,6 +172,8 @@ export interface PreviewDto {
   Error: string;
   /** Parking spots from Road + Parking cells (two per parking cell next to a road). */
   ParkingSpots: number;
+  /** Of ParkingSpots: spots on a driveway that reaches only the back or a side edge (rear access: need a road there). */
+  RearParkingSpots?: number;
   /** Basement levels the design gets (Underground: setting or Auto), 0 = none (always 0 for Surface). */
   BasementLevels?: number;
   /** Service designs: the template's figures scaled to the design. */

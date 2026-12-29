@@ -26,7 +26,9 @@ PC that has the mod.
 
 Subscribe on Paradox Mods (in game: Paradox Mods → search "Architecte") and enable it in your playset.
 Settings: **Options → Architecte**:
-- **Driveways and parking spaces**: Road and Parking cells become real lanes, so cars can park on the lot.
+- **Driveways and parking spaces**: Road and Parking cells become real lanes, so cars can park on the lot. A
+  driveway connects to the street in front. If it doesn't reach the front row but touches the back or a side edge,
+  it connects to a road behind or beside the lot instead. Without a road there, that car park stays empty.
 - **Decorate lots with props**: trees, benches, lamps and rooftop units from the base game.
 
 Both are on by default and need a game restart after a change.

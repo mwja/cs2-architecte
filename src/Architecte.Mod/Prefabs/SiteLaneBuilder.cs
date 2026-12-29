@@ -27,7 +27,11 @@ namespace Architecte.Mod.Prefabs
     /// The street-entry node sits exactly on the lot's front edge (building-local z = +depth*4). It is a dead end,
     /// and pathways LocalConnect dead ends to a road within width/2 + 4 m (+8 m for owned sub-nets next to a
     /// zoning road: GenerateNodesSystem.cs:922-930, 373-376), so it attaches to the street edge; the street then
-    /// builds car/pedestrian connection lanes to it (LaneSystem.CreateEdgeConnectionLanes, :2183-2260).</item>
+    /// builds car/pedestrian connection lanes to it (LaneSystem.CreateEdgeConnectionLanes, :2183-2260).
+    /// Rear access (core SiteLanes): a driveway that reaches only the back or a side edge gets its entries on that
+    /// edge (building-local z = -depth*4 or x = ±width*4). The same LocalConnect attaches them to any road edge
+    /// in reach, front or back alike (GenerateNodesSystem.cs:355-390). With no road there they stay dead ends and
+    /// <see cref="Systems.SiteParkingGate"/> keeps that car park from capturing car trips.</item>
     /// <item>Parking cells become the invisible 90° parking lane in the building's ObjectSubLanes, one lane per
     /// bay, one slot long (slot count = floor((length + 0.01) / slot interval), NetUtils.cs:1022-1025). Slots lie to
     /// the RIGHT of the curve: the core orders AisleA -> AisleB that way. LaneConnectionSystem links each one to

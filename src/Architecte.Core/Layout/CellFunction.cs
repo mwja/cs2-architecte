@@ -13,7 +13,8 @@ namespace Architecte.Core.Layout
         Garden = 5,
         Plaza = 6,
         /// <summary>Internal driveway (Citystate-style road tile): becomes two-way car lanes in game, joined at
-        /// corners / T-junctions and connected to the street where it touches the front row (z = 0). Parking cells
+        /// corners / T-junctions and connected to the street where it touches the front row (z = 0); a driveway
+        /// that doesn't reach the front row but touches the back or a side edge connects to a road there (rear access). Parking cells
         /// next to a road cell become two side-by-side parking bays facing it (see <see cref="SiteLanes"/>).
         /// A layout without any Road cell keeps the pre-road behaviour: Parking is just paved ground.</summary>
         Road = 7,

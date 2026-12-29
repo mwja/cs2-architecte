@@ -89,6 +89,8 @@ namespace Architecte.Mod.Systems.UI
         public string Error { get; set; } = "";
         /// <summary>Parking spots from Road + Parking cells (two per parking cell next to a road).</summary>
         public int ParkingSpots { get; set; }
+        /// <summary>Of ParkingSpots: spots reached only from the back / a side edge (need a road there in game).</summary>
+        public int RearParkingSpots { get; set; }
         /// <summary>Basement levels (setting or Auto), 0 = none.</summary>
         public int BasementLevels { get; set; }
         /// <summary>Service designs: scaled figures of the template (empty for growables).</summary>

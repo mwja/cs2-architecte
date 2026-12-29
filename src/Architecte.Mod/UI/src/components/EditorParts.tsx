@@ -253,6 +253,11 @@ export const PreviewCard = ({ preview, zone, parkingMode, service }: { preview: 
           </div>
         </Tooltip>
       )}
+      {preview && !underground && (preview.RearParkingSpots ?? 0) > 0 && (
+        <Tooltip tooltip={t("Parking.RearTooltip")}>
+          <div className={classNames(styles.parkingLine, styles.dim)}>{t("Parking.RearLine", preview.RearParkingSpots ?? 0)}</div>
+        </Tooltip>
+      )}
     </div>
   );
 };
