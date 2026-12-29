@@ -119,6 +119,9 @@ may be renamed or retaken, so check this list after a screenshot update. Paradox
 docs/screenshots/10_hero_courtyard_blocks_day.jpg
 docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
 docs/screenshots/11_hero_courtyard_blocks_aerial.jpg
+docs/screenshots/40_city_office_block_with_parking.png
+docs/screenshots/41_city_mixed_use_corner_block.png
+docs/screenshots/42_city_commercial_strip_with_car_park.png
 docs/screenshots/01_zones_tab_size_picker_16x12.jpg
 docs/screenshots/03_plot_editor_auto_opened_grid.jpg
 docs/screenshots/04_plot_editor_settings_floors_5_to_10.jpg

@@ -32,3 +32,11 @@ Files 01–08 show the UI flow as one story on one plot (`showcaseStory`: the sa
 | 31_crop_plot_editor_grid.png | Crop: the plot editor's cell grid of the Terrace Court (16 × 12 plot). |
 | 32_crop_size_picker.png | Crop: the size picker. |
 | 33_crop_info_panel.png | Crop: the info panel of the Terrace Court. |
+
+## In a real city (player screenshots)
+
+| File | Caption |
+|---|---|
+| `40_city_office_block_with_parking.png` | An Architecte office block with its own car park on a busy corner. |
+| `41_city_mixed_use_corner_block.png` | A mixed-use corner block with shopfronts and parking, between vanilla buildings. |
+| `42_city_commercial_strip_with_car_park.png` | A commercial strip with a front car park, fitting into an existing street. |
