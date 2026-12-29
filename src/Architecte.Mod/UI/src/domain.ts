@@ -137,6 +137,19 @@ export interface LevelPreviewDto {
   Triangles: number;
   /** Basement garage spaces at this level (0 when none). */
   BasementParking?: number;
+  /** The level's massing volumes (lot metres, z = 0 road side), for the schematic drawing. */
+  Boxes?: MassBoxDto[];
+}
+
+/** One massing volume: footprint X0..X1 / Z0..Z1 and Base..Top in metres. Floors 0 = crown/roof element. */
+export interface MassBoxDto {
+  X0: number;
+  Z0: number;
+  X1: number;
+  Z1: number;
+  Base: number;
+  Top: number;
+  Floors: number;
 }
 
 export interface PreviewDto {
@@ -152,8 +165,6 @@ export interface PreviewDto {
   ParkingSpots: number;
   /** Basement levels the design gets (Underground: setting or Auto), 0 = none (always 0 for Surface). */
   BasementLevels?: number;
-  /** coui:// URL of the rendered draft (geometry levels side by side), "" when none. */
-  Image: string;
   /** Service designs: the template's figures scaled to the design. */
   ServiceStats?: ServiceStatDto[];
   ServiceTemplate?: string;

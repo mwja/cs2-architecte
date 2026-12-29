@@ -43,8 +43,6 @@ namespace Architecte.Mod.Services
         public int ParkingSpots { get; set; }
         /// <summary>Basement levels the design gets (setting or Auto), 0 = none.</summary>
         public int BasementLevels { get; set; }
-        /// <summary>coui:// URL of a rendered image of the draft, or null.</summary>
-        public string? ImageUrl { get; set; }
         /// <summary>Service designs: (localization key suffix, formatted value) of the scaled template figures.</summary>
         public List<KeyValuePair<string, string>> ServiceStats { get; set; } = new List<KeyValuePair<string, string>>();
         public string ServiceTemplate { get; set; } = "";
@@ -66,6 +64,16 @@ namespace Architecte.Mod.Services
         public int Triangles { get; set; }
         /// <summary>Basement garage spaces at this level (markers × per-marker capacity).</summary>
         public int BasementParking { get; set; }
+        /// <summary>The level's massing volumes (lot metres, z = 0 road side) for the editor's schematic drawing.</summary>
+        public List<MassBox> Boxes { get; set; } = new List<MassBox>();
+    }
+
+    /// <summary>One massing volume: footprint rectangle and vertical extent in metres (Floors 0 = crown/roof
+    /// element without storeys).</summary>
+    public struct MassBox
+    {
+        public float X0, Z0, X1, Z1, Base, Top;
+        public int Floors;
     }
 
     public interface IDesignPreviewer

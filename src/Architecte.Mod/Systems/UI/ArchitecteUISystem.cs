@@ -775,13 +775,15 @@ namespace Architecte.Mod.Systems.UI
                         Jobs = l.Jobs,
                         Triangles = l.Triangles,
                         BasementParking = l.BasementParking,
+                        Boxes = (l.Boxes ?? new List<MassBox>())
+                            .Select(b => new MassBoxDto { X0 = b.X0, Z0 = b.Z0, X1 = b.X1, Z1 = b.Z1, Base = b.Base, Top = b.Top, Floors = b.Floors })
+                            .ToArray(),
                     })
                     .ToArray(),
                 Warnings = (p.Warnings ?? new List<string>()).ToArray(),
                 Error = "",
                 ParkingSpots = p.ParkingSpots,
                 BasementLevels = p.BasementLevels,
-                Image = p.ImageUrl ?? "",
                 ServiceStats = (p.ServiceStats ?? new List<KeyValuePair<string, string>>()).Select(kv => new ServiceStatDto { Key = kv.Key, Text = kv.Value }).ToArray(),
                 ServiceTemplate = p.ServiceTemplate ?? "",
                 ServiceRatio = p.ServiceRatio,

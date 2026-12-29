@@ -8,6 +8,7 @@ import { BuildingKind, CellFunction, Density, DraftDto, ParkingMode, PreviewDto,
 import { hasEnglish, useT } from "l10n";
 import { parseTour, revealInScroll, uiTour$ } from "tour";
 import { FloorsPicker } from "./FloorsPicker";
+import { Schematic } from "./Schematic";
 import { Select, SelectOption } from "./Select";
 import { useDraft } from "./useDraft";
 import styles from "../Architecte.module.scss";
@@ -215,7 +216,7 @@ export const SeedRow = ({ m }: { m: EditorModel }) => {
 
 const fmt = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
-/** Rendered preview + one line per shown level (L1 / L3 / L5): floors, height, households or jobs, parking. */
+/** Schematic drawing (fixed size) + one line per shown level (L1 / L3 / L5): floors, height, households or jobs, parking. */
 export const PreviewCard = ({ preview, zone, parkingMode, service }: { preview: PreviewDto | null; zone: number; parkingMode?: number; service?: boolean }) => {
   const t = useT();
   if (service) return <ServicePreviewCard preview={preview} />;
@@ -224,7 +225,7 @@ export const PreviewCard = ({ preview, zone, parkingMode, service }: { preview: 
   const basementTop = preview?.Levels?.find((l) => l.Level === 5)?.BasementParking ?? 0;
   return (
     <div className={styles.previewCard}>
-      {preview?.Image ? <img className={styles.previewImage} src={preview.Image} /> : <div className={styles.previewEmpty}>{t("PreviewNone")}</div>}
+      <Schematic preview={preview} service={service} />
       {shown.length > 0 && (
         <div className={styles.statsTable}>
           {shown.map((l) => (
@@ -254,7 +255,7 @@ export const PreviewCard = ({ preview, zone, parkingMode, service }: { preview: 
   );
 };
 
-/** Service designs: the image, one line for the building, then one line per scaled template figure (patrol cars,
+/** Service designs: the schematic, one line for the building, then one line per scaled template figure (patrol cars,
  * MW, workers, upkeep, cost...). One text node per element (Gameface). */
 const ServicePreviewCard = ({ preview }: { preview: PreviewDto | null }) => {
   const t = useT();
@@ -262,7 +263,7 @@ const ServicePreviewCard = ({ preview }: { preview: PreviewDto | null }) => {
   const stats = preview?.ServiceStats ?? [];
   return (
     <div className={styles.previewCard}>
-      {preview?.Image ? <img className={styles.previewImage} src={preview.Image} /> : <div className={styles.previewEmpty}>{t("PreviewNone")}</div>}
+      <Schematic preview={preview} service />
       {l1 && (
         <div className={styles.statsTable}>
           <div className={styles.statsRow}>
