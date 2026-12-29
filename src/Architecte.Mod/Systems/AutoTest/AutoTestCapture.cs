@@ -40,6 +40,28 @@ namespace Architecte.Mod.Systems.AutoTest
             return false;
         }
 
+        /// <summary>Runs JavaScript in the Gameface view (UIView.View.ExecuteScript, by reflection). Screenshots only,
+        /// e.g. scrolling a panel.</summary>
+        public static bool RunScript(string js)
+        {
+            try
+            {
+                var ui = GameManager.instance?.userInterface;
+                var view = ui?.GetType().GetProperty("view", BindingFlags.Public | BindingFlags.Instance)?.GetValue(ui);
+                var native = view?.GetType().GetProperty("View", BindingFlags.Public | BindingFlags.Instance)?.GetValue(view);
+                var m = native?.GetType().GetMethod("ExecuteScript", new[] { typeof(string) });
+                if (m == null) return false;
+                m.Invoke(native, new object[] { js });
+                return true;
+            }
+            catch (Exception e) { AutoTestResult.Warn("script failed: " + e.Message); return false; }
+        }
+
+        /// <summary>Scrolls every Architecte scroll area to its end (the editor's settings below the cell grid).</summary>
+        public const string ScrollToEndJs =
+            "document.querySelectorAll('[class*=\"arch_scrollEnd_\"]').forEach(function(e){var p=e.parentElement;" +
+            "while(p&&p.scrollHeight<=p.clientHeight+1)p=p.parentElement;if(p)p.scrollTop=p.scrollHeight;});";
+
         /// <param name="keepUI">Grab the frame with the Gameface UI on it (inspector screenshots).</param>
         public static Request Capture(string path, bool keepUI = false)
         {

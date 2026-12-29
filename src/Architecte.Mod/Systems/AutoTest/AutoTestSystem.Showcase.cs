@@ -233,6 +233,17 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_editor.png"), keepUI: true); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("show.editorShot");
+                    NextShow(7);
+                    return;
+                }
+                case 7: // the same editor scrolled to its settings (zone, style, floors)
+                {
+                    ParkMouse(0.24f, 0.2f);
+                    if (m_ShowFrames < 60) { AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs); return; }
+                    if (m_ShowFrames < 120) return;
+                    if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_editor_settings.png"), keepUI: true); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("show.editorSettingsShot");
                     World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
                     ShowFinish();
                     return;

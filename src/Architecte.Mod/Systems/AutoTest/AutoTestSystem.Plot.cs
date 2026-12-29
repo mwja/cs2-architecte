@@ -74,6 +74,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private bool m_PlotUiWaiting;
         private float m_PlotUiStart;
         private AutoTestCapture.Request m_PlotUiCapture;
+        private int m_PlotEditorSettingsShot;
 
         private PlotUISystem PlotUi => World.GetOrCreateSystemManaged<PlotUISystem>();
         private PlotPickerToolSystem PlotPicker => World.GetOrCreateSystemManaged<PlotPickerToolSystem>();
@@ -417,7 +418,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 case 15: // UI state: the panel in plot mode
                 {
-                    if (!PlotUiState("plot_editor")) return;
+                    if (m_PlotEditorSettingsShot == 0) { if (!PlotUiState("plot_editor")) return; m_PlotEditorSettingsShot = 1; return; }
+                    if (m_PlotEditorSettingsShot == 1) { if (!PlotUiState("plot_editor_settings")) return; m_PlotEditorSettingsShot = 2; }
                     var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
                     // Size lock: an edit with another size is not written to the plot.
                     var wrong = ui.CurrentDraft;
@@ -502,6 +504,9 @@ namespace Architecte.Mod.Systems.AutoTest
                 return false;
             }
             m_PlotUiFrames++;
+            if (name.StartsWith("editor") || name.StartsWith("plot_editor"))
+                InjectMouse(new Vector2(Screen.width * 0.24f, Screen.height * 0.2f), false); // over the panel: no world hover tooltip
+            if (name.EndsWith("_settings") && m_PlotUiFrames < 85) AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs);
             if (m_PlotUiFrames < 90) return false; // the UI renders, meshes settle
             if (m_PlotUiFrames == 90)
             {
