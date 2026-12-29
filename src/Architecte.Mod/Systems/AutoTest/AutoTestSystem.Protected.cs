@@ -468,13 +468,21 @@ namespace Architecte.Mod.Systems.AutoTest
             var kb = NameJson(ns.GetNameForVirtualKeyboard(building));
             m_Result.Step("protected.names.id", !kb.Contains(ourKey), $"GetId path (rename box default) = {kb}; must be the zone's title like vanilla, not {ourKey}");
 
-            const string custom = "Architecte AutoTest Custom";
-            ns.SetCustomName(building, custom);
-            var withCustom = NameJson(ns.GetName(building));
-            ns.SetCustomName(building, "");
-            var after = NameJson(ns.GetName(building, omitBrand: true));
-            m_Result.Step("protected.names.customWins", withCustom.Contains("names.CustomName") && withCustom.Contains(custom) && after == plain,
-                $"after SetCustomName: {withCustom}; after clearing it: {after}");
+            // SetCustomName needs the UI phase (EndFrameBarrier command buffer), like the rename box that calls it.
+            AutoTestUiPhaseSystem.Run(() =>
+            {
+                try
+                {
+                    const string custom = "Architecte AutoTest Custom";
+                    ns.SetCustomName(building, custom);
+                    var withCustom = NameJson(ns.GetName(building));
+                    ns.SetCustomName(building, "");
+                    var after = NameJson(ns.GetName(building, omitBrand: true));
+                    m_Result.Step("protected.names.customWins", withCustom.Contains("names.CustomName") && withCustom.Contains(custom) && after == plain,
+                        $"after SetCustomName: {withCustom}; after clearing it: {after}");
+                }
+                catch (Exception e) { m_Result.Step("protected.names.customWins", false, "exception: " + e.Message); }
+            });
 
             // A vanilla growable (not ours, not tagged), if the city has one alive.
             string vanilla = null;

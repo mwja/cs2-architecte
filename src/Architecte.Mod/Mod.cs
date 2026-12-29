@@ -96,6 +96,7 @@ namespace Architecte.Mod
             // In-game visual test harness: inert (disables itself) unless ModsData/Architecte/autotest.json exists.
             // Before ModificationSystem so the object definitions it creates are generated in the same frame.
             updateSystem.UpdateBefore<Architecte.Mod.Systems.AutoTest.AutoTestSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
+            updateSystem.UpdateAt<Architecte.Mod.Systems.AutoTest.AutoTestUiPhaseSystem>(SystemUpdatePhase.UIUpdate);
             // Site sub-nets (Road cells) for placed Architecte buildings; inert unless site lanes are on.
             updateSystem.UpdateBefore<SiteNetSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
             // Street addresses for our zoned buildings (the plopped-growable tag would name them after the prefab).
