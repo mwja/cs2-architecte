@@ -77,6 +77,17 @@ namespace Architecte.Mod.Systems.AutoTest
             if (UnityEngine.Time.frameCount % 10 == 0) AutoTestCapture.RunScript(HideChirpsJs);
         }
 
+        private const string OpenZoneDropdownJs =
+            "(function(){var e=document.querySelector('[class*=\"arch_dropdownToggle_\"]');if(!e)return 'no toggle';" +
+            "var r=e.getBoundingClientRect();var o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};" +
+            "['mouseover','mouseenter','mousedown','mouseup','click'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,o));});return 'ok';})();";
+
+        /// <summary>Closes an open dropdown with a click outside it (on the first field label of the panel).</summary>
+        private const string CloseDropdownJs =
+            "(function(){var e=document.querySelector('[class*=\"arch_fieldLabel_\"]');if(!e)return 'no label';" +
+            "var r=e.getBoundingClientRect();var o={bubbles:true,cancelable:true,clientX:r.left+2,clientY:r.top+2,button:0};" +
+            "['mousedown','mouseup','click'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,o));});return 'ok';})();";
+
         private void StoryFinish()
         {
             try { World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false); } catch { }
@@ -367,6 +378,54 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (m_ShowCapture == null) { StoryCapture("library_dropdown"); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("story.dropdownShot");
+                    NextShow(StoryStart + 15);
+                    return;
+                }
+                case StoryStart + 15: // the zone changed to Mixed use (not saved): the mixed-use hint and the "New zone" rebuild hint
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames == 1)
+                    {
+                        AutoTestCapture.RunScript(CloseDropdownJs);
+                        var edited = ui.CurrentDraft;
+                        edited.Zone = ZoneKind.MixedUse;
+                        ui.ReplaceDraftForTest(edited); // what picking "Mixed use" in the Zone dropdown leaves on screen; nothing is saved
+                        AutoTestResult.Info($"story: library draft '{edited.Name}' ({edited.Id}) zone -> {edited.Zone}/{edited.Density}, unsaved");
+                        return;
+                    }
+                    if (m_ShowFrames < 85) { AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs); return; }
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null) { StoryCapture("library_zone_hints"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.zoneHintsShot");
+                    NextShow(StoryStart + 16);
+                    return;
+                }
+                case StoryStart + 16: // the Zone dropdown open (Mixed use right after Residential)
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames == 10) AutoTestResult.Info("story: open the Zone dropdown: " + AutoTestCapture.RunScript(OpenZoneDropdownJs));
+                    if (m_ShowFrames < 80) return;
+                    if (m_ShowCapture == null) { StoryCapture("library_zone_dropdown"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.zoneDropdownShot");
+                    NextShow(StoryStart + 17);
+                    return;
+                }
+                case StoryStart + 17: // a small design in the same editor: the schematic drawing keeps its size
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames == 1)
+                    {
+                        AutoTestCapture.RunScript(CloseDropdownJs);
+                        var small = DesignLibrary.Instance?.StoredConfigs.Where(c => !c.IsService).OrderBy(c => c.Width * c.Depth).FirstOrDefault();
+                        AutoTestResult.Info($"story: editor on the smallest design {small?.Id} {small?.Width}x{small?.Depth}: {(small != null && ui.OpenDesignEditor(small.Id))}");
+                        return;
+                    }
+                    if (m_ShowFrames < 300) return;
+                    if (m_ShowCapture == null) { StoryCapture("library_editor_small"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.smallEditorShot");
                     StoryFinish();
                     return;
                 }
