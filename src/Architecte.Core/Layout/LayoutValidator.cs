@@ -24,7 +24,8 @@ namespace Architecte.Core.Layout
         BuildingNotAtFront = 5,
         /// <summary>A Parking cell that cars cannot reach: its open-space region does not touch the front row.</summary>
         ParkingUnreachable = 6,
-        /// <summary>Road cells exist and this 4-connected road group does not reach the front row (the street).</summary>
+        /// <summary>Road cells exist and this 4-connected road group touches no lot edge (front row, back edge or a
+        /// side edge): no way to any street.</summary>
         RoadNotConnected = 7,
         /// <summary>Road cells exist and this Parking cell has no Road cell on any of its four sides.</summary>
         ParkingNotAdjacentToRoad = 8,
@@ -41,6 +42,9 @@ namespace Architecte.Core.Layout
         /// <summary>Underground parking mode, but the layout has Parking cells: they are built as open space
         /// (<see cref="ParkingModes.ReplacementFor"/>), no surface spots.</summary>
         ParkingIgnoredUnderground = 24,
+        /// <summary>A road group reaches only the back or a side edge (<see cref="SiteAccess.Rear"/>): it works only
+        /// where a road runs behind / beside the lot in game; otherwise its parking stays empty.</summary>
+        RoadRearAccess = 25,
     }
 
     public sealed class LayoutIssue
@@ -77,8 +81,9 @@ namespace Architecte.Core.Layout
     /// <item>WARNING: remaining Empty cells.</item>
     /// <item>Road cells (Citystate-style driveways). A layout WITHOUT any Road cell keeps the original rules (parking
     /// is paved ground reached through open cells; WARNING <see cref="LayoutIssueKind.ParkingWithoutRoad"/> says it
-    /// gets no parking spots). Once any Road cell exists: ERROR when a 4-connected road group does not touch the
-    /// front row (no way to the street), ERROR when a Parking cell has no Road cell on one of its four sides
+    /// gets no parking spots). Once any Road cell exists: ERROR when a 4-connected road group touches no lot edge
+    /// (no way to any street), WARNING <see cref="LayoutIssueKind.RoadRearAccess"/> when it touches the back or a
+    /// side edge but not the front row (rear access: needs a road there in game, <see cref="SiteLanes"/>), ERROR when a Parking cell has no Road cell on one of its four sides
     /// (reported once per group of such cells); the open-region parking reachability rule is then replaced by
     /// these two.</item>
     /// </list></summary>
@@ -215,6 +220,8 @@ namespace Architecte.Core.Layout
             return issues;
         }
 
+        public const string RearAccessMessage = "Rear access: this road reaches only the back or side of the lot. Its parking works where a road runs there in game; otherwise the parking stays empty.";
+
         private static void AddRoadIssues(LotLayout layout, bool hasRoad, List<LayoutIssue> issues)
         {
             int w = layout.Width;
@@ -231,9 +238,15 @@ namespace Architecte.Core.Layout
             }
             foreach (var road in LayoutGrid.Components(layout, c => c == CellFunction.Road))
             {
-                if (road[0] < w) continue; // sorted: the smallest index is in the front row if any is
+                var access = SiteLanes.AccessOf(layout, road);
+                if (access == SiteAccess.Front) continue;
+                if (access == SiteAccess.Rear)
+                {
+                    issues.Add(new LayoutIssue(LayoutIssueKind.RoadRearAccess, LayoutIssueSeverity.Warning, RearAccessMessage, road[0] % w, road[0] / w));
+                    continue;
+                }
                 issues.Add(new LayoutIssue(LayoutIssueKind.RoadNotConnected, LayoutIssueSeverity.Error,
-                    "This road does not reach the street: connect it to the front row.", road[0] % w, road[0] / w));
+                    "This road does not reach a street: connect it to the front row, or to the back or side edge of the lot for a road behind it.", road[0] % w, road[0] / w));
             }
             foreach (var group in LayoutGrid.Components(layout, c => c == CellFunction.Parking))
             {

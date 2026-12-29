@@ -4,17 +4,37 @@ using Architecte.Core.Math;
 
 namespace Architecte.Core.Layout
 {
+    /// <summary>Which lot edge a street entry sits on.</summary>
+    public enum EntrySide : byte { None = 0, Front = 1, Back = 2, Left = 3, Right = 4 }
+
+    /// <summary>How a 4-connected group of Road cells reaches a street (see <see cref="SiteLanes.AccessOf"/>).</summary>
+    public enum SiteAccess : byte
+    {
+        /// <summary>Touches no lot edge: no way out, no lanes (validator error).</summary>
+        None = 0,
+        /// <summary>Touches the front row: connects to the zoning street only.</summary>
+        Front = 1,
+        /// <summary>Touches the back edge and/or a side edge but not the front row: connects to a road behind or
+        /// beside the lot when one exists in game (rear access). Whether one exists is only known once placed.</summary>
+        Rear = 2,
+    }
+
     /// <summary>A node of the site lane graph (lot space, y = 0).</summary>
     public readonly struct SiteNode
     {
-        /// <summary>Stable id: a road cell centre uses its cell index (z * Width + x); a street entry on the front
-        /// edge uses Width * Depth + x.</summary>
+        /// <summary>Stable id: a road cell centre uses its cell index (z * Width + x). Street entries (N = Width *
+        /// Depth): front edge N + x, back edge N + Width + x, left edge N + 2 * Width + z, right edge
+        /// N + 2 * Width + Depth + z.</summary>
         public readonly int Id;
         public readonly Vec3 Position;
-        /// <summary>True for the node on the front lot edge (z = 0) where the driveway meets the street.</summary>
+        /// <summary>True for a node on a lot edge where the driveway meets a street (dead end in the lane graph:
+        /// in game it attaches itself to a road within reach, see the mod's SiteLaneBuilder).</summary>
         public readonly bool IsStreetEntry;
-        public SiteNode(int id, Vec3 position, bool isStreetEntry) { Id = id; Position = position; IsStreetEntry = isStreetEntry; }
-        public override string ToString() => $"{(IsStreetEntry ? "entry" : "node")} {Id} {Position}";
+        /// <summary>The lot edge of a street entry (<see cref="EntrySide.None"/> for cell centre nodes).</summary>
+        public readonly EntrySide Side;
+        public SiteNode(int id, Vec3 position, bool isStreetEntry) : this(id, position, isStreetEntry ? EntrySide.Front : EntrySide.None) { }
+        public SiteNode(int id, Vec3 position, EntrySide side) { Id = id; Position = position; IsStreetEntry = side != EntrySide.None; Side = side; }
+        public override string ToString() => $"{(IsStreetEntry ? Side + " entry" : "node")} {Id} {Position}";
     }
 
     /// <summary>A straight two-way drive lane between two nodes (cell centre to cell centre, or front edge to the
@@ -33,6 +53,9 @@ namespace Architecte.Core.Layout
     {
         /// <summary>Cell index of the parking cell and of the road cell it is served from.</summary>
         public readonly int ParkingCell, RoadCell;
+        /// <summary>True when the serving road only reaches the back or a side edge (<see cref="SiteAccess.Rear"/>):
+        /// the spot works in game only if a road runs there.</summary>
+        public readonly bool RearAccess;
         /// <summary>0 or 1: which half of the cell edge.</summary>
         public readonly int Bay;
         /// <summary>Centre of the stall (lot space, y = 0).</summary>
@@ -43,9 +66,9 @@ namespace Architecte.Core.Layout
         /// AisleA -> AisleB (Right(v) = (v.z, -v.x), the game's convention for parking-lane slots).</summary>
         public readonly Vec3 AisleA, AisleB;
 
-        public ParkingSpot(int parkingCell, int roadCell, int bay, Vec3 center, Vec3 facing, Vec3 aisleA, Vec3 aisleB)
+        public ParkingSpot(int parkingCell, int roadCell, int bay, Vec3 center, Vec3 facing, Vec3 aisleA, Vec3 aisleB, bool rearAccess = false)
         {
-            ParkingCell = parkingCell; RoadCell = roadCell; Bay = bay; Center = center; Facing = facing; AisleA = aisleA; AisleB = aisleB;
+            ParkingCell = parkingCell; RoadCell = roadCell; Bay = bay; Center = center; Facing = facing; AisleA = aisleA; AisleB = aisleB; RearAccess = rearAccess;
         }
     }
 
@@ -59,8 +82,9 @@ namespace Architecte.Core.Layout
         public IReadOnlyList<SiteDriveLane> Lanes { get; }
         public IReadOnlyList<ParkingSpot> Spots { get; }
         /// <summary>Per cell (row-major): bit mask of drive connections of a USED road cell, bits in
-        /// <see cref="LayoutGrid"/> order (1 = -x, 2 = +x, 4 = -z (towards the street; set for front-row road
-        /// cells), 8 = +z). 0 for any other cell and for road cells cut off from the street.</summary>
+        /// <see cref="LayoutGrid"/> order (1 = -x, 2 = +x, 4 = -z, 8 = +z), including the
+        /// direction of a street entry on a lot edge (4 for front-access front-row cells; 8 / 1 / 2 for rear-access
+        /// cells on the back / left / right edge). 0 for any other cell and for road groups touching no lot edge.</summary>
         public IReadOnlyList<byte> RoadConnections { get; }
         /// <summary>Per cell: for a served parking cell the direction index (0 -x, 1 +x, 2 -z, 3 +z) of the road it
         /// faces, else -1.</summary>
@@ -69,6 +93,11 @@ namespace Architecte.Core.Layout
         public bool HasLanes => Lanes.Count > 0;
         public int ParkingSpotCount => Spots.Count;
         public int StreetEntryCount { get { var n = 0; foreach (var x in Nodes) if (x.IsStreetEntry) n++; return n; } }
+        /// <summary>Entries on the back or a side edge (rear access).</summary>
+        public int RearEntryCount { get { var n = 0; foreach (var x in Nodes) if (x.IsStreetEntry && x.Side != EntrySide.Front) n++; return n; } }
+        /// <summary>Spots served by a rear-access road (they need a road behind / beside the lot in game).</summary>
+        public int RearAccessSpotCount { get { var n = 0; foreach (var x in Spots) if (x.RearAccess) n++; return n; } }
+        public bool HasRearAccess => RearEntryCount > 0;
 
         internal SitePlan(IReadOnlyList<SiteNode> nodes, IReadOnlyList<SiteDriveLane> lanes, IReadOnlyList<ParkingSpot> spots, IReadOnlyList<byte> roads, IReadOnlyList<sbyte> facing)
         {
@@ -80,8 +109,13 @@ namespace Architecte.Core.Layout
     /// Z from the street at z = 0, metres, y = 0). Pure and deterministic (fixed iteration order, no hashing).
     /// <para>Rules (Citystate-Metropolis style, original implementation):</para>
     /// <list type="bullet">
-    /// <item>Only road groups that touch the front row are used (the others are validator errors and get no lanes,
-    /// so nothing in game is ever an unreachable island).</item>
+    /// <item>A road group that touches the front row connects to the zoning street there, and only there (front
+    /// access): a group reaching both the front and the back gets no rear entry, so the lot never becomes a
+    /// cut-through between two streets.</item>
+    /// <item>A road group that does not touch the front row but touches the back edge or a side edge gets a street
+    /// entry on each such edge cell (rear access: back-row cells on the back edge, first/last column cells on the
+    /// left/right edge). In game the entry attaches to a road there if one exists; otherwise the mod makes its
+    /// parking decorative. A group touching no edge is a validator error and gets no lanes.</item>
     /// <item>Every used road cell has a node at its centre; 4-adjacent used road cells are joined by a straight
     /// two-way lane between their centres (corners and T-junctions meet at the shared centre node). Each front-row
     /// road cell gets a lane from a street-entry node on the front edge (x + 0.5) * 8, z = 0 to its centre.</item>
@@ -102,12 +136,24 @@ namespace Architecte.Core.Layout
             int w = layout.Width, d = layout.Depth, n = w * d;
             if (layout.Count(CellFunction.Road) == 0) return SitePlan.Empty;
 
-            // Used road cells = road groups touching the front row; network distance from the street (BFS).
+            // Road groups and their access; used cells = groups with front or rear access. Network distance from
+            // the group's entries (multi-source BFS from its edge cells).
+            var access = new SiteAccess[n];
             var dist = new int[n];
             for (var i = 0; i < n; i++) dist[i] = -1;
             var queue = new Queue<int>();
-            for (var x = 0; x < w; x++)
-                if (layout[x, 0] == CellFunction.Road) { dist[x] = 0; queue.Enqueue(x); }
+            foreach (var group in LayoutGrid.Components(layout, c => c == CellFunction.Road))
+            {
+                var a = AccessOf(layout, group);
+                if (a == SiteAccess.None) continue;
+                foreach (var i in group)
+                {
+                    access[i] = a;
+                    if (Entries(layout, i, a) == 0) continue;
+                    dist[i] = 0;
+                    queue.Enqueue(i);
+                }
+            }
             while (queue.Count > 0)
             {
                 var i = queue.Dequeue();
@@ -131,12 +177,14 @@ namespace Architecte.Core.Layout
                 if (dist[i] < 0) continue;
                 int x = i % w, z = i / w;
                 var c = Center(x, z);
-                if (z == 0)
+                var mask = Entries(layout, i, access[i]);
+                for (var k = 0; k < 4; k++)
                 {
-                    var entry = new SiteNode(n + x, new Vec3(c.X, 0f, 0f), true);
+                    if ((mask & (1 << k)) == 0) continue;
+                    var entry = new SiteNode(EntryId(w, d, x, z, k), EdgePoint(w, d, x, z, k), SideOf(k));
                     nodes.Add(entry);
                     lanes.Add(new SiteDriveLane(entry.Id, i, entry.Position, c));
-                    roads[i] |= 4;
+                    roads[i] |= (byte)(1 << k);
                 }
                 nodes.Add(new SiteNode(i, c, false));
                 for (var k = 0; k < 4; k++)
@@ -171,7 +219,7 @@ namespace Architecte.Core.Layout
                 }
                 if (best < 0) continue;
                 facing[i] = (sbyte)best;
-                AddBays(spots, i, bestRoad, x, z, best);
+                AddBays(spots, i, bestRoad, x, z, best, access[bestRoad] == SiteAccess.Rear);
             }
             return new SitePlan(nodes, lanes, spots, roads, facing);
         }
@@ -181,7 +229,64 @@ namespace Architecte.Core.Layout
         /// <summary>Unit vector of LayoutGrid direction k (0 -x, 1 +x, 2 -z, 3 +z).</summary>
         public static Vec3 Direction(int k) => new Vec3(LayoutGrid.Dx[k], 0f, LayoutGrid.Dz[k]);
 
-        private static void AddBays(List<ParkingSpot> spots, int cell, int roadCell, int x, int z, int k)
+        /// <summary>Access of one 4-connected Road group (cell indices): Front if a cell is in the front row, else
+        /// Rear if a cell lies on the back edge or a side edge, else None. Shared by the validator.</summary>
+        public static SiteAccess AccessOf(LotLayout layout, IEnumerable<int> group)
+        {
+            int w = layout.Width, d = layout.Depth;
+            var rear = false;
+            foreach (var i in group)
+            {
+                int x = i % w, z = i / w;
+                if (z == 0) return SiteAccess.Front;
+                if (z == d - 1 || x == 0 || x == w - 1) rear = true;
+            }
+            return rear ? SiteAccess.Rear : SiteAccess.None;
+        }
+
+        /// <summary>Street entry directions of road cell i (bits in LayoutGrid order: 1 -x/left edge, 2 +x/right
+        /// edge, 4 -z/front edge, 8 +z/back edge) for a group with the given access.</summary>
+        private static int Entries(LotLayout layout, int i, SiteAccess a)
+        {
+            int w = layout.Width, d = layout.Depth, x = i % w, z = i / w;
+            if (a == SiteAccess.Front) return z == 0 ? 4 : 0;
+            if (a != SiteAccess.Rear) return 0;
+            var m = 0;
+            if (z == d - 1) m |= 8;
+            if (x == 0) m |= 1;
+            if (x == w - 1) m |= 2;
+            return m;
+        }
+
+        private static EntrySide SideOf(int k) => k == 0 ? EntrySide.Left : k == 1 ? EntrySide.Right : k == 2 ? EntrySide.Front : EntrySide.Back;
+
+        private static int EntryId(int w, int d, int x, int z, int k)
+        {
+            var n = w * d;
+            switch (k)
+            {
+                case 2: return n + x;
+                case 3: return n + w + x;
+                case 0: return n + 2 * w + z;
+                default: return n + 2 * w + d + z;
+            }
+        }
+
+        /// <summary>Middle of the lot-edge side k of cell (x, z).</summary>
+        private static Vec3 EdgePoint(int w, int d, int x, int z, int k)
+        {
+            const float s = LotLayout.CellSize;
+            var c = Center(x, z);
+            switch (k)
+            {
+                case 2: return new Vec3(c.X, 0f, 0f);
+                case 3: return new Vec3(c.X, 0f, d * s);
+                case 0: return new Vec3(0f, 0f, c.Z);
+                default: return new Vec3(w * s, 0f, c.Z);
+            }
+        }
+
+        private static void AddBays(List<ParkingSpot> spots, int cell, int roadCell, int x, int z, int k, bool rear)
         {
             const float s = LotLayout.CellSize;
             var face = Direction(k);           // towards the road
@@ -195,7 +300,7 @@ namespace Architecte.Core.Layout
                 var a = edgeMid + t * (-s * 0.5f + b * BayWidth);
                 var e = a + t * BayWidth;
                 var mid = (a + e) * 0.5f;
-                spots.Add(new ParkingSpot(cell, roadCell, b, mid + into * (StallDepth * 0.5f), face, a, e));
+                spots.Add(new ParkingSpot(cell, roadCell, b, mid + into * (StallDepth * 0.5f), face, a, e, rear));
             }
         }
     }

@@ -47,10 +47,25 @@ namespace Architecte.Core.Tests.Layout
         }
         [Fact] public void RoadToTheStreetWithParkingBeside_IsFine() => Assert.Empty(Kinds("1173/1173"));
         [Fact] public void RoadOnly_IsFine() => Assert.Empty(Kinds("17/15"));
-        [Fact] public void RoadNotReachingTheFront_IsError()
+        [Fact] public void RoadReachingNoLotEdge_IsError()
+        {
+            var issues = LayoutValidator.Validate(L("11111/17371/11111"));
+            Assert.Contains(issues, i => i.Kind == LayoutIssueKind.RoadNotConnected && i.Severity == LayoutIssueSeverity.Error && i.CellZ == 1);
+        }
+        [Fact] public void RoadReachingOnlyTheBack_IsRearAccessWarning()
         {
             var issues = LayoutValidator.Validate(L("111/737"));
-            Assert.Contains(issues, i => i.Kind == LayoutIssueKind.RoadNotConnected && i.Severity == LayoutIssueSeverity.Error && i.CellZ == 1);
+            Assert.DoesNotContain(issues, i => i.Kind == LayoutIssueKind.RoadNotConnected);
+            Assert.Contains(issues, i => i.Kind == LayoutIssueKind.RoadRearAccess && i.Severity == LayoutIssueSeverity.Warning && i.CellZ == 1);
+            Assert.False(LayoutValidator.HasErrors(issues));
+        }
+        [Fact] public void RoadReachingFrontAndBack_HasNoRearAccessWarning() => Assert.DoesNotContain(LayoutIssueKind.RoadRearAccess, Kinds("17/17/17"));
+        [Fact] public void RearLotFromTheReport_OnlyFlagsTheUnservedParkingCorner()
+        {
+            var issues = LayoutValidator.Validate(L("11111/44111/54111/33333/77773/73333"));
+            Assert.Contains(issues, i => i.Kind == LayoutIssueKind.RoadRearAccess);
+            Assert.DoesNotContain(issues, i => i.Kind == LayoutIssueKind.RoadNotConnected);
+            Assert.Contains(issues, i => i.Kind == LayoutIssueKind.ParkingNotAdjacentToRoad); // (4,3)/(4,5) touch no road
             Assert.DoesNotContain(issues, i => i.Kind == LayoutIssueKind.ParkingUnreachable); // replaced by the road rules
         }
         [Fact] public void ParkingNotTouchingRoad_IsError_OncePerGroup()
