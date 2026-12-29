@@ -26,7 +26,12 @@ namespace Architecte.Mod.Prefabs
     /// Street lamps follow the zone (LightpolePark for residential, Commercial, Industrial).</item>
     /// <item>Rooftop vents with no named match fall back to the props vanilla growables most often put on roofs.</item>
     /// </list>
-    /// Everything chosen, and the most-used vanilla sub-objects, are logged ("[Architecte] Props: ...").</summary>
+    /// Everything chosen, and the most-used vanilla sub-objects, are logged ("[Architecte] Props: ...").
+    ///
+    /// Decorative copies: candidates that are pedestrian spawn locations (ActivityLocation: benches, swings,
+    /// playground sets, picnic tables ...) also get an "Architecte_Deco_&lt;name&gt;" copy without the activity /
+    /// spawn-location components (same meshes, so no extra VRAM). Props deep in the lot use it, see
+    /// <see cref="Architecte.Core.Props.PropAccess"/> for why (vanilla "no pedestrian access" icons).</summary>
     public static class PropCatalog
     {
         private sealed class Rule
@@ -82,6 +87,11 @@ namespace Architecte.Mod.Prefabs
         private static readonly Dictionary<string, List<StaticObjectPrefab>> s_Cache = new Dictionary<string, List<StaticObjectPrefab>>(StringComparer.Ordinal);
         private static readonly Dictionary<string, PropKind> s_KindByName = new Dictionary<string, PropKind>(StringComparer.Ordinal);
 
+        public const string DecoPrefix = "Architecte_Deco_";
+        /// <summary>vanilla prefab -> its decorative copy. Kept across Read calls: a prefab can only be added to the
+        /// PrefabSystem once.</summary>
+        private static readonly Dictionary<StaticObjectPrefab, StaticObjectPrefab> s_Deco = new Dictionary<StaticObjectPrefab, StaticObjectPrefab>();
+
         public static bool Ready { get; private set; }
         /// <summary>Set at boot from the settings ("Generate props"); off = no ObjectSubObjects on our prefabs.</summary>
         public static bool Enabled = true;
@@ -97,7 +107,12 @@ namespace Architecte.Mod.Prefabs
         }
 
         /// <summary>The kind a prefab name was chosen for (autotest reporting), if any.</summary>
-        public static bool TryKindOf(string prefabName, out PropKind kind) => s_KindByName.TryGetValue(prefabName ?? "", out kind);
+        public static bool TryKindOf(string prefabName, out PropKind kind)
+        {
+            var n = prefabName ?? "";
+            if (n.StartsWith(DecoPrefix, StringComparison.Ordinal)) n = n.Substring(DecoPrefix.Length);
+            return s_KindByName.TryGetValue(n, out kind);
+        }
 
         public static void Read(EntityManager em, PrefabSystem prefabSystem)
         {
@@ -165,6 +180,7 @@ namespace Architecte.Mod.Prefabs
                 kv.Value.Sort((a, b) => b.Used != a.Used ? b.Used.CompareTo(a.Used) : string.CompareOrdinal(a.Name, b.Name));
                 foreach (var c in kv.Value.Take(MaxVariants * 3)) if (!s_KindByName.ContainsKey(c.Name)) s_KindByName[c.Name] = kv.Key;
             }
+            var decoLog = MakeDecorativeCopies(prefabSystem);
             Ready = true;
             var missing = Enum.GetValues(typeof(PropKind)).Cast<PropKind>().Where(k => !s_ByKind.ContainsKey(k)).ToList();
             Summary = $"{s_ByKind.Count}/{PropKinds.Count} kinds mapped" + (missing.Count > 0 ? $", none for: {string.Join(", ", missing)}" : "");
@@ -182,9 +198,58 @@ namespace Architecte.Mod.Prefabs
                     sb.Append($"\n    {k}: {list.Count} candidate(s): ");
                     sb.Append(string.Join(", ", list.Take(10).Select(c => $"{c.Name} (used {c.Used}, EU {c.UsedEU}, NA {c.UsedNA}, size {(c.Extent > 0 ? c.Extent.ToString("0.0") + " m" : "?")})")));
                 }
+                sb.Append("\n    decorative copies (activity props deep in the lot): ").Append(decoLog);
                 Mod.Log.Info(sb.ToString());
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Props: logging the mapping failed"); }
+        }
+
+        /// <summary>True when placing the prefab makes a pedestrian spawn location (or brings its own pedestrian
+        /// lanes), i.e. ConnectionWarningSystem wants it connected to a sidewalk.</summary>
+        public static bool NeedsPedestrianAccess(StaticObjectPrefab p)
+        {
+            if (p == null) return false;
+            if (p.Has<Game.Prefabs.ActivityLocation>() || p.Has<Game.Prefabs.SpawnLocation>()) return true;
+            return p.TryGet<ObjectSubLanes>(out var sl) && sl.m_SubLanes != null && sl.m_SubLanes.Any(IsPedestrianLane);
+        }
+
+        private static bool IsPedestrianLane(ObjectSubLaneInfo l) =>
+            l?.m_LanePrefab != null && (l.m_LanePrefab.Has<Game.Prefabs.PedestrianLane>() || l.m_LanePrefab.Has<Game.Prefabs.ConnectionLane>());
+
+        /// <summary>The prop as pure decoration: its decorative copy when it needs pedestrian access (and the copy
+        /// exists), otherwise the prefab itself.</summary>
+        public static StaticObjectPrefab Decorative(StaticObjectPrefab p)
+            => p != null && s_Deco.TryGetValue(p, out var d) && d != null ? d : p;
+
+        private static string MakeDecorativeCopies(PrefabSystem prefabSystem)
+        {
+            var failed = new List<string>();
+            foreach (var c in s_ByKind.Values.SelectMany(l => l))
+            {
+                var p = c.Prefab;
+                if (s_Deco.ContainsKey(p) || !NeedsPedestrianAccess(p)) continue;
+                StaticObjectPrefab copy = null;
+                try
+                {
+                    copy = (StaticObjectPrefab)p.Clone(DecoPrefix + p.name);
+                    copy.Remove<Game.Prefabs.ActivityLocation>();
+                    copy.Remove<Game.Prefabs.SpawnLocation>();
+                    copy.Remove<ObsoleteIdentifiers>(); // they belong to the vanilla prefab (duplicate IDs otherwise)
+                    copy.Remove<UIObject>();            // never offered in any menu
+                    if (copy.TryGet<ObjectSubLanes>(out var sl) && sl.m_SubLanes != null && sl.m_SubLanes.Any(IsPedestrianLane))
+                    {
+                        var rest = sl.m_SubLanes.Where(l => !IsPedestrianLane(l)).ToArray();
+                        if (rest.Length == 0) copy.Remove<ObjectSubLanes>(); else sl.m_SubLanes = rest;
+                    }
+                    if (!prefabSystem.AddPrefab(copy)) copy = null;
+                }
+                catch (Exception e) { Mod.Log.Warn(e, $"[Architecte] Props: decorative copy of '{p.name}' failed; it stays usable everywhere"); copy = null; }
+                s_Deco[p] = copy; // null = tried and failed: Decorative() falls back to the vanilla prefab
+                if (copy == null) failed.Add(p.name);
+            }
+            var done = s_Deco.Where(kv => kv.Value != null).Select(kv => kv.Key.name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            return done.Count == 0 && failed.Count == 0 ? "none needed"
+                : $"{done.Count}: {string.Join(", ", done)}" + (failed.Count > 0 ? $"; FAILED: {string.Join(", ", failed)}" : "");
         }
 
         private static Candidate MakeCandidate(StaticObjectPrefab p, Dictionary<ObjectPrefab, int[]> used)
