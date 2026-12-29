@@ -90,10 +90,8 @@ namespace Architecte.Mod
 
             updateSystem.UpdateBefore<ArchitectePrefabSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateBefore<ArchitecteLevelupRemapSystem, BuildingConstructionSystem>(SystemUpdatePhase.GameSimulation);
-            // Build in city (place-only designs + lot tool): see Systems/Placement.
+            // Placement (plot builds, spawn gate, lot orders): see Systems/Placement.
             updateSystem.UpdateAfter<Architecte.Mod.Systems.Placement.ArchitecteSpawnGateSystem, BuildingInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
-            updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityToolSystem>(SystemUpdatePhase.ToolUpdate);
-            updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateBefore<Architecte.Mod.Systems.Placement.LotSpawnSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
             updateSystem.UpdateBefore<DesignMigrationSystem, Architecte.Mod.Systems.Placement.LotSpawnSystem>(SystemUpdatePhase.MainLoop); // rebuilds copies orphaned by a zone change
             updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);

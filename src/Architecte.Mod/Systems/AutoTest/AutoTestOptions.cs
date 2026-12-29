@@ -52,34 +52,15 @@ namespace Architecte.Mod.Systems.AutoTest
         public bool RearRoadFirst;
         /// <summary>Run the LotTestSystem checks on the zoned road (no lottest.json needed). Implies roads.</summary>
         public bool LotTest;
-        /// <summary>Exercise the Build-in-city tool end to end on the zoned road. Implies roads.</summary>
-        public bool BuildTool;
-        /// <summary>Design for the lot test / build tool (variant DesignId or config id); null = first place-only selected design, else the first selected.</summary>
+        /// <summary>Design for the lot test / protected test (variant DesignId or config id); null = first place-only selected design, else the first selected.</summary>
         public string LotTestDesign;
         public string BuildDesign;
-        /// <summary>Level the build-tool building is forced up to (1 = no level-up).</summary>
-        public int BuildToolLevel = 3;
         /// <summary>Let ZoneSpawnSystem run while the harness unpauses (it then fills the free zoned lots with
         /// random growables). Default false: ZoneSpawnSystem is disabled during the harness's simulation windows.</summary>
         public bool ZoneSpawns;
 
-        /// <summary>The "New building" flow end to end on an UNZONED road: lock a lot with the tool, preset + edit
-        /// the draft, Build (save as new design → runtime registration → wait for the prefab → zone the lot cells
-        /// → spawn), then check zoned cells, the building and that it isn't condemned. Implies roads.</summary>
-        public bool BuildNew;
-        public int BuildNewWidth = 3;
-        public int BuildNewDepth = 4;
-        /// <summary>ZoneKind / Density names for the new design.</summary>
-        public string BuildNewZone = "Residential";
-        public string BuildNewDensity = "Medium";
+        /// <summary>Style of the designs the services run builds.</summary>
         public string BuildNewStyle = "vanilla";
-        /// <summary>"surface" or "underground" (set explicitly on the draft); absent = the zone's default
-        /// (core ParkingModes.DefaultFor). Run once with each to exercise surface lots and the basement garage.</summary>
-        public string BuildNewParking = "";
-        /// <summary>"Zone/Density" (e.g. "Residential/Medium"): while the new building is still a construction site,
-        /// save its design with this zone (the library editor's Save) and check that the placed copy is rebuilt on the
-        /// new zone's prefab (Systems.DesignMigrationSystem). "" = skip.</summary>
-        public string BuildNewRezone = "";
 
         // ---- populated-city parking test (AutoTestSystem.Parking.cs)
         /// <summary>Name of an existing save to load instead of a new map (display name or asset name). It is only
@@ -98,16 +79,6 @@ namespace Architecte.Mod.Systems.AutoTest
         public int ParkingSpeed = 3;
         /// <summary>At most this many designs (one zone variant each) are placed.</summary>
         public int ParkingMax = 6;
-
-        // ---- UI tour (AutoTestSystem.UiTour.cs)
-        /// <summary>Walk the panel through the whole user flow on a new map, one still UI state per step, for an
-        /// external screen capture (the UI stays visible). Excludes the other modes (and "loadSave").</summary>
-        public bool UiTour;
-        /// <summary>Minimum seconds between a step's state change and its ready file (the camera must also have
-        /// been still for at least 1 s, and the step's own readiness reached).</summary>
-        public float UiTourHoldSeconds = 4f;
-        /// <summary>Seconds to wait for uitour_ack.txt before going on anyway.</summary>
-        public float UiTourAckTimeout = 30f;
 
         // ---- prefab dump (AutoTestPrefabDump / AutoTestSystem.Dump.cs)
         /// <summary>"dumpPrefabsByComponent": true (default list) or ["PoliceStation", ...]: index of every prefab with
@@ -138,9 +109,6 @@ namespace Architecte.Mod.Systems.AutoTest
         public bool ServicesControls = true;
         /// <summary>Vanilla producer for the controls (small lot, low-voltage marker); WindTurbine03 = 3x3.</summary>
         public string ServicesControlPrefab = "WindTurbine03";
-        /// <summary>uiTour: also the city service steps (police menu with the Architecte tile, the tile's preset
-        /// designer, the built police station with its inspector).</summary>
-        public bool UiTourServices = true;
 
         // ---- services in a populated city ("loadSave" + "services", AutoTestSystem.ServicesCity.cs)
         /// <summary>Real minutes the simulation runs after the stations are placed (like parkingMinutes; one in-game
@@ -221,7 +189,7 @@ namespace Architecte.Mod.Systems.AutoTest
         public string PlotEditStyle = "", PlotEditZone = "";
         public int PlotEditMinFloors, PlotEditMaxFloors;
 
-        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services || Protected;
+        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || Services || Protected;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
         public static bool WantsSiteLanes()
@@ -285,19 +253,10 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.RearRoad = Bool(root, "rearRoad", o.RearRoad);
                 o.RearRoadFirst = Bool(root, "rearRoadFirst", o.RearRoadFirst);
                 o.LotTest = Bool(root, "lotTest", o.LotTest);
-                o.BuildTool = Bool(root, "buildTool", o.BuildTool);
                 o.LotTestDesign = Str(root, "lotTestDesign");
                 o.BuildDesign = Str(root, "buildDesign");
-                o.BuildToolLevel = Math.Max(1, Math.Min(5, (int)(Num(root, "buildToolLevel", o.BuildToolLevel) ?? o.BuildToolLevel)));
                 o.ZoneSpawns = Bool(root, "zoneSpawns", o.ZoneSpawns);
-                o.BuildNew = Bool(root, "buildNew", o.BuildNew);
-                o.BuildNewWidth = Math.Max(1, Math.Min(8, (int)(Num(root, "buildNewWidth", o.BuildNewWidth) ?? o.BuildNewWidth)));
-                o.BuildNewDepth = Math.Max(1, Math.Min(6, (int)(Num(root, "buildNewDepth", o.BuildNewDepth) ?? o.BuildNewDepth)));
-                o.BuildNewZone = Str(root, "buildNewZone") ?? o.BuildNewZone;
-                o.BuildNewDensity = Str(root, "buildNewDensity") ?? o.BuildNewDensity;
                 o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
-                o.BuildNewParking = Str(root, "buildNewParking") ?? o.BuildNewParking;
-                o.BuildNewRezone = Str(root, "buildNewRezone") ?? o.BuildNewRezone;
                 o.LoadSave = Str(root, "loadSave");
                 o.SaveAs = Str(root, "saveAs") ?? "";
                 o.MigrationDesign = Str(root, "migrationDesign") ?? "";
@@ -347,10 +306,6 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ProtectedDesign = Str(root, "protectedDesign");
                 o.ProtectedLevel = Math.Max(1, Math.Min(5, (int)(Num(root, "protectedLevel", o.ProtectedLevel) ?? o.ProtectedLevel)));
                 o.ProtectedHoldSeconds = Math.Max(0f, Num(root, "protectedHoldSeconds", o.ProtectedHoldSeconds) ?? o.ProtectedHoldSeconds);
-                o.UiTour = Bool(root, "uiTour", o.UiTour);
-                o.UiTourServices = Bool(root, "uiTourServices", o.UiTourServices);
-                o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
-                o.UiTourAckTimeout = Math.Max(0f, Num(root, "uiTourAckTimeout", o.UiTourAckTimeout) ?? o.UiTourAckTimeout);
                 o.ParkingMinutes = Math.Max(0f, Num(root, "parkingMinutes", o.ParkingMinutes) ?? o.ParkingMinutes);
                 o.ParkingSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "parkingSpeed", o.ParkingSpeed) ?? o.ParkingSpeed)));
                 o.ParkingMax = Math.Max(1, (int)(Num(root, "parkingMax", o.ParkingMax) ?? o.ParkingMax));
@@ -370,12 +325,11 @@ namespace Architecte.Mod.Systems.AutoTest
             $"enabled={Enabled} map={(Map ?? "<first vanilla>")} designs={(Designs == null || Designs.Count == 0 ? "<all>" : string.Join(",", Designs))} " +
             $"levels=[{string.Join(",", Levels)}] quitWhenDone={QuitWhenDone} saveLoadTest={SaveLoadTest} timeOfDay={(TimeOfDay?.ToString() ?? "-")} " +
             $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
-            $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} buildTool={BuildTool} lotTestDesign={LotTestDesign ?? "<auto>"} " +
-            $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
-            $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}{(string.IsNullOrEmpty(BuildNewRezone) ? "" : " rezone->" + BuildNewRezone)}) " +
+            $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} lotTestDesign={LotTestDesign ?? "<auto>"} " +
+            $"buildDesign={BuildDesign ?? "<auto>"} zoneSpawns={ZoneSpawns} serviceStyle={BuildNewStyle} " +
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
-            $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
+            $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) " +
             $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
             $"showcase={Showcase} ([{string.Join(", ", ShowcaseItems)}], {ShowcaseMinutes} min, dusk {ShowcaseDuskHour?.ToString() ?? "-"}, gap {ShowcaseGap} m) plotEdit=({PlotEditStyle},{PlotEditZone},{PlotEditMinFloors}-{PlotEditMaxFloors}) " +
             $"loadSave={(LoadSave ?? "-")} saveAs={(string.IsNullOrEmpty(SaveAs) ? "-" : SaveAs)} migrationDesign={(string.IsNullOrEmpty(MigrationDesign) ? "-" : MigrationDesign)} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +

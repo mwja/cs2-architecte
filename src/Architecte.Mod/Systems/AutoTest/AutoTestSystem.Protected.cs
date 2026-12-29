@@ -361,8 +361,7 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             AutoTestCapture.SetUIVisible(true);
             m_RenderingSystem.hideOverlay = false;
-            // The inspector only shows with the default tool and our panel closed (the build tool test leaves both).
-            try { World.GetOrCreateSystemManaged<BuildInCityToolSystem>().Deactivate(); } catch (Exception e) { AutoTestResult.Warn("protected: tool deactivate: " + e.Message); }
+            // The inspector only shows with the default tool and our panel closed.
             World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
             var ts = World.GetOrCreateSystemManaged<ToolSystem>();
             ts.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>();
@@ -375,7 +374,7 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 var ts = World.GetOrCreateSystemManaged<ToolSystem>();
                 if (ts.selected != Entity.Null) ts.selected = Entity.Null;
-                if (!m_Options.UiTour) { AutoTestCapture.SetUIVisible(false); m_RenderingSystem.hideOverlay = true; }
+                AutoTestCapture.SetUIVisible(false); m_RenderingSystem.hideOverlay = true;
             }
             catch (Exception e) { AutoTestResult.Warn("protected: UI reset failed: " + e.Message); }
         }

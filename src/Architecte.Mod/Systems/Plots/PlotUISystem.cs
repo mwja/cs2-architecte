@@ -46,9 +46,19 @@ namespace Architecte.Mod.Systems.Plots
         public string MessageKey { get; set; } = "";
         public string MessageDetail { get; set; } = "";
         public int MessageSeq { get; set; }
+        /// <summary>Place existing: the library design every plot placed now is built as ("" = plain plots).</summary>
+        public string PlaceId { get; set; } = "";
+        public string PlaceName { get; set; } = "";
+        public string PlaceThumb { get; set; } = "";
+        /// <summary>The picker was opened from a service menu's shortcut tile: new plots start as this service type.</summary>
+        public string ServiceType { get; set; } = "";
     }
 
     /// <summary>Bindings and flow of the lot-first Platter route (group "Architecte"):
+    /// Every way to build goes through plots: the panel's New building opens the same picker ("PlotOpenPicker"), a
+    /// service menu's shortcut tile opens it for that service type, and the panel's Place existing ("PlotPlaceDesign"(id))
+    /// places plots of the design's size with the vanilla object tool, each one built as that design as soon as it is
+    /// placed (<see cref="PlotSystem.BuildExisting"/>; the tool stays on for more copies).
     /// - picker: the Zones-menu tile opens <see cref="PlotPickerToolSystem"/>; "PlotPick"(w*100+d) remembers the size,
     ///   requests its plot prefab, waits until it is initialised and hands over to the vanilla object tool
     ///   (ToolSystem.ActivatePrefabTool), which snaps the plot to the road side and places as many as the player
@@ -94,6 +104,9 @@ namespace Architecte.Mod.Systems.Plots
         private int _messageSeq;
         private string _messageKey = "", _messageDetail = "";
         private string _lastKey = "";
+        private int _seenOpen;
+        private PlotFlow _lastFlow;
+        private string _placeId = "", _placeName = "";
 
         /// <summary>Last picked size (session).</summary>
         public static int2 LastSize => s_LastSize;
@@ -124,6 +137,8 @@ namespace Architecte.Mod.Systems.Plots
             CreateTrigger("PlotBuild", () => Guard(() => BuildEditing()));
             CreateTrigger<string>("PlotBuildDesign", id => Guard(() => BuildDesign(id)));
             CreateTrigger("PlotStopEditing", () => Guard(StopEditing));
+            CreateTrigger("PlotOpenPicker", () => Guard(() => OpenPicker()));
+            CreateTrigger<string>("PlotPlaceDesign", id => Guard(() => PlaceDesign(id)));
             _main.DraftEdited += OnDraftEdited;
             _main.DraftReplaced += OnDraftReplaced;
             _main.PanelClosed += OnPanelClosed;
@@ -141,10 +156,12 @@ namespace Architecte.Mod.Systems.Plots
 
         /// <summary>The picker's click (and the AutoTest's): remember the size, then place plots of it with the vanilla
         /// object tool as soon as the prefab is ready. False for an invalid size.</summary>
-        public bool Pick(int w, int d)
+        public bool Pick(int w, int d) => Pick(w, d, remember: true);
+
+        private bool Pick(int w, int d, bool remember)
         {
             if (!PlotPrefabFactory.IsValidSize(w, d)) { Mod.Log.Warn($"[Architecte] Plot picker: invalid size {w}x{d}"); return false; }
-            s_LastSize = new int2(w, d);
+            if (remember) { s_LastSize = new int2(w, d); ClearPlaceDesign(); }
             _request = new int2(w, d);
             _requestWait = 0;
             PlotPrefabFactory.Request(w, d);
@@ -154,13 +171,63 @@ namespace Architecte.Mod.Systems.Plots
             return true;
         }
 
-        /// <summary>Placing → picker ("Change size").</summary>
+        /// <summary>Placing → picker ("Change size"), for the same kind of plot (service tile kept).</summary>
         public void BackToPicker()
         {
             _request = default;
             _suppressReturn = true; // we switch tools ourselves
-            if (!_picker.Open()) Mod.Log.Warn("[Architecte] Plot picker: the tile isn't registered");
+            ClearPlaceDesign();
+            if (!_picker.Open(keepServiceType: true)) Mod.Log.Warn("[Architecte] Plot picker: the tile isn't registered");
             Publish();
+        }
+
+        /// <summary>The panel's New building: close the panel and open the size picker (a growable plot). False when the
+        /// tile isn't registered.</summary>
+        public bool OpenPicker()
+        {
+            ClearPlaceDesign();
+            _main.SetPanelOpen(false);
+            var ok = _picker.Open();
+            if (!ok) { Message("Plot.Msg.Failed", ""); Mod.Log.Warn("[Architecte] Plot picker: the tile isn't registered"); }
+            Publish();
+            return ok;
+        }
+
+        /// <summary>The panel's Place existing: place plots of the design's size; each placed plot is built as that design
+        /// at once (the vanilla object tool stays on for more copies; Escape / Done ends). Service designs have their own
+        /// placeable prefab: the vanilla object tool places it directly (cost, snapping, relocation, refunds).</summary>
+        public bool PlaceDesign(string configId)
+        {
+            var cfg = Library.DesignLibrary.Instance?.Get(configId);
+            if (cfg == null) { Message("Plot.Msg.Failed", configId ?? ""); Publish(); return false; }
+            if (cfg.IsService)
+            {
+                var prefab = PrefabRegistry.ServiceFor(cfg.Id)?.Levels[0];
+                var ok = prefab != null && _toolSystem.ActivatePrefabTool(prefab);
+                Mod.Log.Info($"[Architecte] Place existing: service design '{cfg.Name}' -> vanilla tool ({(ok ? "active: " + _toolSystem.activeTool?.toolID : prefab == null ? "not registered" : "rejected")})");
+                if (ok) _main.SetPanelOpen(false);
+                else Message("Plot.Msg.Failed", cfg.Name ?? "");
+                Publish();
+                return ok;
+            }
+            if (!PlotPrefabFactory.IsValidSize(cfg.Width, cfg.Depth)) { Message("Plot.Msg.Failed", $"{cfg.Width}×{cfg.Depth}"); Publish(); return false; }
+            _main.SetPanelOpen(false);
+            if (!_picker.Open()) { Message("Plot.Msg.Failed", ""); Publish(); return false; }
+            _placeId = cfg.Id;
+            _placeName = cfg.Name ?? "";
+            Mod.Log.Info($"[Architecte] Place existing: '{cfg.Name}' ({cfg.Id}) as {cfg.Width}x{cfg.Depth} plots");
+            var picked = Pick(cfg.Width, cfg.Depth, remember: false);
+            if (!picked) ClearPlaceDesign();
+            return picked;
+        }
+
+        /// <summary>The design Place existing is placing ("" = none).</summary>
+        public string PlacingDesignId => _placeId;
+
+        private void ClearPlaceDesign()
+        {
+            _placeId = "";
+            _placeName = "";
         }
 
         /// <summary>Closes the picker or ends placing (default tool).</summary>
@@ -168,6 +235,7 @@ namespace Architecte.Mod.Systems.Plots
         {
             _request = default;
             _suppressReturn = true;
+            ClearPlaceDesign();
             if (_toolSystem.activeTool == _picker || IsPlacingPlots(out _))
             {
                 // As Escape in a vanilla menu: clear the toolbar selection (closes the Zones menu) and the tool.
@@ -214,6 +282,20 @@ namespace Architecte.Mod.Systems.Plots
             if (!PlotSystem.OpenInEditor(World, plot)) { Mod.Log.Warn($"[Architecte] Plot {plot.Index}:{plot.Version}: placed but could not open it in the editor"); return true; }
             AutoOpened = plot;
             return true;
+        }
+
+        /// <summary>Place existing: the plot just placed is built as the chosen design (a new order per plot; the panel
+        /// stays closed, the tool stays on).</summary>
+        private void BuildPlacedAsDesign()
+        {
+            var plot = PlotSystem.LastPlaced;
+            if (!PlotSystem.IsLivePlot(EntityManager, plot)) return;
+            var order = PlotSystem.BuildExisting(EntityManager, plot, _placeId, "place-existing");
+            if (order == null) { Message("Plot.Msg.BuildFailed", _placeName); return; }
+            LastOrder = order;
+            var name = order.Name ?? "";
+            order.OnFailed = (o, why) => Message("Plot.Msg.BuildFailed", why);
+            Message("Plot.Msg.Building", name);
         }
 
         /// <summary>The vanilla object tool is active with a plot prefab.</summary>
@@ -333,18 +415,26 @@ namespace Architecte.Mod.Systems.Plots
             ServeRequest();
             var placing = IsPlacingPlots(out var placingSize);
             if (placing) _placingSize = placingSize;
-            // A plot was placed by the plot flow's object tool: stop placing and open it in the editor.
-            if (placing && PlotSystem.PlacedCount != _seenPlaced && OpenPlaced())
+            // A plot was placed by the plot flow's object tool: Place existing builds the design on it and keeps placing;
+            // otherwise stop placing and open it in the editor.
+            if (placing && PlotSystem.PlacedCount != _seenPlaced && _placeId != "") BuildPlacedAsDesign();
+            else if (placing && PlotSystem.PlacedCount != _seenPlaced && OpenPlaced())
             {
                 placing = false;
                 _wasPlacing = false;
             }
             _seenPlaced = PlotSystem.PlacedCount;
             // Escape in the object tool (object tool → default tool) returns to the picker.
-            if (_wasPlacing && !placing && _toolSystem.activeTool == _defaultTool && !_suppressReturn && _request.x <= 0)
+            // Place existing ends instead: the player was placing copies of one design.
+            if (_wasPlacing && !placing && _placeId != "" && _request.x <= 0)
+            {
+                Mod.Log.Info($"[Architecte] Place existing: placing '{_placeName}' ended");
+                ClearPlaceDesign();
+            }
+            else if (_wasPlacing && !placing && _toolSystem.activeTool == _defaultTool && !_suppressReturn && _request.x <= 0)
             {
                 Mod.Log.Info("[Architecte] Plot picker: placing ended with the default tool; back to the size picker");
-                _picker.Open();
+                _picker.Open(keepServiceType: true);
             }
             _wasPlacing = placing;
             _suppressReturn = false;
@@ -356,7 +446,12 @@ namespace Architecte.Mod.Systems.Plots
             // The toolbar remembers the last tile of a category / the last category of a menu and re-selects it when
             // the menu is opened again: forget ours while the picker isn't open (a few frames after it closes).
             if (flow == PlotFlow.Picking || flow == PlotFlow.Preparing) _forgetFrames = 30;
-            else if (_forgetFrames > 0) { _forgetFrames--; ToolbarCleanup.ForgetPlotSelection(World); }
+            else if (_forgetFrames > 0) { _forgetFrames--; ToolbarCleanup.ForgetPlotSelection(World); ToolbarCleanup.ForgetShortcutSelection(World); }
+            // The picker was (re)opened: plots placed from it are growable, or a service of the tile's type.
+            if (_picker.OpenSerial != _seenOpen) { _seenOpen = _picker.OpenSerial; PlotSystem.NextServiceType = _picker.ServiceType; }
+            // The flow ended (picker closed / placing done): later plots are growable again.
+            if (flow == PlotFlow.Closed && _lastFlow != PlotFlow.Closed) PlotSystem.NextServiceType = "";
+            _lastFlow = flow;
 
             if (_pending != null && ++_pendingFrames >= WriteBackFrames) FlushDraft();
             if (PlotSystem.EditingPlot != Entity.Null && !PlotSystem.IsLivePlot(EntityManager, PlotSystem.EditingPlot) && _order == null) PlotSystem.StopEditing();
@@ -389,8 +484,12 @@ namespace Architecte.Mod.Systems.Plots
                 MessageKey = _messageKey,
                 MessageDetail = _messageDetail,
                 MessageSeq = _messageSeq,
+                PlaceId = _placeId,
+                PlaceName = _placeName,
+                PlaceThumb = _placeId == "" ? "" : Assets.DesignThumbnails.CardUrl(_placeId),
+                ServiceType = _picker.IsOpen || Flow == PlotFlow.Placing ? PlotSystem.NextServiceType : "",
             };
-            var key = $"{dto.Flow}|{dto.Width}|{dto.Depth}|{dto.LastWidth}|{dto.LastDepth}|{dto.Placed}|{dto.Editing}|{dto.EditWidth}|{dto.EditDepth}|{dto.Building}|{dto.BuildingName}|{dto.MessageSeq}";
+            var key = $"{dto.Flow}|{dto.Width}|{dto.Depth}|{dto.LastWidth}|{dto.LastDepth}|{dto.Placed}|{dto.Editing}|{dto.EditWidth}|{dto.EditDepth}|{dto.Building}|{dto.BuildingName}|{dto.MessageSeq}|{dto.PlaceId}|{dto.ServiceType}";
             if (key == _lastKey) return;
             _lastKey = key;
             _state.Value = dto;

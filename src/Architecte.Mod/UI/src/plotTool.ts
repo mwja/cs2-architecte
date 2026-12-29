@@ -1,4 +1,4 @@
-// Architecte plots (lot-first Platter route): size picker + plot editor state and triggers.
+// Architecte plots (lot-first Platter route; every way to build goes through them): size picker, placing, plot editor.
 // C# side: src/Architecte.Mod/Systems/Plots/PlotUISystem.cs.
 import { bindValue, trigger } from "cs2/api";
 import mod from "mod.json";
@@ -32,6 +32,12 @@ export interface PlotToolDto {
   MessageKey: string;
   MessageDetail: string;
   MessageSeq: number;
+  /** Place existing: the design every placed plot is built as ("" = plain plots). */
+  PlaceId: string;
+  PlaceName: string;
+  PlaceThumb: string;
+  /** The picker came from a service menu's shortcut tile: new plots start as this service type. */
+  ServiceType: string;
 }
 
 export const EMPTY_PLOT_TOOL: PlotToolDto = {
@@ -51,6 +57,10 @@ export const EMPTY_PLOT_TOOL: PlotToolDto = {
   MessageKey: "",
   MessageDetail: "",
   MessageSeq: 0,
+  PlaceId: "",
+  PlaceName: "",
+  PlaceThumb: "",
+  ServiceType: "",
 };
 
 export const plotTool$ = bindValue<PlotToolDto>(G, "PlotTool", EMPTY_PLOT_TOOL);
@@ -64,3 +74,7 @@ export const plotBuild = () => trigger(G, "PlotBuild");
 /** Builds a library design of the same size on the plot being edited. */
 export const plotBuildDesign = (id: string) => trigger(G, "PlotBuildDesign", id);
 export const plotStopEditing = () => trigger(G, "PlotStopEditing");
+/** The panel's New building: closes the panel and opens the size picker. */
+export const plotOpenPicker = () => trigger(G, "PlotOpenPicker");
+/** The panel's Place existing: places plots of the design's size, each one built as that design. */
+export const plotPlaceDesign = (id: string) => trigger(G, "PlotPlaceDesign", id);

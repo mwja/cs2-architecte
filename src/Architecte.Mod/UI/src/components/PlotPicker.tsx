@@ -1,7 +1,8 @@
 // Plot size picker (Zones menu → Architecte → "Architecte plot"), Platter-like: hover a W × D rectangle growing from
 // the front-left corner (the road is at the bottom), click to pick; the last picked size stays outlined (and named
 // under the size) while hovering. The vanilla placement tool then places a plot of that size and the editor opens
-// for it. While placing, a small card with the size and how to go back.
+// for it. While placing, a small card with the size and how to go back; when the panel's Place existing started it, the
+// card names the design every placed plot is built as.
 // C# side: src/Architecte.Mod/Systems/Plots/PlotUISystem.cs and PlotPickerToolSystem.cs.
 import classNames from "classnames";
 import { useValue } from "cs2/api";
@@ -106,6 +107,7 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
       <Panel className={styles.panel} header={<div className={styles.title}>{t("Plot.PickerTitle")}</div>} onClose={plotClosePicker}>
         <div className={styles.body}>
           <div className={styles.intro}>{t("Plot.PickerIntro")}</div>
+          {s.ServiceType ? <div className={styles.intro}>{t("Plot.ForService", t(`Service.${s.ServiceType}`))}</div> : null}
           <div className={styles.edgeLabel}>{t("Plot.Back")}</div>
           <div className={styles.grid} onMouseLeave={() => setHover(null)}>
             {rows}
@@ -130,23 +132,35 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
 
 const PlacingCard = ({ s }: { s: PlotToolDto }) => {
   const t = useT();
+  const design = !!s.PlaceId;
   return (
     <div className={styles.host}>
-      <Panel className={styles.panel} header={<div className={styles.title}>{t("Plot.PickerTitle")}</div>} onClose={plotClosePicker}>
+      <Panel className={styles.panel} header={<div className={styles.title}>{t(design ? "Place.Title" : "Plot.PickerTitle")}</div>} onClose={plotClosePicker}>
         <div className={styles.placing}>
-          <div className={styles.placingTitle}>{t("Plot.Placing", s.Width, s.Depth, s.Width * 8, s.Depth * 8)}</div>
+          {design ? (
+            <div className={styles.placingDesign}>
+              {s.PlaceThumb ? <img className={styles.placingThumb} src={s.PlaceThumb} /> : null}
+              <div className={styles.placingTitle}>{t("Place.Placing", s.PlaceName || t("NamePlaceholder"), s.Width, s.Depth)}</div>
+            </div>
+          ) : (
+            <div className={styles.placingTitle}>{t("Plot.Placing", s.Width, s.Depth, s.Width * 8, s.Depth * 8)}</div>
+          )}
+          {s.ServiceType && !design ? <div className={styles.placingLine}>{t("Plot.ForService", t(`Service.${s.ServiceType}`))}</div> : null}
           <div className={styles.keys}>
-            <KeyRow k={t("Build.Key.Click")} text={t("Plot.How.Place")} />
+            <KeyRow k={t("Build.Key.Click")} text={t(design ? "Place.How.Click" : "Plot.How.Place")} />
             <KeyRow k={t("Build.Key.Right")} text={t("Plot.How.Rotate")} />
-            <KeyRow k={t("Plot.Key.Esc")} text={t("Plot.How.Back")} />
+            <KeyRow k={t("Plot.Key.Esc")} text={t(design ? "Place.How.Stop" : "Plot.How.Back")} />
           </div>
-          <div className={styles.placingLine}>{t("Plot.How.Design")}</div>
+          <div className={styles.placingLine}>{t(design ? "Place.How.Built" : "Plot.How.Design")}</div>
+          {design && s.MessageKey === "Plot.Msg.BuildFailed" ? <div className={styles.error}>{t(s.MessageKey, s.MessageDetail)}</div> : null}
           <div className={styles.buttons}>
-            <Button variant="flat" className={styles.button} onSelect={plotChangeSize}>
-              {t("Plot.ChangeSize")}
-            </Button>
+            {!design && (
+              <Button variant="flat" className={styles.button} onSelect={plotChangeSize}>
+                {t("Plot.ChangeSize")}
+              </Button>
+            )}
             <Button variant="primary" className={styles.button} onSelect={plotClosePicker}>
-              {t("Plot.Done")}
+              {t(design ? "Place.Done" : "Plot.Done")}
             </Button>
           </div>
         </div>

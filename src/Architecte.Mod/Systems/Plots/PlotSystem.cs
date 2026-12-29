@@ -113,7 +113,12 @@ namespace Architecte.Mod.Systems.Plots
 
         /// <summary>The draft a new plot starts with: exactly its size, the zone / density / style / massing the
         /// player last chose in the panel (<see cref="UI.DraftChoices"/>), auto layout with the current generator
-        /// (v3 randomiser), a random seed and a free default name.</summary>
+        /// (v3 randomiser), a random seed and a free default name; a service design of <see cref="NextServiceType"/>
+        /// when the plot came from a service shortcut tile.</summary>
+        /// <summary>Service type ("" = growable) for the next plots placed: set while the size picker was opened from a
+        /// service menu's shortcut tile (PlotUISystem).</summary>
+        public static string NextServiceType { get; set; } = "";
+
         public static BuildingConfig DefaultDraft(int w, int d)
         {
             var c = new BuildingConfig
@@ -126,6 +131,8 @@ namespace Architecte.Mod.Systems.Plots
                 GeneratorVersion = BuildingConfig.CurrentGeneratorVersion,
             };
             UI.DraftChoices.ApplyTo(c);
+            var service = string.IsNullOrEmpty(NextServiceType) ? null : Architecte.Core.Generation.ServiceTypes.ById(NextServiceType);
+            if (service != null) Architecte.Core.Generation.BuildingProfile.SetServiceType(c, service);
             var names = new List<string>();
             var lib = Library.DesignLibrary.Instance;
             if (lib != null) names.AddRange(lib.Designs.Select(x => x.Name));
@@ -161,9 +168,6 @@ namespace Architecte.Mod.Systems.Plots
             if (!IsLivePlot(em, plot)) return false;
             var draft = DraftOf(em, plot);
             if (draft == null) return false;
-            // The plot editor needs no tool: stop the New building tool if it was picking or editing a lot.
-            var tool = world.GetOrCreateSystemManaged<Placement.BuildInCityToolSystem>();
-            if (tool.Phase == Placement.BuildToolPhase.Picking || tool.Phase == Placement.BuildToolPhase.Editing) tool.Deactivate();
             world.GetOrCreateSystemManaged<UI.ArchitecteUISystem>().OpenDraftEditor(draft); // ends any earlier plot editing
             EditingPlot = plot;
             EditSerial++;

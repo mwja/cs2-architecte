@@ -5,9 +5,8 @@ using Game.Prefabs;
 namespace Architecte.Mod.Prefabs
 {
     /// <summary>The "Architecte plot" tile of the Zones menu's Architecte tab (lot-first Platter route,
-    /// docs/PLATTER_PLAN.md). A shortcut tile, but not for the New building tool: only
-    /// <see cref="Systems.Plots.PlotPickerToolSystem.TrySetPrefab"/> accepts it (BuildInCityToolSystem rejects it), and
-    /// that tool only opens the size picker.</summary>
+    /// docs/PLATTER_PLAN.md). A shortcut tile without a service type:
+    /// <see cref="Systems.Plots.PlotPickerToolSystem.TrySetPrefab"/> accepts it and opens the size picker for a growable plot.</summary>
     public class ArchitectePlotTile : ArchitecteShortcutPrefab
     {
     }

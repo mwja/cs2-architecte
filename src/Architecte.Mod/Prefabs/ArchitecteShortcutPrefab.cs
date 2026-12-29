@@ -8,10 +8,10 @@ using Unity.Entities;
 namespace Architecte.Mod.Prefabs
 {
     /// <summary>A toolbar tile in a vanilla service menu ("Architecte police station" in Police &amp; Administration,
-    /// ...) that opens Architecte's New building tool with that service type preselected, like the shortcut tiles of
-    /// the "Placemaker Parks" mod (docs/SERVICES_DESIGN.md §4). Not an ObjectPrefab, so every vanilla tool's
-    /// TrySetPrefab rejects it; ToolbarUISystem.SelectAsset → ToolSystem.ActivatePrefabTool reaches
-    /// <see cref="Systems.Placement.BuildInCityToolSystem.TrySetPrefab"/>, which accepts it. No meshes, no unlock
+    /// ...) that opens Architecte's plot size picker for that service type, like the shortcut tiles of the "Placemaker
+    /// Parks" mod (docs/SERVICES_DESIGN.md §4): the plots placed from it start as a design of that type. Not an
+    /// ObjectPrefab, so every vanilla tool's TrySetPrefab rejects it; ToolbarUISystem.SelectAsset →
+    /// ToolSystem.ActivatePrefabTool reaches <see cref="Systems.Plots.PlotPickerToolSystem.TrySetPrefab"/>, which accepts it. No meshes, no unlock
     /// requirements (never Locked), no ThemeObject (shown for every theme).</summary>
     public class ArchitecteShortcutPrefab : PrefabBase
     {
@@ -58,7 +58,7 @@ namespace Architecte.Mod.Prefabs
                     s_Tiles.Add(p);
                     var what = PrefabLocale.TypeName(type);
                     PrefabLocale.Set(PrefabLocale.NameKey(p.name), $"Architecte {what}");
-                    PrefabLocale.Set(PrefabLocale.DescriptionKey(p.name), $"Design your own {what} with Architecte: opens the New building tool with this service type selected. Pick a lot along a road, shape the building, then Build.");
+                    PrefabLocale.Set(PrefabLocale.DescriptionKey(p.name), $"Design your own {what} with Architecte: pick a plot size, place the plot along a road, then shape the building in the editor that opens and Build.");
                     lines.Add($"{type.Id}: '{p.name}' in '{group.name}'");
                 }
                 catch (Exception e) { lines.Add($"{type.Id}: FAILED {e.Message}"); }
