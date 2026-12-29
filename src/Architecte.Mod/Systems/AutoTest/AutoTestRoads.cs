@@ -320,7 +320,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
         /// <summary>A free lot of w x d cells on a south block of one of the zone's roads, by the LotPicker rules the
         /// tool uses (whole width zoned with the zone, unoccupied, deep enough) and not reserved by the harness.
-        /// Reserves it plus a gap of <paramref name="gap"/> cells on each side.</summary>
+        /// Reserves it plus a one-cell gap on each side.</summary>
         public static bool TryAllocate(EntityManager em, IEnumerable<RoadPlan> roads, int w, int d, out RoadPlan road, out Entity block, out int x0)
         {
             foreach (var p in roads)
@@ -349,14 +349,14 @@ namespace Architecte.Mod.Systems.AutoTest
         }
 
         /// <summary>A free, fully unzoned w x d site lot on a south block of an unzoned road (EvaluateSite Ok and
-        /// every lot cell zone 0). Reserves it plus a gap of <paramref name="gap"/> cells on each side.</summary>
+        /// every lot cell zone 0). Reserves it plus a gap of <paramref name="gap"/> cells on each side (blocks are ~10 cells, so a wide gap means about one lot per block).</summary>
         public static bool TryAllocateUnzoned(EntityManager em, RoadPlan p, int w, int d, out Entity block, out int x0, int gap = 1)
         {
             foreach (var b in p.SouthBlocks)
             {
                 if (!LotAnalyzer.TryReadGrid(em, b, out _, out var grid)) continue;
                 if (!p.Used.TryGetValue(b, out var used)) p.Used[b] = used = new HashSet<int>();
-                for (var x = gap; x + w + gap - 1 < grid.Width; x++) // keep off the block ends (road ends / junction cells)
+                for (var x = 1; x + w < grid.Width; x++) // keep off the block ends (road ends / junction cells); the gap only spaces lots on one block
                 {
                     var clash = false;
                     for (var i = x; i < x + w && !clash; i++) clash = used.Contains(i);
