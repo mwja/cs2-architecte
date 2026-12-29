@@ -16,6 +16,8 @@ namespace Architecte.Mod.Systems.AutoTest
         private bool m_RearDone;
         private int m_RearEnabledBefore, m_RearDisabledBefore;
         private Entity m_RearBuilding;
+        private float3 m_RearA, m_RearB;
+        private Game.Tools.NetToolSystem.Mode m_RearOldMode;
 
         /// <summary>rearRoadFirst: the rear road over the west end of the first zoned road, 48 m behind its south
         /// edge, built in the same frame as the zoned road (the rows are laid out from the west end).</summary>
@@ -56,13 +58,54 @@ namespace Architecte.Mod.Systems.AutoTest
                 var a = back - right * half; var b = back + right * half;
                 a.y = Game.Simulation.TerrainUtils.SampleHeight(ref hd, a); b.y = Game.Simulation.TerrainUtils.SampleHeight(ref hd, b);
                 m_RearEnabledBefore = SiteNetSystem.GateEnabledLanes; m_RearDisabledBefore = SiteNetSystem.GateDisabledLanes;
+                if (m_Options.RearRoadTool)
+                {
+                    m_RearA = a; m_RearB = b;
+                    var cam = GetCamera();
+                    if (cam != null)
+                    {
+                        var mid = (a + b) * 0.5f;
+                        cam.pivot = new UnityEngine.Vector3(mid.x, mid.y, mid.z);
+                        cam.zoom = 260f;
+                        cam.rotation = new UnityEngine.Vector3(70f, math.degrees(math.atan2(-fwd.x, -fwd.z)), 0f);
+                    }
+                    var roadPrefab = m_PrefabSystem.GetPrefab<PrefabBase>(m_RoadPrefab);
+                    var ok = World.GetOrCreateSystemManaged<Game.Tools.ToolSystem>().ActivatePrefabTool(roadPrefab);
+                    var net = World.GetOrCreateSystemManaged<Game.Tools.NetToolSystem>();
+                    m_RearOldMode = net.mode;
+                    net.mode = Game.Tools.NetToolSystem.Mode.Straight;
+                    AutoTestResult.Info($"rearRoad (net tool): '{roadPrefab?.name}' tool active={ok} ({World.GetOrCreateSystemManaged<Game.Tools.ToolSystem>().activeTool?.toolID}), clicks at ({a.x:0.0},{a.z:0.0}) and ({b.x:0.0},{b.z:0.0})");
+                    return;
+                }
                 AutoTestRoads.CreateCourse(EntityManager, m_RoadPrefab, a, b, 4242);
                 m_SimSpeed = 1f;
                 SimWindow(true); // the gate runs with the building updates; give it a few simulated seconds
                 AutoTestResult.Info($"rearRoad: behind building {first.Building.Index}:{first.Building.Version} '{PrefabName(first.Building)}' ({first.LotWidth}x{first.LotDepth}), road width {width:0.0} m, from ({a.x:0.0},{a.z:0.0}) to ({b.x:0.0},{b.z:0.0}); gate so far: disabled {m_RearDisabledBefore}, re-enabled {m_RearEnabledBefore}");
                 return;
             }
-            if (m_PhaseFrames < 600) return; // edges, lanes, LocalConnect, the gate's next pass
+            if (m_Options.RearRoadTool && !m_Options.RearRoadFirst && m_PhaseFrames <= 260)
+            {
+                // Synthetic mouse: hover A, click, glide to B, click, then the default tool.
+                var f = m_PhaseFrames;
+                if (f < 60) InjectCursor(m_RearA, false);
+                else if (f < 66) InjectCursor(m_RearA, true);
+                else if (f < 90) InjectCursor(m_RearA, false);
+                else if (f < 150) InjectCursor(math.lerp(m_RearA, m_RearB, (f - 90) / 60f), false);
+                else if (f < 180) InjectCursor(m_RearB, false);
+                else if (f < 186) InjectCursor(m_RearB, true);
+                else if (f < 230) InjectCursor(m_RearB, false);
+                else if (f == 240)
+                {
+                    var net = World.GetOrCreateSystemManaged<Game.Tools.NetToolSystem>();
+                    net.mode = m_RearOldMode;
+                    Tools.activeTool = World.GetOrCreateSystemManaged<Game.Tools.DefaultToolSystem>();
+                    m_SimSpeed = 1f;
+                    SimWindow(true);
+                    AutoTestResult.Info($"rearRoad (net tool): done ({CursorDiag()})");
+                }
+                return;
+            }
+            if (m_PhaseFrames < (m_Options.RearRoadTool ? 860 : 600)) return; // edges, lanes, LocalConnect, the gate's next pass
             SimWindow(false);
             var enabled = SiteNetSystem.GateEnabledLanes - m_RearEnabledBefore;
             foreach (var p in m_Rows.SelectMany(r => r.Items).Where(i => i.Ours && i.Building != Entity.Null))

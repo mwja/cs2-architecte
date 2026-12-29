@@ -50,6 +50,9 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>With rearRoad: build that road together with the zoned road, BEFORE the rows are placed (the road
         /// sits 48 m behind the zoned road's south edge, over the first lot's width only).</summary>
         public bool RearRoadFirst;
+        /// <summary>With rearRoad: draw that road with the vanilla net tool (synthetic mouse: two clicks, straight mode),
+        /// the way a player does (Temp preview, then applied), instead of a Permanent creation definition.</summary>
+        public bool RearRoadTool;
         /// <summary>Run the LotTestSystem checks on the zoned road (no lottest.json needed). Implies roads.</summary>
         public bool LotTest;
         /// <summary>Design for the lot test / protected test (variant DesignId or config id); null = first place-only selected design, else the first selected.</summary>
@@ -257,6 +260,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.PlaceOnRoad = Bool(root, "placeOnRoad", o.PlaceOnRoad);
                 o.RearRoad = Bool(root, "rearRoad", o.RearRoad);
                 o.RearRoadFirst = Bool(root, "rearRoadFirst", o.RearRoadFirst);
+                o.RearRoadTool = Bool(root, "rearRoadTool", o.RearRoadTool);
                 o.LotTest = Bool(root, "lotTest", o.LotTest);
                 o.LotTestDesign = Str(root, "lotTestDesign");
                 o.BuildDesign = Str(root, "buildDesign");
