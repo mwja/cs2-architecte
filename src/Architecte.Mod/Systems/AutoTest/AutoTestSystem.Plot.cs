@@ -325,6 +325,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     if (m_PhaseFrames < 60) return;
                     var plots = LivePlots();
+                    if (m_Options.PlotCheckOnly) { PlotCheckSaved(plots); return; }
                     m_Plot = FindLivePlot(m_PlotPlaced.m_Position, 0.5f);
                     if (m_Plot == Entity.Null) { m_Result.Step("plot.reload", false, $"no plot at the placed position after the reload; {plots.Count} plot(s) in the city"); PlotFinish(); return; }
                     var t = EntityManager.GetComponentData<Transform>(m_Plot);
@@ -337,21 +338,34 @@ namespace Architecte.Mod.Systems.AutoTest
                         $"{plots.Count} plot(s) (want 1: the bulldozed one stays gone); {PlotSystem.Describe(EntityManager, m_Plot)}; prefab '{m_PrefabSystem.GetPrefabName(prefab)}' {(real ? "real" : "PLACEHOLDER")}; same transform={same}; " +
                         $"draft id {(id == m_PlotDraftId ? "kept" : $"CHANGED '{m_PlotDraftId}' -> '{id}'")}, draft {(draft == null ? "MISSING" : $"'{draft.Name}' {draft.Zone}/{draft.Density}")}; drafts in the city {PlotDrafts.Count}");
                     if (draft == null) { PlotFinish(); return; }
-                    // Q4: the plot opens in the editor with its draft.
-                    var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
-                    var opened = PlotSystem.OpenInEditor(World, m_Plot);
-                    var cur = ui.CurrentDraft;
-                    m_Result.Step("plot.openInEditor", opened && ui.IsPanelOpen && cur.Name == draft.Name && cur.Width == draft.Width && cur.Depth == draft.Depth && PlotSystem.EditingPlot == m_Plot,
-                        $"OpenInEditor -> {opened}; panel open={ui.IsPanelOpen}; editor draft '{cur.Name}' {cur.Width}x{cur.Depth}; editing plot {PlotSystem.EditingPlot.Index}");
-                    ui.SetPanelOpenForTest(false);
-                    // Build (what the editor's Build button will do for a plot).
-                    m_PlotOrder = PlotSystem.Build(EntityManager, m_Plot, PlotSystem.DraftOf(EntityManager, m_Plot), "autotest-plot", construction: true);
-                    m_Result.Step("plot.buildOrdered", m_PlotOrder != null, m_PlotOrder == null ? "Build refused" : $"design {m_PlotOrder.ConfigId} ordered on the plot");
-                    if (m_PlotOrder == null) { PlotFinish(); return; }
+                    World.GetOrCreateSystemManaged<ToolSystem>().selected = m_Plot; // what clicking the plot does
                     NextPlotStage(1);
                     return;
                 }
-                case 1: // registration → (test-only) protection tag → spawn on the plot
+                case 1: // Q4: the inspector shows the plot section; its button opens the draft in the editor
+                {
+                    var section = World.GetOrCreateSystemManaged<ArchitectePlotInfoSection>();
+                    if (!section.IsVisible && m_PlotStageFrames < 120) return;
+                    if (m_PlotStageFrames < 15) return;
+                    var draft = PlotSystem.DraftOf(EntityManager, m_Plot);
+                    var shown = section.IsVisible && section.Plot == m_Plot;
+                    m_Result.Step("plot.infoSection", shown && section.Width == w && section.DraftName == draft.Name,
+                        $"selected-info section visible={section.IsVisible} plot={section.Plot.Index} {section.Width}x{section.Depth} '{section.DraftName}' after {m_PlotStageFrames} frames");
+                    var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+                    if (shown) section.EditSelected(); // the "Design this plot" button
+                    else PlotSystem.OpenInEditor(World, m_Plot);
+                    var cur = ui.CurrentDraft;
+                    m_Result.Step("plot.openInEditor", ui.IsPanelOpen && cur.Name == draft.Name && cur.Width == draft.Width && cur.Depth == draft.Depth && PlotSystem.EditingPlot == m_Plot,
+                        $"via {(shown ? "the section button" : "PlotSystem.OpenInEditor (section not shown)")}: panel open={ui.IsPanelOpen}; editor draft '{cur.Name}' {cur.Width}x{cur.Depth}; editing plot {PlotSystem.EditingPlot.Index}; selection cleared={World.GetOrCreateSystemManaged<ToolSystem>().selected == Entity.Null}");
+                    ui.SetPanelOpenForTest(false);
+                    // Build (what the editor's Build button will do for a plot).
+                    m_PlotOrder = PlotSystem.Build(EntityManager, m_Plot, draft, "autotest-plot", construction: true);
+                    m_Result.Step("plot.buildOrdered", m_PlotOrder != null, m_PlotOrder == null ? "Build refused" : $"design {m_PlotOrder.ConfigId} ordered on the plot");
+                    if (m_PlotOrder == null) { PlotFinish(); return; }
+                    NextPlotStage(2);
+                    return;
+                }
+                case 2: // registration → (test-only) protection tag → spawn on the plot
                 {
                     TagPlotDesignForTest(m_PlotOrder.ConfigId);
                     if (m_PlotOrder.Problem != null) { m_Result.Step("plot.built", false, "order failed: " + m_PlotOrder.Problem); PlotFinish(); return; }
@@ -380,10 +394,10 @@ namespace Architecte.Mod.Systems.AutoTest
                     m_SimSpeed = math.pow(2f, math.clamp(m_Options.PlotSpeed, 1, 3) - 1);
                     SimWindow(true);
                     m_PlotRunStart = m_PlotLastLog = Now;
-                    NextPlotStage(2);
+                    NextPlotStage(3);
                     return;
                 }
-                case 2: // simulate
+                case 3: // simulate
                 {
                     if (!EntityManager.Exists(m_PlotBuilding) || EntityManager.HasComponent<Deleted>(m_PlotBuilding))
                     {
@@ -413,6 +427,28 @@ namespace Architecte.Mod.Systems.AutoTest
                     return;
                 }
             }
+        }
+
+        /// <summary>plotCheckOnly: the save written by a plot run, loaded after a restart.</summary>
+        private void PlotCheckSaved(List<Entity> plots)
+        {
+            var lines = new List<string>();
+            var ok = plots.Count > 0;
+            foreach (var p in plots)
+            {
+                var prefab = EntityManager.GetComponentData<PrefabRef>(p).m_Prefab;
+                var real = EntityManager.HasComponent<PrefabData>(prefab) && EntityManager.GetComponentData<PrefabData>(prefab).m_Index >= 0 && EntityManager.HasComponent<ArchitectePlotData>(prefab);
+                var draft = PlotSystem.DraftOf(EntityManager, p);
+                var road = EntityManager.GetComponentData<Building>(p).m_RoadEdge != Entity.Null;
+                ok &= real && draft != null && road;
+                lines.Add($"{PlotSystem.Describe(EntityManager, p)} prefab '{m_PrefabSystem.GetPrefabName(prefab)}' {(real ? "real" : "PLACEHOLDER")} draft {(draft == null ? "MISSING" : $"'{draft.Name}' {draft.Width}x{draft.Depth}")}");
+            }
+            m_Result.Step("plot.afterRestart", ok, $"{plots.Count} plot(s), {PlotPrefabFactory.Count} plot prefab(s) created at boot, {PlotDrafts.Count} draft(s): {string.Join("; ", lines)}");
+            m_Plot = plots.FirstOrDefault();
+            m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "plotRestartShots";
+            m_Reloaded = true; // shots, then Finish (no save)
+            if (m_Plot != Entity.Null) AddBuildingShots("plotrestart", m_Plot);
+            Enter(Phase.Shots);
         }
 
         private string DescribePlotBuilding()

@@ -175,6 +175,9 @@ namespace Architecte.Mod.Systems.AutoTest
         public int PlotWidth = 4, PlotDepth = 4;
         public float PlotMinutes = 3f;
         public int PlotSpeed = 3;
+        /// <summary>With "loadSave" = the plot run's save after a game restart: only check that the saved plot comes
+        /// back with its real prefab (boot list) and its draft. No placement, no build.</summary>
+        public bool PlotCheckOnly;
 
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services || Protected;
 
@@ -271,6 +274,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.PlotWidth = Math.Max(1, Math.Min(16, (int)(Num(root, "plotWidth", o.PlotWidth) ?? o.PlotWidth)));
                 o.PlotDepth = Math.Max(1, Math.Min(12, (int)(Num(root, "plotDepth", o.PlotDepth) ?? o.PlotDepth)));
                 o.PlotMinutes = Math.Max(0f, Num(root, "plotMinutes", o.PlotMinutes) ?? o.PlotMinutes);
+                o.PlotCheckOnly = Bool(root, "plotCheckOnly", o.PlotCheckOnly);
                 o.PlotSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "plotSpeed", o.PlotSpeed) ?? o.PlotSpeed)));
                 o.Stills = Bool(root, "stills", o.Stills);
                 o.StillsZoom = Math.Max(0.3f, Math.Min(4f, Num(root, "stillsZoom", o.StillsZoom) ?? o.StillsZoom));
@@ -308,7 +312,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
-            $"plot={Plot} ({PlotWidth}x{PlotDepth}, {PlotMinutes} min at speed {PlotSpeed}) " +
+            $"plot={Plot} ({PlotWidth}x{PlotDepth}, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 

@@ -90,6 +90,7 @@ namespace Architecte.Mod.Systems.AutoTest
             if (m_PhaseFrames < 300 && !TimedOut(60f)) return; // paused by OnUpdate; let lanes/pathfind data settle
             m_Result.Step("parkSettle", true, $"paused; city buildings={CountBuildings(out _)}");
             if (m_Options.Services) { StartServicesInCity(); return; } // city services instead of parking (ServicesCity.cs)
+            if (m_Options.Plot && m_Options.PlotCheckOnly) { ApplyEnvironment(m_Options.TimeOfDay); NextPlotStage(0); Enter(Phase.PlotAfterReload); return; }
             if (m_Options.Plot) { StartPlot(); return; } // Architecte plot spike (Plot.cs)
             Enter(Phase.ParkPlace);
         }

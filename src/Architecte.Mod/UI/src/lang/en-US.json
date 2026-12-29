@@ -152,6 +152,8 @@
   "Place.How.Stop": "stops placing",
   "Place.CardTooltip": "Place copies of this design.",
   "Info.Title": "Architecte",
+  "Plot.Title": "Architecte plot",
+  "Plot.Edit": "Design this plot",
   "Info.Edit": "Edit design",
   "Info.EditTooltip": "Opens this design in the Architecte library. Saving updates every placed copy.",
   "Info.LotPending": "Lot changed to {0} × {1}: placed copies keep {2} × {3} until the game restarts.",

@@ -92,6 +92,7 @@ namespace Architecte.Mod
             updateSystem.UpdateAt<Architecte.Mod.Systems.UI.ArchitecteUISystem>(SystemUpdatePhase.UIUpdate);
             // "Architecte" section of the selected-info panel; SelectedInfoUISystem updates it (not in the loop).
             updateSystem.World.GetOrCreateSystemManaged<Architecte.Mod.Systems.UI.ArchitecteInfoSection>();
+            updateSystem.World.GetOrCreateSystemManaged<Architecte.Mod.Systems.Plots.ArchitectePlotInfoSection>();
             // In-game visual test harness: inert (disables itself) unless ModsData/Architecte/autotest.json exists.
             // Before ModificationSystem so the object definitions it creates are generated in the same frame.
             updateSystem.UpdateBefore<Architecte.Mod.Systems.AutoTest.AutoTestSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
