@@ -40,6 +40,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private BuildingPrefab m_PlotPrefab;
         private Entity m_PlotPrefabEntity, m_PlotBlock, m_PlotObstacle, m_Plot, m_Plot2, m_PlotBuilding;
         private int m_PlotX0;
+        private bool m_PlotPrefabExisted;
         private Transform m_PlotTarget, m_PlotPreview, m_PlotPlaced;
         private float3 m_PlotCamPivot;
         private float m_PlotCamYaw, m_PlotCamZoom;
@@ -70,22 +71,28 @@ namespace Architecte.Mod.Systems.AutoTest
             int w = m_Options.PlotWidth, d = m_Options.PlotDepth;
             switch (m_PlotStage)
             {
-                case 0: // the prefab, created lazily at runtime
+                case 0: // the prefab, created lazily at runtime (queued, created in the next PrefabUpdate)
                 {
-                    var before = PlotPrefabFactory.Count;
-                    m_PlotPrefab = PlotPrefabFactory.GetOrCreate(m_PrefabSystem, w, d);
-                    m_Result.Step("plot.prefab", m_PlotPrefab != null, m_PlotPrefab == null ? "GetOrCreate returned null" : $"'{m_PlotPrefab.name}' ({(PlotPrefabFactory.Count > before ? "created now" : "existed (boot list)")}); {PlotPrefabFactory.Count} plot prefab(s)");
+                    if (m_PlotStageFrames == 1) m_PlotPrefabExisted = PlotPrefabFactory.Request(w, d) != null;
+                    m_PlotPrefab = PlotPrefabFactory.Request(w, d);
+                    if (m_PlotPrefab == null && m_PlotStageFrames < 120) return;
+                    m_Result.Step("plot.prefab", m_PlotPrefab != null, m_PlotPrefab == null ? "not created after 120 frames" : $"'{m_PlotPrefab.name}' ({(m_PlotPrefabExisted ? "existed (boot list)" : $"created on request after {m_PlotStageFrames} frame(s)")}); {PlotPrefabFactory.Count} plot prefab(s)");
                     if (m_PlotPrefab == null) { PlotFinish(); return; }
                     NextPlotStage(1);
                     return;
                 }
                 case 1: // wait for PrefabInitializeSystem / BuildingInitializeSystem
                 {
-                    if (!m_PrefabSystem.TryGetEntity(m_PlotPrefab, out m_PlotPrefabEntity) || !EntityManager.HasComponent<BuildingData>(m_PlotPrefabEntity)
-                        || !EntityManager.HasComponent<ObjectGeometryData>(m_PlotPrefabEntity) || EntityManager.GetComponentData<ObjectGeometryData>(m_PlotPrefabEntity).m_Size.y <= 0f
-                        || (EntityManager.GetComponentData<PlaceableObjectData>(m_PlotPrefabEntity).m_Flags & PlacementFlags.RoadSide) == 0)
+                    var got = m_PrefabSystem.TryGetEntity(m_PlotPrefab, out m_PlotPrefabEntity);
+                    var hasBd = got && EntityManager.HasComponent<BuildingData>(m_PlotPrefabEntity);
+                    var hasGeo = got && EntityManager.HasComponent<ObjectGeometryData>(m_PlotPrefabEntity);
+                    var sizeY = hasGeo ? EntityManager.GetComponentData<ObjectGeometryData>(m_PlotPrefabEntity).m_Size.y : -1f;
+                    var lotX = hasBd ? EntityManager.GetComponentData<BuildingData>(m_PlotPrefabEntity).m_LotSize.x : -1;
+                    if (!hasBd || !hasGeo || sizeY <= 0f || lotX != w)
                     {
-                        if (m_PlotStageFrames > 600) { m_Result.Step("plot.prefabInit", false, "prefab entity not initialised after 600 frames"); PlotFinish(); }
+                        if (m_PlotStageFrames % 120 == 0) AutoTestResult.Info($"plot: waiting for the prefab entity: got={got} entity={m_PlotPrefabEntity.Index} BuildingData={hasBd} lotX={lotX} geometry={hasGeo} sizeY={sizeY:0.00} " +
+                            $"PlaceableObjectData={(got && EntityManager.HasComponent<PlaceableObjectData>(m_PlotPrefabEntity))} PrefabData={(got && EntityManager.HasComponent<PrefabData>(m_PlotPrefabEntity))}");
+                        if (m_PlotStageFrames > 600) { m_Result.Step("plot.prefabInit", false, $"prefab entity not initialised after 600 frames: got={got} BuildingData={hasBd} lotX={lotX} geometry={hasGeo} sizeY={sizeY:0.00}"); PlotFinish(); }
                         return;
                     }
                     var bd = EntityManager.GetComponentData<BuildingData>(m_PlotPrefabEntity);
@@ -94,7 +101,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var props = EntityManager.HasComponent<BuildingPropertyData>(m_PlotPrefabEntity);
                     var spawnable = EntityManager.HasComponent<SpawnableBuildingData>(m_PlotPrefabEntity);
                     var tagged = PlotPrefabFactory.TryGetSize(EntityManager, m_PlotPrefabEntity, out var size);
-                    var ok = bd.m_LotSize.x == w && bd.m_LotSize.y == d && !props && !spawnable && tagged && size.x == w && size.y == d && (bd.m_Flags & Game.Prefabs.BuildingFlags.CanBeRoadSide) != 0;
+                    var ok = bd.m_LotSize.x == w && bd.m_LotSize.y == d && !props && !spawnable && tagged && size.x == w && size.y == d && (bd.m_Flags & Game.Prefabs.BuildingFlags.CanBeRoadSide) != 0 && (pod.m_Flags & PlacementFlags.RoadSide) != 0;
                     m_Result.Step("plot.prefabInit", ok, $"after {m_PlotStageFrames} frames: lot {bd.m_LotSize.x}x{bd.m_LotSize.y}, BuildingFlags {bd.m_Flags}, PlacementFlags {pod.m_Flags}, cost {pod.m_ConstructionCost}, " +
                         $"geometry {geo.m_Size} flags {geo.m_Flags}; BuildingPropertyData={props} SpawnableBuildingData={spawnable} ArchitectePlotData={(tagged ? $"{size.x}x{size.y}" : "missing")}");
                     NextPlotStage(2);

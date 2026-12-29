@@ -104,6 +104,7 @@ namespace Architecte.Mod.Systems
 
         private void ProcessQueues()
         {
+            PlotPrefabFactory.ProcessRequests(m_PrefabSystem); // plot sizes requested at runtime (Prefabs/PlotPrefabFactory)
             for (var i = m_PendingUpdates.Count - 1; i >= 0; i--)
             {
                 var (prefab, frames) = m_PendingUpdates[i];

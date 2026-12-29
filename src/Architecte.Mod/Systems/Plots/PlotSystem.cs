@@ -67,9 +67,9 @@ namespace Architecte.Mod.Systems.Plots
 
         private void ServeToolRequest()
         {
-            var prefab = PlotPrefabFactory.GetOrCreate(m_PrefabSystem, s_ToolRequest.x, s_ToolRequest.y);
-            if (prefab == null) { s_ToolRequest = default; return; }
-            if (!m_PrefabSystem.TryGetEntity(prefab, out var e) || !EntityManager.HasComponent<ObjectGeometryData>(e) || EntityManager.GetComponentData<ObjectGeometryData>(e).m_Size.y <= 0f)
+            if (!PlotPrefabFactory.IsValidSize(s_ToolRequest.x, s_ToolRequest.y)) { s_ToolRequest = default; return; }
+            var prefab = PlotPrefabFactory.Request(s_ToolRequest.x, s_ToolRequest.y);
+            if (prefab == null || !m_PrefabSystem.TryGetEntity(prefab, out var e) || !EntityManager.HasComponent<ObjectGeometryData>(e) || EntityManager.GetComponentData<ObjectGeometryData>(e).m_Size.y <= 0f)
             {
                 if (++m_ToolWait > 300) { Mod.Log.Warn($"[Architecte] Plot tool: prefab '{prefab.name}' not initialised"); s_ToolRequest = default; m_ToolWait = 0; }
                 return;

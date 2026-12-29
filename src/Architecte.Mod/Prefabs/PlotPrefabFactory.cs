@@ -75,17 +75,32 @@ namespace Architecte.Mod.Prefabs
 
         public static int Count => s_Prefabs.Count;
 
-        /// <summary>The plot prefab of that size, created (and added to the PrefabSystem) when it doesn't exist yet.
-        /// Its entity is initialised by the next PrefabSystem update: wait a frame before ActivatePrefabTool.
-        /// Null before Architecte's boot registration or for an invalid size.</summary>
-        public static BuildingPrefab GetOrCreate(PrefabSystem prefabSystem, int w, int d)
+        private static readonly List<int2> s_Requests = new List<int2>();
+
+        /// <summary>The plot prefab of that size, or null while it is being created: the first call queues it and
+        /// <see cref="ProcessRequests"/> creates it on the next PrefabSystem update. Prefabs must be added in the
+        /// PrefabUpdate phase before PrefabInitializeSystem: one added elsewhere (e.g. from a MainLoop system after
+        /// PrefabSystem ran) loses its Created tag at the end of the frame and is never initialised. Poll until the
+        /// prefab is returned AND its entity has BuildingData, then ActivatePrefabTool. Null for an invalid size.</summary>
+        public static BuildingPrefab Request(int w, int d)
         {
             if (!IsValidSize(w, d)) { Mod.Log.Warn($"[Architecte] Plot {w}x{d}: invalid size (1..{MaxWidth} x 1..{MaxDepth})"); return null; }
             if (s_Prefabs.TryGetValue(new int2(w, d), out var existing)) return existing;
-            if (Systems.ArchitectePrefabSystem.MainTemplate == null) { Mod.Log.Warn("[Architecte] Plot prefab requested before registration"); return null; }
-            var p = Create(prefabSystem, w, d);
-            if (p != null) RememberSize(w, d);
-            return p;
+            if (!s_Requests.Contains(new int2(w, d))) s_Requests.Add(new int2(w, d));
+            return null;
+        }
+
+        /// <summary>ArchitectePrefabSystem (PrefabUpdate, before PrefabInitializeSystem): create the requested sizes.</summary>
+        public static void ProcessRequests(PrefabSystem prefabSystem)
+        {
+            if (s_Requests.Count == 0 || Systems.ArchitectePrefabSystem.MainTemplate == null) return;
+            var todo = s_Requests.ToArray();
+            s_Requests.Clear();
+            foreach (var s in todo)
+            {
+                try { if (Create(prefabSystem, s.x, s.y) != null) RememberSize(s.x, s.y); }
+                catch (Exception e) { Mod.Log.Error(e, $"[Architecte] Plot {s.x}x{s.y}: creating the prefab failed"); }
+            }
         }
 
         /// <summary>Boot: creates every size listed in plot-sizes.txt (saves may contain them).</summary>
