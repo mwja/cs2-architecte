@@ -82,6 +82,24 @@ namespace Architecte.Core.Tests.Layout
         }
 
         [Fact]
+        public void EntrySides_ForThePrefabAccessFlags()
+        {
+            var rear = SiteLanes.Plan(L(RearLot));
+            Assert.True(rear.HasEntryOn(EntrySide.Back));
+            Assert.True(rear.HasEntryOn(EntrySide.Left));
+            Assert.False(rear.HasEntryOn(EntrySide.Right));
+            Assert.False(rear.HasEntryOn(EntrySide.Front));
+            var side = SiteLanes.Plan(L("1111/1137/1137/5555"));
+            Assert.True(side.HasEntryOn(EntrySide.Right));
+            Assert.False(side.HasEntryOn(EntrySide.Back));
+            Assert.False(side.HasEntryOn(EntrySide.Left));
+            var front = SiteLanes.Plan(L("17/17/17"));
+            Assert.True(front.HasEntryOn(EntrySide.Front));
+            Assert.False(front.HasEntryOn(EntrySide.Back));
+            Assert.False(SitePlan.Empty.HasEntryOn(EntrySide.Back));
+        }
+
+        [Fact]
         public void RearEntries_AreInTheLaneGraph_AndMarkedInRoadConnections()
         {
             var l = L(RearLot);

@@ -12,9 +12,10 @@ namespace Architecte.Mod.Systems
     /// <summary>Keeps a placed building's car park from capturing car trips it can't serve (rear / side access,
     /// core SiteLanes: a driveway that reaches only the back or a side edge of the lot).
     ///
-    /// Each street entry of the drive pathway is a dead end that attaches itself to whatever road is within reach
-    /// (GenerateNodesSystem.AddEdgesForLocalConnectOrAttachment / EdgeIterator, :896-967 and :355-390: any road edge
-    /// within its half width + the pathway's search distance (+8 m next to zoning roads), front or back alike).
+    /// Each street entry of the drive pathway is a dead end that attaches itself to a road within reach
+    /// (GenerateEdgesSystem.FindNodeConnections: the road's half width + the pathway's half width + 4 m search
+    /// distance, +8 m next to zoning roads). Net/ReferencesSystem keeps a back / side attachment only when the
+    /// building prefab allows access on that side (SiteLaneBuilder.AccessFor sets it from the entry sides).
     /// The attachment is the pathway node listed in the road edge's ConnectedNode buffer. With no road behind the
     /// lot, a rear-only driveway stays an island.
     ///

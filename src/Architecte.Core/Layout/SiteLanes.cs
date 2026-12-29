@@ -98,6 +98,11 @@ namespace Architecte.Core.Layout
         /// <summary>Spots served by a rear-access road (they need a road behind / beside the lot in game).</summary>
         public int RearAccessSpotCount { get { var n = 0; foreach (var x in Spots) if (x.RearAccess) n++; return n; } }
         public bool HasRearAccess => RearEntryCount > 0;
+        /// <summary>True when a street entry sits on that lot edge. The game only lets a building's sub-net attach
+        /// to a road across its back or side edge when the building prefab allows access there (BuildingData
+        /// Back/Left/RightAccess, Net/ReferencesSystem.AllowConnection + ValidateConnection), so the mod derives
+        /// the prefab's access type from these.</summary>
+        public bool HasEntryOn(EntrySide side) { foreach (var x in Nodes) if (x.IsStreetEntry && x.Side == side) return true; return false; }
 
         internal SitePlan(IReadOnlyList<SiteNode> nodes, IReadOnlyList<SiteDriveLane> lanes, IReadOnlyList<ParkingSpot> spots, IReadOnlyList<byte> roads, IReadOnlyList<sbyte> facing)
         {

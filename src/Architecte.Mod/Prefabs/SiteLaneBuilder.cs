@@ -16,6 +16,9 @@ namespace Architecte.Mod.Prefabs
         /// <summary>ObjectSubLanes: one invisible 90° parking lane per bay (one slot each).</summary>
         public ObjectSubLaneInfo[] ParkingLanes;
         public int Edges, Spots, Entries;
+        /// <summary>The building prefab's access type: Front, or the sides that have street entries (see
+        /// <see cref="SiteLaneBuilder.AccessFor"/>).</summary>
+        public BuildingAccessType Access = BuildingAccessType.Front;
     }
 
     /// <summary>Core <see cref="SitePlan"/> -> the BuildingPrefab's ObjectSubNets + ObjectSubLanes, the way vanilla
@@ -29,9 +32,13 @@ namespace Architecte.Mod.Prefabs
     /// zoning road: GenerateNodesSystem.cs:922-930, 373-376), so it attaches to the street edge; the street then
     /// builds car/pedestrian connection lanes to it (LaneSystem.CreateEdgeConnectionLanes, :2183-2260).
     /// Rear access (core SiteLanes): a driveway that reaches only the back or a side edge gets its entries on that
-    /// edge (building-local z = -depth*4 or x = ±width*4). The same LocalConnect attaches them to any road edge
-    /// in reach, front or back alike (GenerateNodesSystem.cs:355-390). With no road there they stay dead ends and
-    /// <see cref="Systems.SiteParkingGate"/> keeps that car park from capturing car trips.</item>
+    /// edge (building-local z = -depth*4 or x = ±width*4). The road finds such a dead end the same way as a front one, within
+    /// in reach (GenerateEdgesSystem.FindNodeConnections), but Net/ReferencesSystem then drops the attachment unless
+    /// the owning building allows access on that side: AllowConnection rejects a link that crosses the lot's back /
+    /// left / right edge without BuildingData.BackAccess / LeftAccess / RightAccess, and ValidateConnection rejects
+    /// a dead end pointing backwards or sideways without them. So the prefab's m_AccessType is set from the entry
+    /// sides (<see cref="AccessFor"/>; BuildingInitializeSystem turns it into those flags). With no road there they
+    /// stay dead ends and <see cref="Systems.SiteParkingGate"/> keeps that car park from capturing car trips.</item>
     /// <item>Parking cells become the invisible 90° parking lane in the building's ObjectSubLanes, one lane per
     /// bay, one slot long (slot count = floor((length + 0.01) / slot interval), NetUtils.cs:1022-1025). Slots lie to
     /// the RIGHT of the curve: the core orders AisleA -> AisleB that way. LaneConnectionSystem links each one to
@@ -97,10 +104,26 @@ namespace Architecte.Mod.Prefabs
                 });
                 node += 2;
             }
-            var r = new SiteNetPlan { Nets = nets.ToArray(), ParkingLanes = lanes.ToArray(), Edges = nets.Count, Spots = lanes.Count, Entries = plan.StreetEntryCount };
+            var r = new SiteNetPlan { Nets = nets.ToArray(), ParkingLanes = lanes.ToArray(), Edges = nets.Count, Spots = lanes.Count, Entries = plan.StreetEntryCount, Access = AccessFor(plan) };
             summary = $"site nets: {r.Edges} edges of '{LaneCatalog.DriveNet.name}' ({nodeIndex.Count} nodes, {r.Entries} street entries), " +
-                      $"{r.Spots} parking lanes '{LaneCatalog.ParkingLane90.name}' ({plan.ParkingSpotCount} spots)";
+                      $"{r.Spots} parking lanes '{LaneCatalog.ParkingLane90.name}' ({plan.ParkingSpotCount} spots), access {r.Access}";
             return r;
+        }
+
+        /// <summary>Prefab access type for the plan's entry sides. Core left (lot x = 0) is building-local +X
+        /// (<see cref="BuildingSpace"/>), which the game calls the left side (LeftAccess = the lot quad's b-c edge,
+        /// local +X; RightAccess = d-a, local -X; BackAccess = c-d, local -Z). Every combination has an enum value.
+        /// Besides the sub-net attachment these flags only make vanilla prefer matching corner lots when the design
+        /// grows naturally (ZoneSpawnSystem), keep the level-up match among the same design's levels (all levels
+        /// share the plan), and let the construction border open on those sides.</summary>
+        public static BuildingAccessType AccessFor(SitePlan plan)
+        {
+            if (plan == null) return BuildingAccessType.Front;
+            bool back = plan.HasEntryOn(EntrySide.Back), left = plan.HasEntryOn(EntrySide.Left), right = plan.HasEntryOn(EntrySide.Right);
+            if (left && right) return back ? BuildingAccessType.All : BuildingAccessType.LeftAndRightCorner;
+            if (left) return back ? BuildingAccessType.LeftAndBackCorner : BuildingAccessType.LeftCorner;
+            if (right) return back ? BuildingAccessType.RightAndBackCorner : BuildingAccessType.RightCorner;
+            return back ? BuildingAccessType.FrontAndBack : BuildingAccessType.Front;
         }
 
         private static void Curve(BuildingSpace space, Architecte.Core.Math.Vec3 a, Architecte.Core.Math.Vec3 d, out Bezier4x3 curve)
@@ -114,6 +137,7 @@ namespace Architecte.Mod.Prefabs
         /// prefabs use these components only for site nets, so null removes them.</summary>
         public static void Apply(BuildingPrefab prefab, SiteNetPlan plan)
         {
+            prefab.m_AccessType = plan?.Access ?? BuildingAccessType.Front;
             var nets = plan?.Nets != null && plan.Nets.Length > 0 ? plan.Nets : null;
             var lanes = plan?.ParkingLanes != null && plan.ParkingLanes.Length > 0 ? plan.ParkingLanes : null;
 
