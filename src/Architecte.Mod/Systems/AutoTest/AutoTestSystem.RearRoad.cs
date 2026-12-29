@@ -66,7 +66,10 @@ namespace Architecte.Mod.Systems.AutoTest
             SimWindow(false);
             var enabled = SiteNetSystem.GateEnabledLanes - m_RearEnabledBefore;
             foreach (var p in m_Rows.SelectMany(r => r.Items).Where(i => i.Ours && i.Building != Entity.Null))
+            {
                 AutoTestResult.Info($"rearRoad: {(p.Building == m_RearBuilding ? "WITH road behind" : "no road behind ")} {p.Building.Index}:{p.Building.Version} '{PrefabName(p.Building)}' | {AutoTestLanes.Describe(EntityManager, p.Building)} | {AutoTestParking.Describe(EntityManager, m_PrefabSystem, p.Building)}");
+                AutoTestResult.Info($"rearRoad diag {p.Building.Index}: {AutoTestRearDiag.Describe(EntityManager, p.Building)}");
+            }
             if (m_Options.RearRoadFirst)
             {
                 m_Result.Step("rearRoadFirst", SiteNetSystem.GateDisabledLanes > 0,
