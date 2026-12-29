@@ -25,3 +25,5 @@ Files 01–08 show the UI flow (01, 05 and 08 follow one 16 × 12 Terrace Court 
 | `40_city_office_block_with_parking.png` | An Architecte office block with its own car park on a busy corner. |
 | `41_city_mixed_use_corner_block_tram.png` | A mixed-use corner block with shopfronts on a tram street, among vanilla row houses. |
 | `42_city_commercial_strip_car_park_tram.png` | A commercial strip with its own car park on a tram street. |
+| `43_city_big_box_store_car_park.png` | A big-box store with a large surface car park by the waterfront. |
+| `44_city_rear_access_car_park_oak_alley.png` | The building from shot 03 in the city: its car park is reached from Oak Alley behind the lot (rear access). |

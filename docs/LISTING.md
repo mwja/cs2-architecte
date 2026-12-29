@@ -129,8 +129,10 @@ docs/screenshots/11_hero_courtyard_blocks_aerial.jpg
 docs/screenshots/40_city_office_block_with_parking.png
 docs/screenshots/41_city_mixed_use_corner_block_tram.png
 docs/screenshots/42_city_commercial_strip_car_park_tram.png
+docs/screenshots/43_city_big_box_store_car_park.png
 docs/screenshots/01_zones_tab_size_picker_16x12.jpg
 docs/screenshots/03_editor_preview_drawing_rear_parking.png
+docs/screenshots/44_city_rear_access_car_park_oak_alley.png
 docs/screenshots/05_plot_built_terrace_building.jpg
 docs/screenshots/08_info_panel_custom_building.jpg
 docs/screenshots/16_podium_towers_L5.jpg

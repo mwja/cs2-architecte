@@ -9,21 +9,22 @@ tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone
 electricity generation), and get building.
 
 # Key Features
-- *Ploppable construction zones*: Pick a size and plop a construction zone, for zones up to 16x12 cells.
+- *Ploppable plots*: Pick a size and plop a plot, for zones up to 16x12 cells.
 - *Vanilla simulation*: The buildings use the vanilla upgrade logic and autogenerate models for the upgraded levels.
 - *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
-- *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores
+- *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores (rear parking needs a road behind it).
 - *Three designs*: Three architectural styles for now.
+- *Protection*: Buildings designed by you can't be condemned or abandoned.
 
 # How To Use
-1. Plop a construction zone
-2. Paint/edit the construction area to your liking, you'll see a 3d preview
+1. Plop a plot
+2. Paint/edit the plot (construction area) to your liking, you'll see a small preview and info about the occupancy, etc.
 3. Click build
 4. Your building will go through the regular vanilla construction
 
 You can plop a zone and come back to it later, if you want a work-in-progress
-look. Any designs you make on the construction site stay saved to the site until
-you click 'save'.
+look. Any designs you make on the construction site stay auto-saved, and will only
+appear once you click build.
 
 # Experimental
 This mod is still early in development, and may break at any time. Backup your saves frequently.
@@ -32,7 +33,7 @@ It modifies your save by adding the buildings you construct into it.
 
 # Removal
 The mod is safe to remove, though related assets will become grey boxes. If you still have the mod installed, you can
-remove all Architecte buildings in the options in the settings menu.</LongDescription>
+remove all Architecte buildings in the options in the settings menu (Options → Architecte → "Remove all Architecte buildings from this city")</LongDescription>
 	<!--Thumbnail and screenshots: paths relative to src/Architecte.Mod (the directory ModPublisher runs in)-->
 	<Thumbnail Value="Properties/Thumbnail.png" />
 	<Screenshot Value="../../docs/screenshots/10_hero_courtyard_blocks_day.jpg" />
@@ -41,8 +42,10 @@ remove all Architecte buildings in the options in the settings menu.</LongDescri
 	<Screenshot Value="../../docs/screenshots/40_city_office_block_with_parking.png" />
 	<Screenshot Value="../../docs/screenshots/41_city_mixed_use_corner_block_tram.png" />
 	<Screenshot Value="../../docs/screenshots/42_city_commercial_strip_car_park_tram.png" />
+	<Screenshot Value="../../docs/screenshots/43_city_big_box_store_car_park.png" />
 	<Screenshot Value="../../docs/screenshots/01_zones_tab_size_picker_16x12.jpg" />
 	<Screenshot Value="../../docs/screenshots/03_editor_preview_drawing_rear_parking.png" />
+	<Screenshot Value="../../docs/screenshots/44_city_rear_access_car_park_oak_alley.png" />
 	<Screenshot Value="../../docs/screenshots/05_plot_built_terrace_building.jpg" />
 	<Screenshot Value="../../docs/screenshots/08_info_panel_custom_building.jpg" />
 	<Screenshot Value="../../docs/screenshots/16_podium_towers_L5.jpg" />
@@ -51,7 +54,7 @@ remove all Architecte buildings in the options in the settings menu.</LongDescri
 	<Screenshot Value="../../docs/screenshots/21_quad_courtyard_NA_L5_top.jpg" />
 	<Screenshot Value="../../docs/screenshots/13_hero_courtyard_blocks_night.jpg" />
 	<Tag Value="Code Mod" />
-	<Disclosure>AI was used in the development of this mod. I am a senior software developer, this is a personal project.</Disclosure>
+	<Disclosure>AI was used in the development of this mod. I am a senior software developer and this is a personal project.</Disclosure>
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/architecte.1958965/" />
 	<ModVersion Value="1.0.0" />
 	<GameVersion Value="1.7.*" />
