@@ -75,6 +75,11 @@ namespace Architecte.Mod.Systems.AutoTest
         /// once more under this NEW name (save-only, no reload check). Must start with "Architecte" so a user save can
         /// never be overwritten. "" = no extra save.</summary>
         public string SaveAs = "";
+        /// <summary>"quitWhenDone": seconds between the end of the run (e.g. the "saveAs" save) and Application.Quit.</summary>
+        public float QuitDelay = 5f;
+        /// <summary>"saveAs" + "quitWhenDone": call Application.Quit this many frames after the save starts, while it
+        /// is still being written (exit hang investigation); -1 = off.</summary>
+        public int QuitDuringSaveFrames = -1;
         /// <summary>With "loadSave": only check that the load-time design migration rebuilt this design's placed
         /// copies (missing-prefab placeholders) and take shots of them (AutoTestSystem.Migration.cs). "" = off.</summary>
         public string MigrationDesign = "";
@@ -274,6 +279,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.BuildNewStyle = Str(root, "buildNewStyle") ?? o.BuildNewStyle;
                 o.LoadSave = Str(root, "loadSave");
                 o.SaveAs = Str(root, "saveAs") ?? "";
+                o.QuitDelay = Math.Max(0f, Num(root, "quitDelay", o.QuitDelay) ?? o.QuitDelay);
+                o.QuitDuringSaveFrames = (int)(Num(root, "quitDuringSaveFrames", o.QuitDuringSaveFrames) ?? o.QuitDuringSaveFrames);
                 o.MigrationDesign = Str(root, "migrationDesign") ?? "";
                 o.MigrationReload = Bool(root, "migrationReload", o.MigrationReload);
                 o.RemoveAll = Bool(root, "removeAll", o.RemoveAll);

@@ -722,6 +722,12 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             if (m_SaveDoneFrame < 0)
             {
+                if (m_SaveOnly && m_Options.QuitWhenDone && m_Options.QuitDuringSaveFrames >= 0 && m_PhaseFrames == m_Options.QuitDuringSaveFrames)
+                {
+                    m_Result.Finish("quit during save");
+                    AutoTestResult.Info($"quitDuringSaveFrames: Application.Quit() {m_PhaseFrames} frame(s) into the save (task done: {m_Task?.IsCompleted})");
+                    Application.Quit();
+                }
                 if (m_Task == null || !m_Task.IsCompleted)
                 {
                     if (TimedOut(300f)) { m_Result.Step("save", false, "timeout"); Enter(Phase.Finish); }
@@ -838,13 +844,13 @@ namespace Architecte.Mod.Systems.AutoTest
             var status = m_Result.Failures == 0 ? "passed" : "completed with failures";
             m_Result.Finish(status);
             AutoTestResult.Info($"DONE ({status}, {m_Result.Failures} failure(s)); result: {Path.Combine(AutoTestOptions.OutputFolder, "result.json")}");
-            if (m_Options.QuitWhenDone) { AutoTestResult.Info("quitWhenDone: quitting in ~5 s"); Enter(Phase.Quit); }
+            if (m_Options.QuitWhenDone) { AutoTestResult.Info("quitWhenDone: quitting in ~{m_Options.QuitDelay:0.#} s"); Enter(Phase.Quit); }
             else Enter(Phase.Done);
         }
 
         private void TickQuit()
         {
-            if (!TimedOut(5f)) return;
+            if (!TimedOut(m_Options.QuitDelay)) return;
             Enter(Phase.Done);
             AutoTestResult.Info("Application.Quit()");
             Application.Quit();
