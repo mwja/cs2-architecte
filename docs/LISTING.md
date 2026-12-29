@@ -55,10 +55,7 @@ Facts you may want to cover (all true for 1.0.0):
 - Design library, share codes (`ARCH1:` …), "Edit design" from the building's info panel; designs are embedded
   in the save, so a save opens on another PC with the mod.
 - Options: driveways/parking lanes and props can be switched off (restart needed).
-- Uses Harmony (bundled, MIT). No other mod required. The game must have the mod enabled in a playset.
-- Removing the mod: a city saved without it keeps grey placeholders where Architecte buildings stood, until the
-  mod is added again. For a clean city, use Options → Architecte → "Remove all Architecte buildings from this
-  city" first (bulldozes every Architecte building and plot after a confirmation; can't be undone), then save.
+- Uses Harmony (bundled, MIT). No other mod required.
 
 <!-- BEGIN:LongDescription -->
 Architecte rethinks the approach to designing your cities. It lets you designate a number of zoned squares, paint the
@@ -66,21 +63,22 @@ tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone
 electricity generation), and get building.
 
 # Key Features
-- *Ploppable construction zones*: Pick a size and plop a construction zone, for zones up to 16x12 cells.
+- *Ploppable plots*: Pick a size and plop a plot, for zones up to 16x12 cells.
 - *Vanilla simulation*: The buildings use the vanilla upgrade logic and autogenerate models for the upgraded levels.
 - *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
-- *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores
+- *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores (rear parking needs a road behind it).
 - *Three designs*: Three architectural styles for now.
+- *Protection*: Buildings designed by you can't be condemned or abandoned.
 
 # How To Use
-1. Plop a construction zone
-2. Paint/edit the construction area to your liking, you'll see a 3d preview
+1. Plop a plot
+2. Paint/edit the plot (construction area) to your liking, you'll see a small preview and info about the occupancy, etc.
 3. Click build
 4. Your building will go through the regular vanilla construction
 
 You can plop a zone and come back to it later, if you want a work-in-progress
-look. Any designs you make on the construction site stay saved to the site until
-you click 'save'.
+look. Any designs you make on the construction site stay auto-saved, and will only
+appear once you click build.
 
 # Experimental
 This mod is still early in development, and may break at any time. Backup your saves frequently.
@@ -89,10 +87,10 @@ It modifies your save by adding the buildings you construct into it.
 
 # Removal
 The mod is safe to remove, though related assets will become grey boxes. If you still have the mod installed, you can
-remove all Architecte buildings in the options in the settings menu.
+remove all Architecte buildings in the options in the settings menu (Options → Architecte → "Remove all Architecte buildings from this city")
 <!-- END:LongDescription -->
 
-## Changelog (1.0.0)
+## Changelog (0.0.1)
 
 Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
 
@@ -174,5 +172,5 @@ Decide what to declare for this mod yourself (the code was written with an AI as
 <!-- END:AiTags -->
 
 <!-- BEGIN:Disclosure -->
-AI was used in the development of this mod. I am a senior software developer, this is a personal project. 
+AI was used in the development of this mod. I am a senior software developer and this is a personal project. 
 <!-- END:Disclosure -->
