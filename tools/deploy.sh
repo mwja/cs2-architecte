@@ -9,8 +9,10 @@
 #                               Refuses while the game is running.
 #
 # Local mod layout (same as RemoveStartingRoads): <Mods>/Architecte/{Architecte.dll, Architecte.Core.dll, 0Harmony.dll,
-# [Architecte.mjs, Architecte.css, images/]}. The game loads every DLL in the folder (the core and Harmony as
-# references). 0Harmony.dll is Lib.Harmony 2.2.2 (MIT), the same file Road Builder and most CS2 mods ship.
+# THIRD_PARTY_NOTICES.md, [Architecte.mjs, Architecte.css, Architecte.mjs.LICENSE.txt, images/]}.
+# The game loads every DLL in the folder (the core and Harmony as references). 0Harmony.dll is Lib.Harmony 2.2.2
+# (MIT), the same file Road Builder and most CS2 mods ship. The staged folder is also the content folder that
+# gets uploaded to Paradox Mods (docs/PUBLISHING.md).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,7 +29,7 @@ for arg in "$@"; do
     --install) INSTALL=1 ;;
     --uninstall) UNINSTALL=1 ;;
     --no-ui) WITH_UI=0 ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -58,11 +60,14 @@ echo "== Staging $STAGE"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp "$BIN/Architecte.dll" "$BIN/Architecte.Core.dll" "$BIN/0Harmony.dll" "$STAGE/"
+# Licence notices travel with the binaries (Harmony and the bundled npm packages are MIT).
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 
 UI_BUILD="$ROOT/src/Architecte.Mod/UI/build"
 if [[ $WITH_UI -eq 1 && -f "$UI_BUILD/Architecte.mjs" ]]; then
   cp "$UI_BUILD/Architecte.mjs" "$STAGE/"
   [[ -f "$UI_BUILD/Architecte.css" ]] && cp "$UI_BUILD/Architecte.css" "$STAGE/"
+  [[ -f "$UI_BUILD/Architecte.mjs.LICENSE.txt" ]] && cp "$UI_BUILD/Architecte.mjs.LICENSE.txt" "$STAGE/"
   [[ -d "$UI_BUILD/images" ]] && cp -r "$UI_BUILD/images" "$STAGE/"
   echo "   UI files included (from $UI_BUILD; rebuild them with 'npm run build' in src/Architecte.Mod/UI)"
 else

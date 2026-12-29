@@ -1,1 +1,55 @@
-# cs2-architecte
+# Architecte
+
+A Cities: Skylines II code mod for designing your own buildings in the game. Pick a lot size, lay out the
+building cell by cell, and Architecte generates a zoned building that grows from level 1 to level 5.
+
+![Custom courtyard blocks at dusk](docs/screenshots/12_hero_courtyard_blocks_dusk.jpg)
+
+## How to use
+
+1. Open the **Zones** menu and choose the **Architecte** tab. Drag across the grid to pick a plot size (up to
+   16 × 12 cells, 128 m × 96 m).
+2. Place the plot along a road. The plot editor opens by itself.
+3. Paint cells (building, courtyard, garden, plaza, walkway, parking, road) or use **Auto layout**. Choose the
+   zone, density, style, massing, minimum/maximum floors and parking.
+4. Press **Build**. The building replaces the plot, starts as a construction site and levels up like any
+   growable, with its own shape at each level. It is never abandoned or condemned.
+
+Select a finished building to see its level in the info panel. **Edit design** reopens it in Architecte, and
+saving updates every copy. The Architecte button at the top left opens your design library: share codes,
+placing copies of saved designs and editing them. Designs are stored in the save, so your city opens on another
+PC that has the mod.
+
+## Install
+
+Subscribe on Paradox Mods (in game: Paradox Mods → search "Architecte") and enable it in your playset.
+Settings: **Options → Architecte**:
+- **Driveways and parking spaces**: Road and Parking cells become real lanes, so cars can park on the lot.
+- **Decorate lots with props**: trees, benches, lamps and rooftop units from the base game.
+
+Both are on by default and need a game restart after a change.
+
+If something goes wrong, include `Logs/Architecte.log` (in the game's user data folder) in your report.
+
+## Building from source
+
+Linux, .NET SDK at `~/.dotnet`, Node.js for the UI:
+
+```
+tools/deploy.sh             # build Release + stage artifacts/deploy/Architecte (touches nothing else)
+tools/deploy.sh --install   # copy into the game's local Mods folder (game must be closed)
+~/.dotnet/dotnet test tests/Architecte.Core.Tests
+```
+
+Developer mode (test harnesses, diagnostics, verbose log) is on only when `ModsData/Architecte/autotest.json`
+or `ModsData/Architecte/dev.flag` exists when the game starts.
+
+Publishing: [docs/PUBLISHING.md](docs/PUBLISHING.md). Design notes: `docs/`.
+
+## Credits
+
+- UI module structure and a few helpers adapted from [Road Builder](https://github.com/JadHajjar/RoadBuilder-CSII)
+  by JadHajjar (MIT).
+- [Harmony](https://github.com/pardeike/Harmony) by Andreas Pardeike (MIT), bundled as `0Harmony.dll`.
+
+Licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
