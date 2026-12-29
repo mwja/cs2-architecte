@@ -195,7 +195,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var b = m_Show.OrderByDescending(i => i.Level * 1000 + i.W * i.D).First().Building;
                     if (m_ShowFrames == 1) { ApplyEnvironment(m_Options.TimeOfDay); ProtectedUiOn(b); return; }
                     HoldCamera(b);
-                    ParkMouse(0.17f, 0.55f); // over the info panel's text
+                    ParkMouse(0.17f, 0.93f); // on the info panel's title
                     if (m_ShowFrames < 240) return;
                     if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_infopanel.png"), keepUI: true); return; }
                     if (!m_ShowCapture.Done) return;
@@ -228,7 +228,7 @@ namespace Architecte.Mod.Systems.AutoTest
                         cam.zoom = math.clamp(math.max(it.W, it.D) * 8f * 1.9f + 30f, 80f, 420f);
                         cam.rotation = new UnityEngine.Vector3(38f, math.degrees(math.atan2(-fwd.x, -fwd.z)) - 20f, 0f);
                     }
-                    ParkMouse(0.24f, 0.2f); // right of the editor's Delete button
+                    ParkMouse(0.1f, 0.88f); // on the panel header
                     if (m_ShowFrames < 300) return;
                     if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_editor.png"), keepUI: true); return; }
                     if (!m_ShowCapture.Done) return;
@@ -238,7 +238,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
                 case 7: // the same editor scrolled to its settings (zone, style, floors)
                 {
-                    ParkMouse(0.24f, 0.2f);
+                    ParkMouse(0.1f, 0.88f);
                     if (m_ShowFrames < 60) { AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs); return; }
                     if (m_ShowFrames < 120) return;
                     if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_editor_settings.png"), keepUI: true); return; }
@@ -337,7 +337,14 @@ namespace Architecte.Mod.Systems.AutoTest
         }
 
         /// <summary>The (synthetic) mouse over an empty spot low in the left panel column: no world hover tooltip.</summary>
-        private static void ParkMouse(float fx, float fy) => InjectMouse(new UnityEngine.Vector2(UnityEngine.Screen.width * fx, UnityEngine.Screen.height * fy), false);
+        internal static void ParkMouse(float fx, float fy)
+        {
+            // Not InjectMouse: that clears InputManager.mouseOverUI, and the default tool then shows its hover
+            // tooltip through the panel. Here the UI's own hit test decides.
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null) return;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState { position = new UnityEngine.Vector2(UnityEngine.Screen.width * fx, UnityEngine.Screen.height * fy) });
+        }
 
         private void ShowCaptured(string step)
         {

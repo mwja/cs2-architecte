@@ -505,7 +505,7 @@ namespace Architecte.Mod.Systems.AutoTest
             }
             m_PlotUiFrames++;
             if (name.StartsWith("editor") || name.StartsWith("plot_editor"))
-                InjectMouse(new Vector2(Screen.width * 0.24f, Screen.height * 0.2f), false); // over the panel: no world hover tooltip
+                ParkMouse(0.1f, 0.88f); // on the panel header: no world hover tooltip
             if (name.EndsWith("_settings") && m_PlotUiFrames < 85) AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs);
             if (m_PlotUiFrames < 90) return false; // the UI renders, meshes settle
             if (m_PlotUiFrames == 90)
