@@ -73,6 +73,11 @@ namespace Architecte.Mod.Systems.Placement
         /// transform is taken, the plot is deleted and the building created at exactly that transform two frames
         /// later. Width/Depth must be the plot's size. Fails when the plot is gone (bulldozed) by then.</summary>
         public Entity Plot;
+        /// <summary>The design was saved just for this order (a plot's Build): when the order fails, nothing was built
+        /// from it, so it is deleted from the library again instead of cluttering it (see PlotSystem.Build).</summary>
+        public bool DeleteDesignOnFail;
+        /// <summary>Set when <see cref="DeleteDesignOnFail"/> removed the design.</summary>
+        public bool DesignDeleted;
     }
 
     /// <summary>Spawns buildings exactly the way ZoneSpawnSystem.SpawnBuildingJob.Spawn does: an entity with
@@ -363,8 +368,43 @@ namespace Architecte.Mod.Systems.Placement
         {
             o.Problem = problem;
             Mod.Log.Warn($"[Architecte] Build in city ({o.Source}): '{o.Name ?? o.PrefabName}' not built: {problem}");
+            if (o.DeleteDesignOnFail && !string.IsNullOrEmpty(o.ConfigId)) DeleteUnusedDesign(o);
             try { o.OnFailed?.Invoke(o, problem); }
             catch (Exception e) { Mod.Log.Error(e, "[Architecte] Build in city: OnFailed handler threw"); }
+        }
+
+        /// <summary>A design saved only for a failed order: delete it (JSON + thumbnails) unless a building in the city
+        /// already uses one of its prefabs. Its registered prefabs stay until restart, like any deleted design.</summary>
+        private void DeleteUnusedDesign(LotOrder o)
+        {
+            try
+            {
+                var lib = Architecte.Mod.Library.DesignLibrary.Instance;
+                if (lib == null || !lib.Contains(o.ConfigId)) return;
+                if (DesignInUse(o.ConfigId)) { Mod.Log.Info($"[Architecte] Build in city ({o.Source}): design {o.ConfigId} kept (a building uses it)"); return; }
+                lib.Delete(o.ConfigId);
+                Assets.DesignThumbnails.Delete(o.ConfigId);
+                o.DesignDeleted = true;
+                Mod.Log.Info($"[Architecte] Build in city ({o.Source}): design {o.ConfigId} '{o.Name}' deleted again (saved for this order, nothing was built)");
+            }
+            catch (Exception e) { Mod.Log.Warn(e, $"[Architecte] Build in city ({o.Source}): could not delete the unused design {o.ConfigId}"); }
+        }
+
+        private bool DesignInUse(string configId)
+        {
+            var prefabs = new HashSet<Entity>();
+            foreach (var d in PrefabRegistry.ForConfig(configId))
+                for (var level = 1; level <= 5; level++)
+                {
+                    var p = PrefabRegistry.GetLevelEntity(m_PrefabSystem, d, level);
+                    if (p != Entity.Null) prefabs.Add(p);
+                }
+            if (prefabs.Count == 0) return false;
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>() }, None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() } }))
+            using (var refs = q.ToComponentDataArray<PrefabRef>(Unity.Collections.Allocator.Temp))
+                foreach (var r in refs)
+                    if (prefabs.Contains(r.m_Prefab)) return true;
+            return false;
         }
 
         /// <summary>Step 1: re-check, zone, demolish; spawn two frames later when anything changed.</summary>

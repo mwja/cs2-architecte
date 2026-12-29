@@ -178,6 +178,12 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>With "loadSave" = the plot run's save after a game restart: only check that the saved plot comes
         /// back with its real prefab (boot list) and its draft. No placement, no build.</summary>
         public bool PlotCheckOnly;
+        /// <summary>The second plot size picked through the picker (a small one; the main size is plotWidth x plotDepth).</summary>
+        public int PlotSmallWidth = 3, PlotSmallDepth = 2;
+        /// <summary>Seconds each UI state (Zones tab + picker, placing overlay, plot editor) is held for an external
+        /// capture: autotest/plot_ui_ready.txt "&lt;index&gt; &lt;name&gt;" is written, autotest/plot_ui_ack.txt with the
+        /// index ends the wait early. 0 = no UI states.</summary>
+        public float PlotUiHoldSeconds = 40f;
 
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services || Protected;
 
@@ -276,6 +282,9 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.PlotMinutes = Math.Max(0f, Num(root, "plotMinutes", o.PlotMinutes) ?? o.PlotMinutes);
                 o.PlotCheckOnly = Bool(root, "plotCheckOnly", o.PlotCheckOnly);
                 o.PlotSpeed = Math.Max(1, Math.Min(3, (int)(Num(root, "plotSpeed", o.PlotSpeed) ?? o.PlotSpeed)));
+                o.PlotSmallWidth = Math.Max(1, Math.Min(16, (int)(Num(root, "plotSmallWidth", o.PlotSmallWidth) ?? o.PlotSmallWidth)));
+                o.PlotSmallDepth = Math.Max(1, Math.Min(6, (int)(Num(root, "plotSmallDepth", o.PlotSmallDepth) ?? o.PlotSmallDepth)));
+                o.PlotUiHoldSeconds = Math.Max(0f, Num(root, "plotUiHoldSeconds", o.PlotUiHoldSeconds) ?? o.PlotUiHoldSeconds);
                 o.Stills = Bool(root, "stills", o.Stills);
                 o.StillsZoom = Math.Max(0.3f, Math.Min(4f, Num(root, "stillsZoom", o.StillsZoom) ?? o.StillsZoom));
                 o.ServicesGapCells = Math.Max(1, Math.Min(12, (int)(Num(root, "servicesGapCells", o.ServicesGapCells) ?? o.ServicesGapCells)));
@@ -312,7 +321,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
-            $"plot={Plot} ({PlotWidth}x{PlotDepth}, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
+            $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 

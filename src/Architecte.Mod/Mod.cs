@@ -89,6 +89,11 @@ namespace Architecte.Mod
             updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);
             // Architecte plots (lot-first Platter route): size + draft on placement, draft dropped on bulldoze.
             updateSystem.UpdateAt<Architecte.Mod.Systems.Plots.PlotSystem>(SystemUpdatePhase.ModificationEnd);
+            // Zones menu → Architecte → plot size picker (a no-op tool), its panel state, the plot editor's write-back.
+            updateSystem.UpdateAt<Architecte.Mod.Systems.Plots.PlotPickerToolSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<Architecte.Mod.Systems.Plots.PlotUISystem>(SystemUpdatePhase.UIUpdate);
+            // Plot sizes written into the save (missing plot prefabs are recreated on load).
+            updateSystem.UpdateBefore<Architecte.Mod.Systems.Plots.PlotSaveSystem>(SystemUpdatePhase.Serialize);
             updateSystem.UpdateAt<Architecte.Mod.Systems.UI.ArchitecteUISystem>(SystemUpdatePhase.UIUpdate);
             // "Architecte" section of the selected-info panel; SelectedInfoUISystem updates it (not in the loop).
             updateSystem.World.GetOrCreateSystemManaged<Architecte.Mod.Systems.UI.ArchitecteInfoSection>();

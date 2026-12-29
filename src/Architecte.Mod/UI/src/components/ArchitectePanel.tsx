@@ -7,6 +7,8 @@ import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } fr
 import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, isLargeLot, isService } from "domain";
 import { useT } from "l10n";
 import { NewBuildingTab, PlaceTab } from "./BuildInCity";
+import { PlotEditor, PlotPlaceTab } from "./PlotEditor";
+import { plotTool$ } from "plotTool";
 import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
 import { LevelsStrip } from "./LevelsStrip";
@@ -64,6 +66,9 @@ const ArchitectePanel = ({ editRequest, newRequest }: { editRequest: number; new
 const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: number }) => {
   const t = useT();
   const state = useValue(buildTool$);
+  // Designing an Architecte plot: "new" is the plot editor, "place" builds a same-size design on it; no lot tool.
+  const plot = useValue(plotTool$);
+  const plotMode = plot.Editing;
   const pendingEdit = editRequest > handledEditRequest;
   const pendingNew = newRequest > handledNewRequest;
   const [tab, setTabState] = useState<Tab>(pendingEdit ? "library" : pendingNew ? "new" : lastTab);
@@ -73,6 +78,7 @@ const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: nu
     lastTab = next;
     setTabState(next);
     if (next !== "library") setLibraryEditing(false);
+    if (plotMode) return;
     // The lot tool belongs to the first two tabs; the library doesn't use it.
     if (next === "new") startNewBuilding();
     else if (next === "library" && state.Phase !== BuildPhase.Off) stopBuildTool();
@@ -83,7 +89,7 @@ const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: nu
   // harness drives the tool itself).
   const tour = useValue(uiTour$);
   useEffect(() => {
-    if (tab === "new" && state.Phase === BuildPhase.Off && !parseTour(tour).active) startNewBuilding();
+    if (tab === "new" && state.Phase === BuildPhase.Off && !plotMode && !parseTour(tour).active) startNewBuilding();
   }, []);
 
   // C# asked for Library → Edit (the draft is already that design): no build tool there.
@@ -120,12 +126,12 @@ const Body = ({ editRequest, newRequest }: { editRequest: number; newRequest: nu
       <div className={styles.tabs}>
         {TABS.map((k) => (
           <div key={k} className={classNames(styles.tab, tab === k && styles.tabActive)} onClick={() => tab !== k && setTab(k)}>
-            {t(`Tab.${k}`)}
+            {t(plotMode && k === "new" ? "Tab.plot" : `Tab.${k}`)}
           </div>
         ))}
       </div>
-      {tab === "new" && <NewBuildingTab state={state} />}
-      {tab === "place" && <PlaceTab state={state} />}
+      {tab === "new" && (plotMode ? <PlotEditor s={plot} /> : <NewBuildingTab state={state} />)}
+      {tab === "place" && (plotMode ? <PlotPlaceTab s={plot} /> : <PlaceTab state={state} />)}
       {tab === "library" && <LibraryTab editing={libraryEditing} setEditing={setLibraryEditing} />}
     </>
   );

@@ -6,6 +6,7 @@ import { ArchitectePanelHost } from "components/ArchitectePanel";
 import { ArchitecteToolOptions, TOOL_OPTIONS_PANEL } from "components/ToolOptions";
 import { addArchitecteInfoSection, SELECTED_INFO_SECTIONS } from "components/InfoSection";
 import { addPlotInfoSection } from "components/PlotInfoSection";
+import { PlotPickerHost } from "components/PlotPicker";
 // Toolbar shortcut tile icon (C#: Prefabs/ArchitecteShortcutPrefab.cs, coui://ui-mods/images/Architecte_Shortcut.svg):
 // imported only so webpack emits it.
 import "images/Shortcut.svg";
@@ -14,6 +15,8 @@ const register: ModRegistrar = (moduleRegistry) => {
   setRegistry(moduleRegistry);
   moduleRegistry.append("GameTopLeft", ModButton);
   moduleRegistry.append("Game", ArchitectePanelHost);
+  // Plot size picker (Zones menu → Architecte) and the placing card; error-bounded inside.
+  moduleRegistry.append("Game", PlotPickerHost);
   // Lot depth etc. in the game's tool-options box while our tool is active. Optional: if the module moved in a
   // game update, the panel still has the same controls.
   try {

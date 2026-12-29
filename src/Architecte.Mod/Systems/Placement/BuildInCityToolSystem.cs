@@ -64,7 +64,7 @@ namespace Architecte.Mod.Systems.Placement
         /// (<see cref="ShortcutSerial"/>) to open the panel with that service type preselected.</summary>
         public override bool TrySetPrefab(PrefabBase prefab)
         {
-            if (!(prefab is Prefabs.ArchitecteShortcutPrefab tile)) return false;
+            if (!(prefab is Prefabs.ArchitecteShortcutPrefab tile) || prefab is Prefabs.ArchitectePlotTile) return false; // plot tile: PlotPickerToolSystem
             ShortcutServiceType = tile.m_ServiceType ?? "";
             ShortcutSerial++;
             if (Mode != BuildToolMode.New) { Mode = BuildToolMode.New; ClearLot(); }

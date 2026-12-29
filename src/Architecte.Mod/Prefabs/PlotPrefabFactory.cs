@@ -75,6 +75,9 @@ namespace Architecte.Mod.Prefabs
 
         public static int Count => s_Prefabs.Count;
 
+        /// <summary>The plot prefab of that size has been created.</summary>
+        public static bool Exists(int w, int d) => s_Prefabs.ContainsKey(new int2(w, d));
+
         private static readonly List<int2> s_Requests = new List<int2>();
 
         /// <summary>The plot prefab of that size, or null while it is being created: the first call queues it and

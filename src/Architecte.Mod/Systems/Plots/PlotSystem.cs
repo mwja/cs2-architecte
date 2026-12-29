@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Architecte.Core.Config;
 using Architecte.Core.Layout;
 using Architecte.Mod.Prefabs;
@@ -58,31 +59,8 @@ namespace Architecte.Mod.Systems.Plots
             EditingPlot = Entity.Null;
         }
 
-        private static int2 s_ToolRequest;
-        private int m_ToolWait;
-
-        /// <summary>Dev trigger: activate the vanilla object tool with the W x D plot (created on first use; the tool
-        /// is activated once its prefab entity is initialised, a frame or two later).</summary>
-        public static void RequestPlotTool(int w, int d) => s_ToolRequest = new int2(w, d);
-
-        private void ServeToolRequest()
-        {
-            if (!PlotPrefabFactory.IsValidSize(s_ToolRequest.x, s_ToolRequest.y)) { s_ToolRequest = default; return; }
-            var prefab = PlotPrefabFactory.Request(s_ToolRequest.x, s_ToolRequest.y);
-            if (prefab == null || !m_PrefabSystem.TryGetEntity(prefab, out var e) || !EntityManager.HasComponent<ObjectGeometryData>(e) || EntityManager.GetComponentData<ObjectGeometryData>(e).m_Size.y <= 0f)
-            {
-                if (++m_ToolWait > 300) { Mod.Log.Warn($"[Architecte] Plot tool: prefab '{prefab.name}' not initialised"); s_ToolRequest = default; m_ToolWait = 0; }
-                return;
-            }
-            s_ToolRequest = default;
-            m_ToolWait = 0;
-            var ok = World.GetOrCreateSystemManaged<ToolSystem>().ActivatePrefabTool(prefab);
-            Mod.Log.Info($"[Architecte] Plot tool: ActivatePrefabTool('{prefab.name}') -> {ok}");
-        }
-
         protected override void OnUpdate()
         {
-            if (s_ToolRequest.x > 0) ServeToolRequest();
             if (!m_NewPlots.IsEmptyIgnoreFilter) OnPlaced();
             if (!m_DeletedPlots.IsEmptyIgnoreFilter) OnRemoved();
         }
@@ -128,17 +106,26 @@ namespace Architecte.Mod.Systems.Plots
                 }
         }
 
-        /// <summary>The draft a new plot starts with: its size (clamped to the core's current lot limits), defaults
-        /// for everything else.</summary>
+        /// <summary>The draft a new plot starts with: exactly its size, the zone / density / style / massing the
+        /// player last chose in the panel (<see cref="UI.DraftChoices"/>), auto layout with the current generator
+        /// (v3 randomiser), a random seed and a free default name.</summary>
         public static BuildingConfig DefaultDraft(int w, int d)
         {
-            return new BuildingConfig
+            var c = new BuildingConfig
             {
                 Width = Math.Max(LotLayout.MinSize, Math.Min(LotLayout.MaxWidth, w)),
                 Depth = Math.Max(LotLayout.MinSize, Math.Min(LotLayout.MaxDepth, d)),
-                Name = $"Plot {w}×{d}",
-                Seed = (ulong)Environment.TickCount,
+                Seed = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) & ((1UL << 53) - 1),
+                LayoutMode = LayoutMode.Auto,
+                Cells = null,
+                GeneratorVersion = BuildingConfig.CurrentGeneratorVersion,
             };
+            UI.DraftChoices.ApplyTo(c);
+            var names = new List<string>();
+            var lib = Library.DesignLibrary.Instance;
+            if (lib != null) names.AddRange(lib.Designs.Select(x => x.Name));
+            c.Name = Architecte.Core.Placement.BuildPlan.DefaultName(names);
+            return c;
         }
 
         /// <summary>A placed (not preview, not deleted) plot.</summary>
@@ -153,6 +140,14 @@ namespace Architecte.Mod.Systems.Plots
         /// <summary>The plot whose draft the editor shows (Entity.Null = none).</summary>
         public static Entity EditingPlot { get; private set; }
 
+        /// <summary>The editor no longer shows the plot's draft (another draft was loaded, the panel closed).</summary>
+        public static void StopEditing()
+        {
+            if (EditingPlot == Entity.Null) return;
+            Mod.Log.Info($"[Architecte] Plot editing ended (plot {EditingPlot.Index}:{EditingPlot.Version})");
+            EditingPlot = Entity.Null;
+        }
+
         /// <summary>Q4 / inspector: opens the editor on the plot's draft and remembers the plot as the target of the
         /// editor's next Build. False when the plot has no draft.</summary>
         public static bool OpenInEditor(World world, Entity plot)
@@ -161,11 +156,19 @@ namespace Architecte.Mod.Systems.Plots
             if (!IsLivePlot(em, plot)) return false;
             var draft = DraftOf(em, plot);
             if (draft == null) return false;
-            world.GetOrCreateSystemManaged<UI.ArchitecteUISystem>().OpenDraftEditor(draft);
+            // The plot editor needs no tool: stop the New building tool if it was picking or editing a lot.
+            var tool = world.GetOrCreateSystemManaged<Placement.BuildInCityToolSystem>();
+            if (tool.Phase == Placement.BuildToolPhase.Picking || tool.Phase == Placement.BuildToolPhase.Editing) tool.Deactivate();
+            world.GetOrCreateSystemManaged<UI.ArchitecteUISystem>().OpenDraftEditor(draft); // ends any earlier plot editing
             EditingPlot = plot;
+            EditSerial++;
+            world.GetExistingSystemManaged<PlotUISystem>()?.Publish(); // the panel opens in plot mode this frame
             Mod.Log.Info($"[Architecte] Plot opened in the editor: {Describe(em, plot)}");
             return true;
         }
+
+        /// <summary>Bumps every time a plot is opened in the editor.</summary>
+        public static int EditSerial { get; private set; }
 
         /// <summary>LotSpawnSystem is deleting this plot to build on it (so its removal isn't a bulldoze).</summary>
         internal static void MarkConsumed(Entity plot) { s_Consumed.Add(plot); if (EditingPlot == plot) EditingPlot = Entity.Null; }
@@ -208,9 +211,38 @@ namespace Architecte.Mod.Systems.Plots
                 Construction = construction,
                 Seed = (int)(stored.Seed & 0x7fffffff),
                 Source = source,
+                // The design exists only for this building: if the order fails nothing was built, so don't leave it
+                // in the library (registration needs the library entry, so it can't wait until the building stands).
+                DeleteDesignOnFail = true,
             };
             LotSpawnSystem.Enqueue(order);
             Mod.Log.Info($"[Architecte] Plot build: '{stored.Name}' saved as {stored.Id} ({stored.Width}x{stored.Depth} {stored.Zone}/{stored.Density}), ordered on plot {Describe(em, plot)}");
+            return order;
+        }
+
+        /// <summary>"Place existing" on a plot: orders an existing library design of exactly the plot's size on it
+        /// (no new design is saved). Null when the plot isn't live, the design is missing or has another size.</summary>
+        public static LotOrder BuildExisting(EntityManager em, Entity plot, string configId, string source = "plot-existing", bool construction = true)
+        {
+            if (!IsLivePlot(em, plot)) { Mod.Log.Warn($"[Architecte] Plot build: entity {plot.Index}:{plot.Version} is not a placed plot"); return null; }
+            var p = em.GetComponentData<ArchitectePlot>(plot);
+            var cfg = Library.DesignLibrary.Instance?.Get(configId);
+            if (cfg == null) { Mod.Log.Warn($"[Architecte] Plot build: design '{configId}' not in the library"); return null; }
+            if (cfg.Width != p.Width || cfg.Depth != p.Depth) { Mod.Log.Warn($"[Architecte] Plot build: design '{cfg.Name}' is {cfg.Width}x{cfg.Depth}, the plot {p.Width}x{p.Depth}"); return null; }
+            var order = new LotOrder
+            {
+                ConfigId = cfg.Id,
+                Name = cfg.Name,
+                Plot = plot,
+                Width = p.Width,
+                Depth = p.Depth,
+                ZoneLot = false,
+                Construction = construction,
+                Seed = (int)(cfg.Seed & 0x7fffffff),
+                Source = source,
+            };
+            LotSpawnSystem.Enqueue(order);
+            Mod.Log.Info($"[Architecte] Plot build: existing design '{cfg.Name}' ({cfg.Id}) ordered on plot {Describe(em, plot)}");
             return order;
         }
 

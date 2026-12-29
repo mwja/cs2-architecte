@@ -1,17 +1,23 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Architecte.Core.Config;
+using Architecte.Mod.Library;
 using Architecte.Mod.Prefabs;
 using Architecte.Mod.Systems.Placement;
 using Architecte.Mod.Systems.Plots;
 using Architecte.Mod.Systems.UI;
+using Colossal.Mathematics;
 using Game.Buildings;
 using Game.Common;
 using Game.Input;
+using Edge = Game.Net.Edge;
+using Curve = Game.Net.Curve;
 using Game.Objects;
 using Game.Prefabs;
 using Game.Tools;
+using Game.UI.InGame;
 using Game.Zones;
 using Unity.Collections;
 using Unity.Entities;
@@ -24,37 +30,52 @@ using Transform = Game.Objects.Transform;
 namespace Architecte.Mod.Systems.AutoTest
 {
     /// <summary>autotest.json "plot" (with "loadSave", e.g. "Benchmark", and "saveLoadTest"): the lot-first Platter
-    /// route spike. In the populated city: create the W x D plot prefab at runtime → ToolSystem.ActivatePrefabTool
-    /// (what a toolbar tile does) → the cursor is moved with synthetic Input System events, first over a
-    /// non-growable building (expect the red Error preview), then near a free lot (expect road-side snapping,
-    /// alignment, no error) → synthetic left click (the vanilla apply) → checks: placed where previewed, size +
-    /// draft id, road edge → a second plot is ordered built and bulldozed in the same frame (the order must fail, no
-    /// building) → the draft is edited → shots → save → reload → the plot and its draft are back → the plot opens in
-    /// the editor (Q4) → Build: the design replaces the plot at the same transform → construction, simulation →
-    /// road edge, not condemned, renters → shots.</summary>
+    /// route end to end, through the code paths the UI uses.
+    /// Before the save: the Zones menu's Architecte tab is selected with ToolbarUISystem.SelectUIObject (what clicking
+    /// the tab does) → the size picker opens (PlotPickerToolSystem) → [UI state "zones_tab_picker"] → PlotUISystem.Pick
+    /// (the picker's click) with the big size (plotWidth x plotDepth, e.g. 12x10) → the vanilla object tool places it:
+    /// red preview over a non-growable, road-side snapping (cursor moved with synthetic Input System events) →
+    /// [UI state "placing_overlay"] → synthetic click → checks (transform, size, default draft from the last choices,
+    /// road edge) → Escape (object tool → default tool) must return to the picker → Pick the small size → placing →
+    /// Close → the small plot is placed at a second site → a third plot is ordered built and bulldozed in the same
+    /// frame (the order fails, no building, its just-saved design is deleted again) → the big plot's draft is edited
+    /// through the editor path (OpenInEditor, ArchitecteUISystem's SetDraft as the panel sends it → debounced write-back)
+    /// [UI state "plot_editor"], size locked, close + reopen keeps it → shots → save (plot sizes in the save) → reload.
+    /// After the reload: both plots and their drafts are back (real prefabs) → the inspector section's "Design this plot"
+    /// → the editor's Build (PlotUISystem.BuildEditing) → the design replaces the big plot at the same transform → the
+    /// small plot is built the same way → a new small plot is built with Place existing (PlotUISystem.BuildDesign) →
+    /// simulation → road edge, not condemned, renters → shots.
+    /// "plotCheckOnly" (after a restart, optionally with plot-sizes.txt moved away): the saved plots come back; plots
+    /// that loaded as placeholders must have had their sizes recreated from the save, and after one reload they are real.</summary>
     public partial class AutoTestSystem
     {
         private const string PlotSaveName = "ArchitecteAutoTest_Plot";
 
         private int m_PlotStage, m_PlotStageFrames;
         private BuildingPrefab m_PlotPrefab;
-        private Entity m_PlotPrefabEntity, m_PlotBlock, m_PlotObstacle, m_Plot, m_Plot2, m_PlotBuilding;
-        private int m_PlotX0;
-        private bool m_PlotPrefabExisted;
-        private int m_PlotReplaced;
+        private Entity m_PlotPrefabEntity, m_PlotObstacle, m_Plot, m_Plot2, m_PlotSmall, m_PlotBuilding, m_PlotSmallBuilding, m_PlotExistingBuilding, m_PlotExisting;
         private List<Entity> m_PlotGrowables = new List<Entity>();
-        private Transform m_Plot2Site;
-        private Transform m_PlotTarget, m_PlotPreview, m_PlotPlaced;
+        private Transform m_PlotSmallSite, m_Plot2Site;
+        private Transform m_PlotTarget, m_PlotPreview, m_PlotPlaced, m_PlotSmallPlaced;
         private float3 m_PlotCamPivot;
         private float m_PlotCamYaw, m_PlotCamZoom;
         private bool m_PlotCamHold;
         private Vector2 m_PlotCursor;
-        private string m_PlotDraftId = "", m_PlotDraftName = "";
-        private LotOrder m_PlotOrder, m_Plot2Order;
+        private float3 m_PlotAim;
+        private string m_PlotDraftId = "", m_PlotDraftName = "", m_PlotSmallDraftName = "";
+        private LotOrder m_PlotOrder, m_Plot2Order, m_PlotSmallOrder, m_PlotExistingOrder;
         private bool m_Plot2Failed, m_Plot2Spawned;
-        private float3 m_Plot2Pos;
         private int m_PlotBulldozedBefore;
         private float m_PlotRunStart, m_PlotLastLog;
+        private bool m_PlotRecheck;
+        // External UI capture (plot_ui_ready / plot_ui_ack).
+        private int m_PlotUiIndex, m_PlotUiFrames;
+        private bool m_PlotUiWaiting;
+        private float m_PlotUiStart;
+
+        private PlotUISystem PlotUi => World.GetOrCreateSystemManaged<PlotUISystem>();
+        private PlotPickerToolSystem PlotPicker => World.GetOrCreateSystemManaged<PlotPickerToolSystem>();
+        private ToolSystem Tools => World.GetOrCreateSystemManaged<ToolSystem>();
 
         private void NextPlotStage(int s) { m_PlotStage = s; m_PlotStageFrames = 0; }
 
@@ -72,91 +93,99 @@ namespace Architecte.Mod.Systems.AutoTest
             m_PlotStageFrames++;
             HoldPlotCamera();
             int w = m_Options.PlotWidth, d = m_Options.PlotDepth;
+            int sw = m_Options.PlotSmallWidth, sd = m_Options.PlotSmallDepth;
             switch (m_PlotStage)
             {
-                case 0: // the prefab, created lazily at runtime (queued, created in the next PrefabUpdate)
+                case 0: // the Zones-menu tab and its tile are registered and unlocked
                 {
-                    if (m_PlotStageFrames == 1) m_PlotPrefabExisted = PlotPrefabFactory.Request(w, d) != null;
-                    m_PlotPrefab = PlotPrefabFactory.Request(w, d);
-                    if (m_PlotPrefab == null && m_PlotStageFrames < 120) return;
-                    m_Result.Step("plot.prefab", m_PlotPrefab != null, m_PlotPrefab == null ? "not created after 120 frames" : $"'{m_PlotPrefab.name}' ({(m_PlotPrefabExisted ? "existed (boot list)" : $"created on request after {m_PlotStageFrames} frame(s)")}); {PlotPrefabFactory.Count} plot prefab(s)");
-                    if (m_PlotPrefab == null) { PlotFinish(); return; }
+                    var ok = CheckZonesTab(out var detail);
+                    m_Result.Step("plot.zonesTab", ok, detail);
+                    if (!ok) { PlotFinish(); return; }
+                    // The player's last choices (what the panel records): a new plot's draft must start from them.
+                    DraftChoices.Record(new BuildingConfig { Width = 2, Depth = 2, Zone = ZoneKind.Residential, Density = Density.High, StyleId = "vanilla" });
                     NextPlotStage(1);
                     return;
                 }
-                case 1: // wait for PrefabInitializeSystem / BuildingInitializeSystem
+                case 1: // sites: the big plot (clear of roads / non-growables over its full depth), the small one, the bulldoze one
                 {
-                    var got = m_PrefabSystem.TryGetEntity(m_PlotPrefab, out m_PlotPrefabEntity);
-                    var hasBd = got && EntityManager.HasComponent<BuildingData>(m_PlotPrefabEntity);
-                    var hasGeo = got && EntityManager.HasComponent<ObjectGeometryData>(m_PlotPrefabEntity);
-                    var sizeY = hasGeo ? EntityManager.GetComponentData<ObjectGeometryData>(m_PlotPrefabEntity).m_Size.y : -1f;
-                    var lotX = hasBd ? EntityManager.GetComponentData<BuildingData>(m_PlotPrefabEntity).m_LotSize.x : -1;
-                    if (!hasBd || !hasGeo || sizeY <= 0f || lotX != w)
-                    {
-                        if (m_PlotStageFrames % 120 == 0) AutoTestResult.Info($"plot: waiting for the prefab entity: got={got} entity={m_PlotPrefabEntity.Index} BuildingData={hasBd} lotX={lotX} geometry={hasGeo} sizeY={sizeY:0.00} " +
-                            $"PlaceableObjectData={(got && EntityManager.HasComponent<PlaceableObjectData>(m_PlotPrefabEntity))} PrefabData={(got && EntityManager.HasComponent<PrefabData>(m_PlotPrefabEntity))}");
-                        if (m_PlotStageFrames > 600) { m_Result.Step("plot.prefabInit", false, $"prefab entity not initialised after 600 frames: got={got} BuildingData={hasBd} lotX={lotX} geometry={hasGeo} sizeY={sizeY:0.00}"); PlotFinish(); }
-                        return;
-                    }
-                    var bd = EntityManager.GetComponentData<BuildingData>(m_PlotPrefabEntity);
-                    var pod = EntityManager.GetComponentData<PlaceableObjectData>(m_PlotPrefabEntity);
-                    var geo = EntityManager.GetComponentData<ObjectGeometryData>(m_PlotPrefabEntity);
-                    var props = EntityManager.HasComponent<BuildingPropertyData>(m_PlotPrefabEntity);
-                    var spawnable = EntityManager.HasComponent<SpawnableBuildingData>(m_PlotPrefabEntity);
-                    var tagged = PlotPrefabFactory.TryGetSize(EntityManager, m_PlotPrefabEntity, out var size);
-                    var ok = bd.m_LotSize.x == w && bd.m_LotSize.y == d && !props && !spawnable && tagged && size.x == w && size.y == d && (bd.m_Flags & Game.Prefabs.BuildingFlags.CanBeRoadSide) != 0 && (pod.m_Flags & PlacementFlags.RoadSide) != 0;
-                    m_Result.Step("plot.prefabInit", ok, $"after {m_PlotStageFrames} frames: lot {bd.m_LotSize.x}x{bd.m_LotSize.y}, BuildingFlags {bd.m_Flags}, PlacementFlags {pod.m_Flags}, cost {pod.m_ConstructionCost}, " +
-                        $"geometry {geo.m_Size} flags {geo.m_Flags}; BuildingPropertyData={props} SpawnableBuildingData={spawnable} ArchitectePlotData={(tagged ? $"{size.x}x{size.y}" : "missing")}");
+                    if (!FindPlotSites(w, d, sw, sd)) { PlotFinish(); return; }
                     NextPlotStage(2);
                     return;
                 }
-                case 2: // a free lot near the city centre + a non-growable building nearby for the red check
+                case 2: // camera settles, then click the Architecte tab (ToolbarUISystem.SelectUIObject, what the tab button does)
                 {
-                    if (!FindPlotSite(w, d)) { PlotFinish(); return; }
+                    if (m_PlotStageFrames < 120) return;
+                    m_PrefabSystem.TryGetEntity(PlotTiles.Category, out var cat);
+                    World.GetOrCreateSystemManaged<ToolbarUISystem>().SelectUIObject(cat);
                     NextPlotStage(3);
                     return;
                 }
-                case 3: // camera settles, then the tool (what a toolbar tile does)
+                case 3: // the tab's first tile = the plot tile → the picker, no other tool
                 {
-                    if (m_PlotStageFrames < 120) return;
-                    var toolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
-                    var objectTool = World.GetOrCreateSystemManaged<ObjectToolSystem>();
-                    var activated = toolSystem.ActivatePrefabTool(m_PlotPrefab);
-                    var ok = activated && toolSystem.activeTool == objectTool && objectTool.prefab == m_PlotPrefab;
-                    m_Result.Step("plot.activateTool", ok, $"ActivatePrefabTool -> {activated}; active tool '{toolSystem.activeTool?.toolID}', object tool prefab '{objectTool.prefab?.name}', mode {objectTool.mode}");
+                    if (m_PlotStageFrames < 10) return;
+                    var build = World.GetOrCreateSystemManaged<BuildInCityToolSystem>();
+                    var ok = Tools.activeTool == PlotPicker && PlotUi.Flow == PlotFlow.Picking && build.Phase == BuildToolPhase.Off && PlotPicker.Tile == PlotTiles.Tile;
+                    m_Result.Step("plot.tileOpensPicker", ok, $"active tool '{Tools.activeTool?.toolID}', picker flow {PlotUi.Flow}, build-in-city phase {build.Phase}, active prefab '{Tools.activePrefab?.name}', last size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
                     if (!ok) { PlotFinish(); return; }
-                    NextPlotStage(m_PlotObstacle != Entity.Null ? 4 : 5);
+                    NextPlotStage(4);
                     return;
                 }
-                case 4: // cursor over a non-growable building: the preview must carry an Error (red)
+                case 4: // UI state: Zones menu with the Architecte tab + the size picker
                 {
-                    var t = EntityManager.GetComponentData<Transform>(m_PlotObstacle);
-                    if (m_PlotStageFrames == 1) SetPlotCamera(t.m_Position, m_PlotCamYaw, m_PlotCamZoom);
-                    if (m_PlotStageFrames < 30) return; // camera there
-                    InjectCursor(t.m_Position, false);
-                    if (m_PlotStageFrames < 75) return;
-                    var temp = FindPlotTemp(out var tt, out var error);
-                    m_Result.Step("plot.invalidPreview", temp != Entity.Null && error,
-                        temp == Entity.Null ? $"no preview under the cursor ({CursorDiag()})"
-                        : $"preview over '{PrefabName(m_PlotObstacle)}' at ({tt.m_Position.x:0.0},{tt.m_Position.z:0.0}): Error={error} ({CursorDiag()})");
+                    if (!PlotUiState("zones_tab_picker")) return;
+                    m_PlotPrefabExistedBefore = PlotPrefabFactory.Exists(w, d);
+                    if (!PlotUi.Pick(w, d)) { m_Result.Step("plot.pick", false, $"Pick({w},{d}) refused"); PlotFinish(); return; }
                     NextPlotStage(5);
                     return;
                 }
-                case 5: // cursor near the free lot, off the lot centre: snapping must pull it to the road side
+                case 5: // the picked size → prefab created → the vanilla object tool places it
+                {
+                    var placing = PlotUi.IsPlacingPlots(out var size);
+                    if (!placing || size.x != w || size.y != d)
+                    {
+                        if (m_PlotStageFrames % 120 == 0) AutoTestResult.Info($"plot: waiting for the object tool: flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}'");
+                        if (m_PlotStageFrames > PlotUISystem.PrepareTimeoutFrames + 60) { m_Result.Step("plot.activateTool", false, $"no object tool with the {w}x{d} plot after {m_PlotStageFrames} frames (flow {PlotUi.Flow}, message '{PlotUi.MessageKey}')"); PlotFinish(); }
+                        return;
+                    }
+                    var objectTool = World.GetOrCreateSystemManaged<ObjectToolSystem>();
+                    m_PlotPrefab = objectTool.prefab as BuildingPrefab;
+                    m_PrefabSystem.TryGetEntity(m_PlotPrefab, out m_PlotPrefabEntity);
+                    m_Result.Step("plot.prefab", m_PlotPrefab != null && m_PlotPrefab.name == PlotPrefabFactory.PrefabName(w, d),
+                        $"'{m_PlotPrefab?.name}' ({(m_PlotPrefabExistedBefore ? "existed (boot list)" : "created on request")}); {PlotPrefabFactory.Count} plot prefab(s)");
+                    CheckPlotPrefabInit(w, d);
+                    m_Result.Step("plot.activateTool", PlotUi.Flow == PlotFlow.Placing && Tools.activeTool == objectTool,
+                        $"via the picker after {m_PlotStageFrames} frame(s): active tool '{Tools.activeTool?.toolID}', object tool prefab '{objectTool.prefab?.name}', mode {objectTool.mode}, flow {PlotUi.Flow}");
+                    NextPlotStage(m_PlotObstacle != Entity.Null ? 6 : 7);
+                    return;
+                }
+                case 6: // cursor over a non-growable building: the preview must carry an Error (red)
+                {
+                    var t = EntityManager.GetComponentData<Transform>(m_PlotObstacle);
+                    if (m_PlotStageFrames == 1) SetPlotCamera(t.m_Position, m_PlotCamYaw, m_PlotCamZoom);
+                    if (m_PlotStageFrames < 30) return;
+                    InjectCursor(t.m_Position, false);
+                    if (m_PlotStageFrames < 75) return;
+                    var temp = FindPlotTemp(m_PlotPrefabEntity, out var tt, out var error);
+                    m_Result.Step("plot.invalidPreview", temp != Entity.Null && error,
+                        temp == Entity.Null ? $"no preview under the cursor ({CursorDiag()})"
+                        : $"preview over '{PrefabName(m_PlotObstacle)}' at ({tt.m_Position.x:0.0},{tt.m_Position.z:0.0}): Error={error} ({CursorDiag()})");
+                    NextPlotStage(7);
+                    return;
+                }
+                case 7: // cursor near the free lot, off the lot centre: snapping must pull it to the road side
                 {
                     if (m_PlotStageFrames == 1) SetPlotCamera(m_PlotTarget.m_Position, m_PlotCamYaw, m_PlotCamZoom);
                     if (m_PlotStageFrames < 30) return;
                     var fwd = math.rotate(m_PlotTarget.m_Rotation, new float3(0, 0, 1));
                     var right = math.rotate(m_PlotTarget.m_Rotation, new float3(1, 0, 0));
-                    var aim = m_PlotTarget.m_Position - fwd * 3f + right * 1.5f; // 3 m further from the road, 1.5 m sideways
-                    InjectCursor(aim, false);
+                    m_PlotAim = m_PlotTarget.m_Position - fwd * 3f + right * 1.5f; // 3 m further from the road, 1.5 m sideways
+                    InjectCursor(m_PlotAim, false);
                     if (m_PlotStageFrames < 90) return;
-                    var temp = FindPlotTemp(out var tt, out var error);
+                    var temp = FindPlotTemp(m_PlotPrefabEntity, out var tt, out var error);
                     if (temp == Entity.Null)
                     {
                         if (m_PlotStageFrames < 300) return;
                         m_Result.Step("plot.preview", false, $"no preview after {m_PlotStageFrames} frames ({CursorDiag()})");
-                        PlotEndTool();
                         PlotFinish();
                         return;
                     }
@@ -165,38 +194,40 @@ namespace Architecte.Mod.Systems.AutoTest
                     var depthOff = math.dot(delta, fwd);
                     var sideOff = math.dot(delta, right);
                     var facing = math.dot(math.rotate(tt.m_Rotation, new float3(0, 0, 1)), fwd);
-                    var objectTool = World.GetOrCreateSystemManaged<ObjectToolSystem>();
-                    var cps = objectTool.GetControlPoints(out var dep);
-                    dep.Complete();
-                    var cp = cps.Length > 0 ? cps[0] : default;
                     m_Result.Step("plot.snap", math.abs(depthOff) < 1.0f && facing > 0.999f && !error,
-                        $"cursor 3.0 m deeper / 1.5 m sideways of the zone-lot centre; preview at depth offset {depthOff:0.00} m, side offset {sideOff:0.00} m, facing the road dot={facing:0.0000}, Error={error}; " +
-                        $"control point {cps.Length}: hit ({cp.m_HitPosition.x:0.0},{cp.m_HitPosition.z:0.0}) snapped ({cp.m_Position.x:0.0},{cp.m_Position.z:0.0}) original {(cp.m_OriginalEntity == Entity.Null ? "-" : cp.m_OriginalEntity.Index.ToString())}");
-                    NextPlotStage(6);
+                        $"{w}x{d} plot; cursor 3.0 m deeper / 1.5 m sideways of the lot centre (full depth); preview at depth offset {depthOff:0.00} m, side offset {sideOff:0.00} m, facing the road dot={facing:0.0000}, Error={error}");
+                    NextPlotStage(8);
                     return;
                 }
-                case 6: // synthetic left click = the vanilla apply
+                case 8: // UI state: the object tool's plot preview with the placing card
                 {
-                    if (m_PlotStageFrames == 1) { InjectMouse(m_PlotCursor, true); return; }
-                    if (m_PlotStageFrames == 2) { InjectMouse(m_PlotCursor, false); return; }
+                    InjectCursor(m_PlotAim, false);
+                    if (!PlotUiState("placing_overlay")) return;
+                    NextPlotStage(9);
+                    return;
+                }
+                case 9: // synthetic left click = the vanilla apply
+                {
+                    if (m_PlotStageFrames == 1) { InjectCursor(m_PlotAim, false); return; }
+                    if (m_PlotStageFrames == 20) { InjectMouse(m_PlotCursor, true); return; }
+                    if (m_PlotStageFrames == 21) { InjectMouse(m_PlotCursor, false); return; }
+                    if (m_PlotStageFrames < 21) return;
                     m_Plot = FindLivePlot(m_PlotPreview.m_Position, 2f);
                     if (m_Plot == Entity.Null)
                     {
-                        if (m_PlotStageFrames == 60 || m_PlotStageFrames == 120) { InjectMouse(m_PlotCursor, true); return; } // a retry or two
-                        if (m_PlotStageFrames == 61 || m_PlotStageFrames == 121) { InjectMouse(m_PlotCursor, false); return; }
-                        if (m_PlotStageFrames < 200) return;
+                        if (m_PlotStageFrames == 80 || m_PlotStageFrames == 140) { InjectMouse(m_PlotCursor, true); return; }
+                        if (m_PlotStageFrames == 81 || m_PlotStageFrames == 141) { InjectMouse(m_PlotCursor, false); return; }
+                        if (m_PlotStageFrames < 220) return;
                         m_Result.Step("plot.click", false, $"no plot after 3 synthetic clicks ({CursorDiag()}); placing it through a creation definition at the previewed transform instead");
-                        PlotEndTool();
                         LotSpawner.CreateDefinition(EntityManager, m_PlotPrefabEntity, m_PlotPreview.m_Position, m_PlotPreview.m_Rotation, 4711, construction: false);
-                        NextPlotStage(7);
+                        NextPlotStage(10);
                         return;
                     }
-                    m_Result.Step("plot.click", true, $"placed by the object tool {m_PlotStageFrames} frame(s) after the click: {PlotSystem.Describe(EntityManager, m_Plot)}");
-                    PlotEndTool();
-                    NextPlotStage(7);
+                    m_Result.Step("plot.click", true, $"placed by the object tool {m_PlotStageFrames} frame(s) into the click stage: {PlotSystem.Describe(EntityManager, m_Plot)}; the tool stays on (flow {PlotUi.Flow}, placed {PlotSystem.PlacedCount})");
+                    NextPlotStage(10);
                     return;
                 }
-                case 7: // checks on the placed plot
+                case 10: // checks on the placed plot (the object tool stays active: several plots can be placed)
                 {
                     if (m_Plot == Entity.Null) m_Plot = FindLivePlot(m_PlotPreview.m_Position, 2f);
                     if (m_Plot == Entity.Null) { if (m_PlotStageFrames > 120) { m_Result.Step("plot.placed", false, "no plot entity"); PlotFinish(); } return; }
@@ -208,72 +239,251 @@ namespace Architecte.Mod.Systems.AutoTest
                     var draft = PlotDrafts.Get(id);
                     var dist = math.distance(m_PlotPlaced.m_Position, m_PlotPreview.m_Position);
                     var renters = EntityManager.HasBuffer<Renter>(m_Plot);
-                    m_Result.Step("plot.placed", p.Width == w && p.Depth == d && draft != null && draft.Width == math.min(w, Architecte.Core.Layout.LotLayout.MaxWidth) && dist < 0.05f && !renters,
+                    m_Result.Step("plot.placed", p.Width == w && p.Depth == d && draft != null && draft.Width == w && draft.Depth == d && dist < 0.05f && !renters,
                         $"{PlotSystem.Describe(EntityManager, m_Plot)}; {dist:0.000} m from the preview; draft {(draft == null ? "MISSING" : $"{draft.Width}x{draft.Depth} '{draft.Name}'")}; Renter buffer={renters}");
+                    m_Result.Step("plot.defaultDraft", draft != null && draft.Zone == ZoneKind.Residential && draft.Density == Density.High && draft.StyleId == "vanilla"
+                                                       && draft.LayoutMode == LayoutMode.Auto && draft.GeneratorVersion == BuildingConfig.CurrentGeneratorVersion,
+                        draft == null ? "no draft" : $"{draft.Zone}/{draft.Density} style '{draft.StyleId}' layout {draft.LayoutMode} generator v{draft.GeneratorVersion} seed {draft.Seed} (last choices: Residential/High vanilla)");
                     if (m_PlotGrowables.Count > 0)
                     {
                         var left = m_PlotGrowables.Count(g => EntityManager.Exists(g) && !EntityManager.HasComponent<Deleted>(g));
                         m_Result.Step("plot.replacedGrowables", left == 0, $"{m_PlotGrowables.Count - left}/{m_PlotGrowables.Count} growable(s) under the plot removed by the object tool");
                     }
                     m_Result.Step("plot.roadEdge", roadEdge != Entity.Null, $"Building.m_RoadEdge={(roadEdge == Entity.Null ? "none" : $"{roadEdge.Index}:{roadEdge.Version}")} after {m_PlotStageFrames} frames (RoadConnectionSystem, 8.4 m)");
-                    NextPlotStage(8);
+                    NextPlotStage(11);
                     return;
                 }
-                case 8: // a second plot, ordered built and bulldozed in the same frame: the order must fail
+                case 11: // Escape in the object tool (= the default tool) → back to the picker; pick the small size; Close
+                {
+                    if (m_PlotStageFrames == 1) { Tools.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>(); return; }
+                    if (m_PlotStageFrames == 10)
+                    {
+                        var back = Tools.activeTool == PlotPicker && PlotUi.Flow == PlotFlow.Picking;
+                        m_Result.Step("plot.escapeBackToPicker", back, $"after leaving the object tool: active '{Tools.activeTool?.toolID}', flow {PlotUi.Flow}, last size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
+                        if (!PlotUi.Pick(sw, sd)) m_Result.Step("plot.smallPicked", false, $"Pick({sw},{sd}) refused");
+                        return;
+                    }
+                    if (m_PlotStageFrames < 10) return;
+                    if (m_PlotStageFrames < 2000 && !(PlotUi.IsPlacingPlots(out var s2) && s2.x == sw && s2.y == sd))
+                    {
+                        if (m_PlotStageFrames < PlotUISystem.PrepareTimeoutFrames + 80) return;
+                        m_Result.Step("plot.smallPicked", false, $"no object tool with the {sw}x{sd} plot (flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}')");
+                        PlotFinish();
+                        return;
+                    }
+                    var objectTool = World.GetOrCreateSystemManaged<ObjectToolSystem>();
+                    var smallPrefab = objectTool.prefab as BuildingPrefab;
+                    m_Result.Step("plot.smallPicked", smallPrefab != null && smallPrefab.name == PlotPrefabFactory.PrefabName(sw, sd) && PlotUISystem.LastSize.x == sw && PlotUISystem.LastSize.y == sd,
+                        $"placing '{smallPrefab?.name}' (flow {PlotUi.Flow}); remembered size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
+                    PlotUi.Close(); // the card's Done
+                    NextPlotStage(12);
+                    return;
+                }
+                case 12: // Done closes placing for good (no return to the picker); the small plot goes on its site
+                {
+                    if (m_PlotStageFrames < 30) return;
+                    if (m_PlotStageFrames == 30)
+                    {
+                        var closed = PlotUi.Flow == PlotFlow.Closed && Tools.activeTool is DefaultToolSystem;
+                        m_Result.Step("plot.closePicker", closed, $"after Done: flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}'");
+                        m_PrefabSystem.TryGetEntity(PlotPrefabFactory.Request(sw, sd), out var smallEntity);
+                        LotSpawner.CreateDefinition(EntityManager, smallEntity, m_PlotSmallSite.m_Position, m_PlotSmallSite.m_Rotation, 4713, construction: false);
+                        return;
+                    }
+                    m_PlotSmall = FindLivePlot(m_PlotSmallSite.m_Position, 2f);
+                    if (m_PlotSmall == Entity.Null || string.IsNullOrEmpty(PlotSystem.DraftIdOf(EntityManager, m_PlotSmall)))
+                    {
+                        if (m_PlotStageFrames > 200) { m_Result.Step("plot.smallPlaced", false, "small plot not created"); PlotFinish(); }
+                        return;
+                    }
+                    var ds = PlotSystem.DraftOf(EntityManager, m_PlotSmall);
+                    var ps = EntityManager.GetComponentData<ArchitectePlot>(m_PlotSmall);
+                    m_PlotSmallPlaced = EntityManager.GetComponentData<Transform>(m_PlotSmall);
+                    m_Result.Step("plot.smallPlaced", ps.Width == sw && ps.Depth == sd && ds != null && ds.Width == sw && ds.Depth == sd, $"{PlotSystem.Describe(EntityManager, m_PlotSmall)}; draft {(ds == null ? "MISSING" : $"{ds.Width}x{ds.Depth} {ds.Zone}/{ds.Density}")}");
+                    if (ds != null)
+                    {
+                        m_PlotSmallDraftName = "AutoTest small plot " + DateTime.Now.ToString("HHmmss");
+                        ds.Name = m_PlotSmallDraftName;
+                        ds.Density = Density.Medium;
+                        PlotSystem.SetDraft(EntityManager, m_PlotSmall, ds);
+                    }
+                    NextPlotStage(13);
+                    return;
+                }
+                case 13: // a third plot, ordered built and bulldozed in the same frame: the order must fail, its design go away
                 {
                     if (m_PlotStageFrames == 1)
                     {
-                        m_Plot2Pos = m_Plot2Site.m_Position;
-                        LotSpawner.CreateDefinition(EntityManager, m_PlotPrefabEntity, m_Plot2Pos, m_Plot2Site.m_Rotation, 4712, construction: false);
+                        m_PrefabSystem.TryGetEntity(PlotPrefabFactory.Request(sw, sd), out var smallEntity);
+                        LotSpawner.CreateDefinition(EntityManager, smallEntity, m_Plot2Site.m_Position, m_Plot2Site.m_Rotation, 4712, construction: false);
                         return;
                     }
                     if (m_Plot2 == Entity.Null)
                     {
-                        m_Plot2 = FindLivePlot(m_Plot2Pos, 2f);
-                        if (m_Plot2 == Entity.Null) { if (m_PlotStageFrames > 120) { m_Result.Step("plot.bulldozeGuard", false, "second plot not created"); NextPlotStage(9); } return; }
+                        m_Plot2 = FindLivePlot(m_Plot2Site.m_Position, 2f);
+                        if (m_Plot2 == Entity.Null) { if (m_PlotStageFrames > 120) { m_Result.Step("plot.bulldozeGuard", false, "third plot not created"); NextPlotStage(14); } return; }
                         if (string.IsNullOrEmpty(PlotSystem.DraftIdOf(EntityManager, m_Plot2))) { m_Plot2 = Entity.Null; return; } // PlotSystem sees it at ModificationEnd
                         m_PlotBulldozedBefore = PlotSystem.BulldozedCount;
                         var d2 = PlotSystem.DraftOf(EntityManager, m_Plot2);
-                        if (d2 == null) { m_Result.Step("plot.bulldozeGuard", false, "second plot has no draft"); NextPlotStage(9); return; }
+                        if (d2 == null) { m_Result.Step("plot.bulldozeGuard", false, "third plot has no draft"); NextPlotStage(14); return; }
                         d2.Name = "AutoTest bulldozed plot " + DateTime.Now.ToString("HHmmss");
                         m_Plot2Order = PlotSystem.Build(EntityManager, m_Plot2, d2, "autotest-plot2", construction: false);
                         if (m_Plot2Order != null) { m_Plot2Order.OnFailed = (o, why) => m_Plot2Failed = true; m_Plot2Order.OnSpawned = o => m_Plot2Spawned = true; }
                         EntityManager.AddComponent<Deleted>(m_Plot2); // what the bulldozer does to a building
-                        AutoTestResult.Info($"plot: second plot {m_Plot2.Index}:{m_Plot2.Version} ordered built (order {(m_Plot2Order != null ? "queued" : "REFUSED")}) and bulldozed in the same frame");
+                        AutoTestResult.Info($"plot: third plot {m_Plot2.Index}:{m_Plot2.Version} ordered built (order {(m_Plot2Order != null ? "queued" : "REFUSED")}) and bulldozed in the same frame");
                         return;
                     }
                     if (!m_Plot2Failed && !m_Plot2Spawned && m_PlotStageFrames < LotSpawnSystem.RegistrationTimeoutFrames + 300) return;
-                    var leftover = m_Plot2Order?.Prefab != null && m_Plot2Order.Prefab != Entity.Null ? FindBuilding(m_Plot2Order.Prefab, m_Plot2Pos, 3f) : Entity.Null;
+                    var leftover = m_Plot2Order?.Prefab != null && m_Plot2Order.Prefab != Entity.Null ? FindBuilding(m_Plot2Order.Prefab, m_Plot2Site.m_Position, 3f) : Entity.Null;
+                    var inLibrary = m_Plot2Order != null && DesignLibrary.Instance != null && DesignLibrary.Instance.Contains(m_Plot2Order.ConfigId);
                     m_Result.Step("plot.bulldozeGuard", m_Plot2Order != null && m_Plot2Failed && !m_Plot2Spawned && leftover == Entity.Null && PlotSystem.BulldozedCount == m_PlotBulldozedBefore + 1,
                         $"order failed={m_Plot2Failed} ('{m_Plot2Order?.Problem}'), spawned={m_Plot2Spawned}, building at the spot={(leftover != Entity.Null)}, bulldozed plots counted {m_PlotBulldozedBefore}->{PlotSystem.BulldozedCount}, drafts {PlotDrafts.Count}");
-                    NextPlotStage(9);
+                    m_Result.Step("plot.failedBuildNoClutter", m_Plot2Order != null && m_Plot2Order.DesignDeleted && !inLibrary,
+                        $"design {m_Plot2Order?.ConfigId} saved for the failed order: deleted again={m_Plot2Order?.DesignDeleted}, still in the library={inLibrary}");
+                    NextPlotStage(14);
                     return;
                 }
-                case 9: // edit the draft (what the editor will do), then shots and the save
+                case 14: // the editor path on the big plot: open, edit as the panel does, debounced write-back
                 {
-                    var draft = PlotSystem.DraftOf(EntityManager, m_Plot);
-                    m_PlotDraftId = PlotSystem.DraftIdOf(EntityManager, m_Plot);
-                    m_PlotDraftName = "AutoTest plot " + DateTime.Now.ToString("HHmmss");
-                    if (draft != null)
+                    var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+                    if (m_PlotStageFrames == 1)
                     {
-                        draft.Name = m_PlotDraftName;
-                        draft.Zone = ZoneKind.Residential;
-                        draft.Density = Density.Medium;
-                        draft.StyleId = "vanilla";
-                        draft.Seed = 4242;
-                        PlotSystem.SetDraft(EntityManager, m_Plot, draft);
+                        var opened = PlotSystem.OpenInEditor(World, m_Plot);
+                        var cur = ui.CurrentDraft;
+                        m_PlotDraftId = PlotSystem.DraftIdOf(EntityManager, m_Plot);
+                        m_PlotDraftName = "AutoTest plot " + DateTime.Now.ToString("HHmmss");
+                        cur.Name = m_PlotDraftName;
+                        cur.Density = Density.Medium; // the build: residential medium (renters move in quickly)
+                        ui.ApplyUiEditForTest(cur); // the panel's SetDraft trigger
+                        AutoTestResult.Info($"plot: opened in the editor={opened}, panel open={ui.IsPanelOpen}; edited name/density through SetDraft");
+                        return;
                     }
-                    m_Result.Step("plot.draftEdited", draft != null, $"draft '{m_PlotDraftId}' renamed '{m_PlotDraftName}' (Residential/Medium vanilla)");
+                    if (m_PlotStageFrames == 3)
+                    {
+                        var early = PlotDrafts.Get(m_PlotDraftId);
+                        AutoTestResult.Info($"plot: 2 frames after the edit the plot's draft is '{early?.Name}' (write-back is debounced: {PlotUISystem.WriteBackFrames} frames)");
+                        return;
+                    }
+                    if (m_PlotStageFrames < PlotUISystem.WriteBackFrames + 10) return;
+                    var stored = PlotDrafts.Get(m_PlotDraftId);
+                    var s = PlotUi;
+                    m_Result.Step("plot.editorWriteBack", stored != null && stored.Name == m_PlotDraftName && stored.Density == Density.Medium && PlotSystem.EditingPlot == m_Plot && s.WriteBacks > 0,
+                        $"plot draft after {m_PlotStageFrames} frames: '{stored?.Name}' {stored?.Zone}/{stored?.Density}; editing plot {PlotSystem.EditingPlot.Index}; write-backs {s.WriteBacks}");
+                    NextPlotStage(15);
+                    return;
+                }
+                case 15: // UI state: the panel in plot mode
+                {
+                    if (!PlotUiState("plot_editor")) return;
+                    var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+                    // Size lock: an edit with another size is not written to the plot.
+                    var wrong = ui.CurrentDraft;
+                    wrong.Width = Math.Max(1, w - 1);
+                    ui.ApplyUiEditForTest(wrong);
+                    NextPlotStage(16);
+                    return;
+                }
+                case 16:
+                {
+                    if (m_PlotStageFrames < PlotUISystem.WriteBackFrames + 10) return;
+                    var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+                    var stored = PlotDrafts.Get(m_PlotDraftId);
+                    m_Result.Step("plot.sizeLocked", stored != null && stored.Width == w && stored.Depth == d && stored.Name == m_PlotDraftName, $"after an edit to {Math.Max(1, w - 1)}x{d}: plot draft {stored?.Width}x{stored?.Depth} '{stored?.Name}'");
+                    ui.SetPanelOpenForTest(false); // closing ends plot editing, edits stay
+                    var ended = PlotSystem.EditingPlot == Entity.Null;
+                    var reopened = PlotSystem.OpenInEditor(World, m_Plot);
+                    var cur = ui.CurrentDraft;
+                    m_Result.Step("plot.reopenKeepsEdits", ended && reopened && cur.Name == m_PlotDraftName && cur.Density == Density.Medium && cur.Width == w && cur.Depth == d,
+                        $"close ended editing={ended}; reopened={reopened}: editor draft '{cur.Name}' {cur.Width}x{cur.Depth} {cur.Zone}/{cur.Density}");
+                    ui.SetPanelOpenForTest(false);
                     m_PlotCamHold = false;
                     m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "plotShots";
                     AddBuildingShots("plot", m_Plot);
+                    AddBuildingShots("plotsmall", m_PlotSmall);
                     Enter(Phase.Shots); // then the save + reload (TickShots → StartSave), then PlotAfterReload
                     return;
                 }
             }
         }
 
-        private bool FindPlotSite(int w, int d)
+        private bool m_PlotPrefabExistedBefore;
+
+        private bool CheckZonesTab(out string detail)
+        {
+            if (PlotTiles.Tile == null || PlotTiles.Category == null || PlotTiles.ZonesMenu == null) { detail = $"not registered: tile={PlotTiles.Tile != null} category={PlotTiles.Category != null} zones menu={PlotTiles.ZonesMenu?.name ?? "null"}"; return false; }
+            var gotCat = m_PrefabSystem.TryGetEntity(PlotTiles.Category, out var cat);
+            var gotTile = m_PrefabSystem.TryGetEntity(PlotTiles.Tile, out var tile);
+            var gotMenu = m_PrefabSystem.TryGetEntity(PlotTiles.ZonesMenu, out var menu);
+            var catData = gotCat && EntityManager.HasComponent<UIAssetCategoryData>(cat) ? EntityManager.GetComponentData<UIAssetCategoryData>(cat).m_Menu : Entity.Null;
+            var tileGroup = gotTile && EntityManager.HasComponent<UIObjectData>(tile) ? EntityManager.GetComponentData<UIObjectData>(tile).m_Group : Entity.Null;
+            var inMenu = false;
+            if (gotMenu && EntityManager.HasBuffer<UIGroupElement>(menu))
+                foreach (var el in EntityManager.GetBuffer<UIGroupElement>(menu, true)) if (el.m_Prefab == cat) inMenu = true;
+            var catLocked = gotCat && EntityManager.HasComponent<Locked>(cat) && EntityManager.IsComponentEnabled<Locked>(cat);
+            var tileLocked = gotTile && EntityManager.HasComponent<Locked>(tile) && EntityManager.IsComponentEnabled<Locked>(tile);
+            detail = $"category '{PlotTiles.CategoryName}' in menu '{PlotTiles.ZonesMenu.name}': data menu ok={catData == menu && menu != Entity.Null}, listed in the menu={inMenu}, locked={catLocked}; tile '{PlotTiles.TileName}' group ok={tileGroup == cat && cat != Entity.Null}, locked={tileLocked}; icon {PlotTiles.IconUrl}";
+            return gotCat && gotTile && gotMenu && catData == menu && inMenu && tileGroup == cat && !catLocked && !tileLocked;
+        }
+
+        private void CheckPlotPrefabInit(int w, int d)
+        {
+            var e = m_PlotPrefabEntity;
+            var ok0 = e != Entity.Null && EntityManager.HasComponent<BuildingData>(e) && EntityManager.HasComponent<PlaceableObjectData>(e) && EntityManager.HasComponent<ObjectGeometryData>(e);
+            if (!ok0) { m_Result.Step("plot.prefabInit", false, "prefab entity not initialised"); return; }
+            var bd = EntityManager.GetComponentData<BuildingData>(e);
+            var pod = EntityManager.GetComponentData<PlaceableObjectData>(e);
+            var geo = EntityManager.GetComponentData<ObjectGeometryData>(e);
+            var props = EntityManager.HasComponent<BuildingPropertyData>(e);
+            var spawnable = EntityManager.HasComponent<SpawnableBuildingData>(e);
+            var tagged = PlotPrefabFactory.TryGetSize(EntityManager, e, out var size);
+            var ok = bd.m_LotSize.x == w && bd.m_LotSize.y == d && !props && !spawnable && tagged && size.x == w && size.y == d && (bd.m_Flags & Game.Prefabs.BuildingFlags.CanBeRoadSide) != 0 && (pod.m_Flags & PlacementFlags.RoadSide) != 0;
+            m_Result.Step("plot.prefabInit", ok, $"lot {bd.m_LotSize.x}x{bd.m_LotSize.y}, BuildingFlags {bd.m_Flags}, PlacementFlags {pod.m_Flags}, cost {pod.m_ConstructionCost}, " +
+                $"geometry {geo.m_Size} flags {geo.m_Flags}; BuildingPropertyData={props} SpawnableBuildingData={spawnable} ArchitectePlotData={(tagged ? $"{size.x}x{size.y}" : "missing")}");
+        }
+
+        /// <summary>Holds the UI visible for an external capture (plot_ui_ready.txt / plot_ui_ack.txt). True when done.</summary>
+        private bool PlotUiState(string name)
+        {
+            if (m_Options.PlotUiHoldSeconds <= 0f) return true;
+            var ready = Path.Combine(AutoTestOptions.OutputFolder, "plot_ui_ready.txt");
+            var ack = Path.Combine(AutoTestOptions.OutputFolder, "plot_ui_ack.txt");
+            if (!m_PlotUiWaiting)
+            {
+                m_PlotUiWaiting = true;
+                m_PlotUiIndex++;
+                m_PlotUiFrames = 0;
+                m_PlotUiStart = Now;
+                AutoTestCapture.SetUIVisible(true);
+                m_RenderingSystem.hideOverlay = false;
+                return false;
+            }
+            m_PlotUiFrames++;
+            if (m_PlotUiFrames < 90) return false; // the UI renders, meshes settle
+            if (m_PlotUiFrames == 90)
+            {
+                try { File.WriteAllText(ready, $"{m_PlotUiIndex} {name}"); } catch (Exception e) { AutoTestResult.Warn("plot: writing the UI ready file failed: " + e.Message); }
+                return false;
+            }
+            var acked = false;
+            try { acked = File.Exists(ack) && File.ReadAllText(ack).Trim() == m_PlotUiIndex.ToString(); } catch { }
+            if (!acked && Now - m_PlotUiStart < m_Options.PlotUiHoldSeconds) return false;
+            m_PlotUiWaiting = false;
+            AutoTestCapture.SetUIVisible(false);
+            m_RenderingSystem.hideOverlay = true;
+            AutoTestResult.Info($"plot: UI state {m_PlotUiIndex} '{name}' {(acked ? "captured externally" : "held without an external capture")} (flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}', panel open {World.GetOrCreateSystemManaged<ArchitecteUISystem>().IsPanelOpen})");
+            m_Result.Fact("plotUi_" + name, acked ? "captured" : "not captured");
+            return true;
+        }
+
+        private void PlotUiDone()
+        {
+            if (m_Options.PlotUiHoldSeconds <= 0f) return;
+            try { File.WriteAllText(Path.Combine(AutoTestOptions.OutputFolder, "plot_ui_ready.txt"), "done"); } catch { }
+        }
+
+        // ------------------------------------------------------------------ sites
+
+        private bool FindPlotSites(int w, int d, int sw, int sd)
         {
             CountBuildings(out var centre);
             var blocks = new List<(Entity e, float dist)>();
@@ -282,35 +492,60 @@ namespace Architecte.Mod.Systems.AutoTest
             using (var bs = q.ToComponentDataArray<Block>(Allocator.Temp))
                 for (var i = 0; i < es.Length; i++) blocks.Add((es[i], math.distance(bs[i].m_Position.xz, centre)));
             blocks.Sort((a, b) => a.dist != b.dist ? a.dist.CompareTo(b.dist) : a.e.Index.CompareTo(b.e.Index));
-            // Free lots of road frontage (w cells, depth min(d, 6)) near the centre; lots with growables only when
-            // there are too few free ones (the object tool replaces growables, LotAnalyzer counts them).
+
+            // The big plot: w cells of buildable road frontage (zone depth min(d, 6)) and nothing but growables over its
+            // full depth (no roads, no other buildings): the object tool replaces growables, nothing else.
+            Transform big = default;
+            Entity bigBlock = Entity.Null;
             var tried = 0;
-            var free = new List<(Entity block, int x0, int growables)>();
-            var busy = new List<(Entity block, int x0, int growables)>();
-            var dd = math.min(d, 6);
+            var hd = m_TerrainSystem.GetHeightData(true);
+            string why = "";
             foreach (var (e, _) in blocks)
             {
-                if (tried++ > 1500 || free.Count >= 2) break;
+                if (++tried > 2500) break;
                 var b = EntityManager.GetComponentData<Block>(e);
-                if (b.m_Size.x < w || b.m_Size.y < dd) continue;
+                if (b.m_Size.x < w) continue;
                 for (var x0 = 0; x0 + w <= b.m_Size.x; x0++)
                 {
-                    var lot = LotAnalyzer.PickSite(EntityManager, e, x0, w, dd);
+                    var lot = LotAnalyzer.PickSite(EntityManager, e, x0, w, math.min(d, math.min(6, b.m_Size.y)));
                     if (lot == null || !lot.Selection.CanBuild || lot.Others > 0) continue;
-                    (lot.Growables.Count == 0 ? free : busy).Add((e, x0, lot.Growables.Count));
-                    break; // one lot per block (the second plot goes to another block)
+                    var t = LotSpawner.LotTransform(b, x0, w, d, ref hd);
+                    if (AreaBlocked(t, w, d, out why)) continue;
+                    big = t;
+                    bigBlock = e;
+                    m_PlotGrowables = GrowablesIn(t, w, d);
+                    break;
+                }
+                if (bigBlock != Entity.Null) break;
+            }
+            if (bigBlock == Entity.Null) { m_Result.Step("plot.site", false, $"no {w}x{d} site clear of roads and non-growables in {tried} block(s) (last: {why})"); return false; }
+            m_PlotTarget = big;
+
+            // Small sites on other blocks, away from the big plot.
+            var small = new List<Transform>();
+            var bigR = math.length(new float2(w, d) * 4f);
+            foreach (var (e, _) in blocks)
+            {
+                if (small.Count >= 2) break;
+                if (e == bigBlock) continue;
+                var b = EntityManager.GetComponentData<Block>(e);
+                if (b.m_Size.x < sw || b.m_Size.y < sd) continue;
+                for (var x0 = 0; x0 + sw <= b.m_Size.x; x0++)
+                {
+                    var lot = LotAnalyzer.PickSite(EntityManager, e, x0, sw, sd);
+                    if (lot == null || !lot.Selection.CanBuild || lot.Others > 0 || lot.Growables.Count > 0) continue;
+                    var t = LotSpawner.LotTransform(b, x0, sw, sd, ref hd);
+                    if (math.distance(t.m_Position.xz, big.m_Position.xz) < bigR + 40f) continue;
+                    if (small.Any(o => math.distance(o.m_Position.xz, t.m_Position.xz) < 60f)) continue;
+                    if (AreaBlocked(t, sw, sd, out _)) continue;
+                    small.Add(t);
+                    break;
                 }
             }
-            var sites = free.Concat(busy).Take(2).ToList();
-            if (sites.Count < 2) { m_Result.Step("plot.site", false, $"{sites.Count} usable {w}x{dd} lot(s) of road frontage in {tried} block(s) (need 2)"); return false; }
-            m_PlotBlock = sites[0].block;
-            m_PlotX0 = sites[0].x0;
-            m_PlotReplaced = sites[0].growables;
-            m_PlotGrowables = LotAnalyzer.PickSite(EntityManager, m_PlotBlock, m_PlotX0, w, dd)?.Growables ?? new List<Entity>();
-            var hd2 = m_TerrainSystem.GetHeightData(true);
-            m_Plot2Site = LotSpawner.LotTransform(EntityManager.GetComponentData<Block>(sites[1].block), sites[1].x0, w, dd, ref hd2);
-            var hd = m_TerrainSystem.GetHeightData(true);
-            m_PlotTarget = LotSpawner.LotTransform(EntityManager.GetComponentData<Block>(m_PlotBlock), m_PlotX0, w, math.min(d, 6), ref hd);
+            if (small.Count < 2) { m_Result.Step("plot.site", false, $"{small.Count} free {sw}x{sd} site(s) for the small plots (need 2)"); return false; }
+            m_PlotSmallSite = small[0];
+            m_Plot2Site = small[1];
+
             var fwd = math.rotate(m_PlotTarget.m_Rotation, new float3(0, 0, 1));
             m_PlotCamYaw = math.degrees(math.atan2(-fwd.x, -fwd.z)) - 25f;
             m_PlotCamZoom = math.clamp(math.max(w, d) * 8f * 2.2f + 40f, 90f, 320f);
@@ -329,11 +564,51 @@ namespace Architecte.Mod.Systems.AutoTest
                     var lot = EntityManager.GetComponentData<BuildingData>(p).m_LotSize;
                     if (lot.x < 2 || lot.y < 2) continue;
                     var dist = math.distance(ts[i].m_Position.xz, m_PlotTarget.m_Position.xz);
-                    if (dist < best && dist > w * 8f + 30f) { best = dist; m_PlotObstacle = es[i]; }
+                    if (dist < best && dist > bigR + 30f) { best = dist; m_PlotObstacle = es[i]; }
                 }
-            m_Result.Step("plot.site", true, $"block {m_PlotBlock.Index}:{m_PlotBlock.Version} x{m_PlotX0}, {m_PlotReplaced} growable(s) on it (the object tool replaces them), zone-lot centre ({m_PlotTarget.m_Position.x:0.0},{m_PlotTarget.m_Position.y:0.0},{m_PlotTarget.m_Position.z:0.0}); " +
+            m_Result.Step("plot.site", true, $"big {w}x{d} at ({big.m_Position.x:0.0},{big.m_Position.y:0.0},{big.m_Position.z:0.0}) on block {bigBlock.Index}, {m_PlotGrowables.Count} growable(s) to replace; small {sw}x{sd} at ({m_PlotSmallSite.m_Position.x:0},{m_PlotSmallSite.m_Position.z:0}), bulldoze test at ({m_Plot2Site.m_Position.x:0},{m_Plot2Site.m_Position.z:0}); " +
                 $"red-check building: {(m_PlotObstacle == Entity.Null ? "none" : $"'{PrefabName(m_PlotObstacle)}' {best:0} m away")}");
             return true;
+        }
+
+        /// <summary>Is a point within the W x D lot at t (shrunk by margin metres)?</summary>
+        private static bool InLot(Transform t, int w, int d, float3 p, float margin)
+        {
+            var local = math.mul(math.inverse(t.m_Rotation), p - t.m_Position);
+            return math.abs(local.x) < w * 4f - margin && math.abs(local.z) < d * 4f - margin;
+        }
+
+        /// <summary>Roads (not building sub-nets) or non-growable buildings inside the lot.</summary>
+        private bool AreaBlocked(Transform t, int w, int d, out string why)
+        {
+            why = "";
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<Curve>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
+            using (var curves = q.ToComponentDataArray<Curve>(Allocator.Temp))
+                foreach (var c in curves)
+                    for (var i = 0; i <= 8; i++)
+                        if (InLot(t, w, d, MathUtils.Position(c.m_Bezier, i / 8f), 1f)) { why = "a road crosses it"; return true; }
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
+            using (var refs = q.ToComponentDataArray<PrefabRef>(Allocator.Temp))
+            using (var ts = q.ToComponentDataArray<Transform>(Allocator.Temp))
+                for (var i = 0; i < ts.Length; i++)
+                {
+                    if (EntityManager.HasComponent<SpawnableBuildingData>(refs[i].m_Prefab)) continue;
+                    var lot = EntityManager.HasComponent<BuildingData>(refs[i].m_Prefab) ? EntityManager.GetComponentData<BuildingData>(refs[i].m_Prefab).m_LotSize : new int2(1, 1);
+                    if (InLot(t, w + lot.x + 1, d + lot.y + 1, ts[i].m_Position, 0f)) { why = $"non-growable '{m_PrefabSystem.GetPrefabName(refs[i].m_Prefab)}'"; return true; }
+                }
+            return false;
+        }
+
+        private List<Entity> GrowablesIn(Transform t, int w, int d)
+        {
+            var list = new List<Entity>();
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
+            using (var es = q.ToEntityArray(Allocator.Temp))
+            using (var refs = q.ToComponentDataArray<PrefabRef>(Allocator.Temp))
+            using (var ts = q.ToComponentDataArray<Transform>(Allocator.Temp))
+                for (var i = 0; i < es.Length; i++)
+                    if (EntityManager.HasComponent<SpawnableBuildingData>(refs[i].m_Prefab) && InLot(t, w, d, ts[i].m_Position, 2f)) list.Add(es[i]);
+            return list;
         }
 
         // ------------------------------------------------------------------ after the reload
@@ -342,30 +617,39 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             m_PlotStageFrames++;
             int w = m_Options.PlotWidth, d = m_Options.PlotDepth;
+            int sw = m_Options.PlotSmallWidth, sd = m_Options.PlotSmallDepth;
             switch (m_PlotStage)
             {
-                case 0: // the plot and its draft are back
+                case 0: // both plots and their drafts are back; the save carried their sizes
                 {
                     if (m_PhaseFrames < 60) return;
                     var plots = LivePlots();
                     if (m_Options.PlotCheckOnly) { PlotCheckSaved(plots); return; }
                     m_Plot = FindLivePlot(m_PlotPlaced.m_Position, 0.5f);
+                    m_PlotSmall = FindLivePlot(m_PlotSmallPlaced.m_Position, 0.5f);
                     if (m_Plot == Entity.Null) { m_Result.Step("plot.reload", false, $"no plot at the placed position after the reload; {plots.Count} plot(s) in the city"); PlotFinish(); return; }
                     var t = EntityManager.GetComponentData<Transform>(m_Plot);
                     var prefab = EntityManager.GetComponentData<PrefabRef>(m_Plot).m_Prefab;
                     var real = EntityManager.HasComponent<PrefabData>(prefab) && EntityManager.GetComponentData<PrefabData>(prefab).m_Index >= 0;
                     var id = PlotSystem.DraftIdOf(EntityManager, m_Plot);
                     var draft = PlotDrafts.Get(id);
+                    var smallDraft = m_PlotSmall != Entity.Null ? PlotSystem.DraftOf(EntityManager, m_PlotSmall) : null;
                     var same = math.distance(t.m_Position, m_PlotPlaced.m_Position) < 0.01f && math.abs(math.dot(t.m_Rotation.value, m_PlotPlaced.m_Rotation.value)) > 0.99999f;
-                    m_Result.Step("plot.reload", plots.Count == 1 && real && same && id == m_PlotDraftId && draft != null && draft.Name == m_PlotDraftName,
-                        $"{plots.Count} plot(s) (want 1: the bulldozed one stays gone); {PlotSystem.Describe(EntityManager, m_Plot)}; prefab '{m_PrefabSystem.GetPrefabName(prefab)}' {(real ? "real" : "PLACEHOLDER")}; same transform={same}; " +
-                        $"draft id {(id == m_PlotDraftId ? "kept" : $"CHANGED '{m_PlotDraftId}' -> '{id}'")}, draft {(draft == null ? "MISSING" : $"'{draft.Name}' {draft.Zone}/{draft.Density}")}; drafts in the city {PlotDrafts.Count}");
+                    m_Result.Step("plot.reload", plots.Count == 2 && real && same && id == m_PlotDraftId && draft != null && draft.Name == m_PlotDraftName && draft.Density == Density.Medium && smallDraft != null && smallDraft.Name == m_PlotSmallDraftName,
+                        $"{plots.Count} plot(s) (want 2: the bulldozed one stays gone); {PlotSystem.Describe(EntityManager, m_Plot)}; prefab '{m_PrefabSystem.GetPrefabName(prefab)}' {(real ? "real" : "PLACEHOLDER")}; same transform={same}; " +
+                        $"draft id {(id == m_PlotDraftId ? "kept" : $"CHANGED '{m_PlotDraftId}' -> '{id}'")}, draft {(draft == null ? "MISSING" : $"'{draft.Name}' {draft.Zone}/{draft.Density}")}; small plot {(m_PlotSmall == Entity.Null ? "MISSING" : $"draft '{smallDraft?.Name}'")}; drafts in the city {PlotDrafts.Count}");
+                    var saved = PlotSaveSystem.Parse(PlotSaveSystem.LastSavedSizes);
+                    var loaded = PlotSaveSystem.LastLoadedSizes;
+                    var bothSaved = saved.Contains(new int2(w, d)) && saved.Contains(new int2(sw, sd));
+                    var bothLoaded = loaded.Contains(new int2(w, d)) && loaded.Contains(new int2(sw, sd));
+                    m_Result.Step("plot.sizesInSave", bothSaved && bothLoaded && PlotSaveSystem.LastPlaceholderPlots == 0,
+                        $"saved record [{PlotSaveSystem.LastSavedSizes}], read back [{PlotSaveSystem.Format(loaded)}], missing prefabs [{PlotSaveSystem.Format(PlotSaveSystem.LastMissingSizes)}], placeholder plots {PlotSaveSystem.LastPlaceholderPlots}");
                     if (draft == null) { PlotFinish(); return; }
-                    World.GetOrCreateSystemManaged<ToolSystem>().selected = m_Plot; // what clicking the plot does
+                    Tools.selected = m_Plot; // what clicking the plot does
                     NextPlotStage(1);
                     return;
                 }
-                case 1: // Q4: the inspector shows the plot section; its button opens the draft in the editor
+                case 1: // the inspector section's "Design this plot" → the editor; its Build button
                 {
                     var section = World.GetOrCreateSystemManaged<ArchitectePlotInfoSection>();
                     if (!section.IsVisible && m_PlotStageFrames < 120) return;
@@ -378,13 +662,12 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (shown) section.EditSelected(); // the "Design this plot" button
                     else PlotSystem.OpenInEditor(World, m_Plot);
                     var cur = ui.CurrentDraft;
-                    m_Result.Step("plot.openInEditor", ui.IsPanelOpen && cur.Name == draft.Name && cur.Width == draft.Width && cur.Depth == draft.Depth && PlotSystem.EditingPlot == m_Plot,
-                        $"via {(shown ? "the section button" : "PlotSystem.OpenInEditor (section not shown)")}: panel open={ui.IsPanelOpen}; editor draft '{cur.Name}' {cur.Width}x{cur.Depth}; editing plot {PlotSystem.EditingPlot.Index}; selection cleared={World.GetOrCreateSystemManaged<ToolSystem>().selected == Entity.Null}");
-                    ui.SetPanelOpenForTest(false);
-                    // Build (what the editor's Build button will do for a plot).
-                    m_PlotOrder = PlotSystem.Build(EntityManager, m_Plot, draft, "autotest-plot", construction: true);
-                    m_Result.Step("plot.buildOrdered", m_PlotOrder != null, m_PlotOrder == null ? "Build refused" : $"design {m_PlotOrder.ConfigId} ordered on the plot");
-                    if (m_PlotOrder == null) { PlotFinish(); return; }
+                    m_Result.Step("plot.openInEditor", ui.IsPanelOpen && cur.Name == draft.Name && cur.Width == w && cur.Depth == d && PlotSystem.EditingPlot == m_Plot,
+                        $"via {(shown ? "the section button" : "PlotSystem.OpenInEditor (section not shown)")}: panel open={ui.IsPanelOpen}; editor draft '{cur.Name}' {cur.Width}x{cur.Depth}; editing plot {PlotSystem.EditingPlot.Index}; selection cleared={Tools.selected == Entity.Null}");
+                    var ok = PlotUi.BuildEditing(); // the editor's Build button
+                    m_PlotOrder = PlotUi.LastOrder;
+                    m_Result.Step("plot.buildOrdered", ok && m_PlotOrder != null, m_PlotOrder == null ? $"Build refused (message '{PlotUi.MessageKey}')" : $"design {m_PlotOrder.ConfigId} '{m_PlotOrder.Name}' ordered on the plot by the editor's Build");
+                    if (!ok || m_PlotOrder == null) { PlotFinish(); return; }
                     NextPlotStage(2);
                     return;
                 }
@@ -397,41 +680,94 @@ namespace Architecte.Mod.Systems.AutoTest
                         if (m_PlotStageFrames > LotSpawnSystem.RegistrationTimeoutFrames + 300) { m_Result.Step("plot.built", false, $"no building after {m_PlotStageFrames} frames"); PlotFinish(); }
                         return;
                     }
-                    var t = EntityManager.GetComponentData<Transform>(m_PlotBuilding);
-                    var dist = math.distance(t.m_Position, m_PlotPlaced.m_Position);
-                    var rotDot = math.abs(math.dot(t.m_Rotation.value, m_PlotPlaced.m_Rotation.value));
                     var plotGone = !EntityManager.Exists(m_Plot) || EntityManager.HasComponent<Deleted>(m_Plot);
-                    var plotsLeft = LivePlots().Count;
-                    var prefab = EntityManager.GetComponentData<PrefabRef>(m_PlotBuilding).m_Prefab;
-                    var tag = EntityManager.HasComponent<PlaceableZonedBuildingData>(prefab);
-                    // The protected-design tag (P0) keeps a building that stands on no zone cells of its zone from being condemned.
-                    m_Result.Step("plot.built", dist < 0.01f && rotDot > 0.99999f && plotGone && plotsLeft == 0 && tag,
-                        $"'{PrefabName(m_PlotBuilding)}' {m_PlotBuilding.Index}:{m_PlotBuilding.Version} {dist:0.0000} m from the plot, rotation dot {rotDot:0.000000}; plot entity gone={plotGone}; plots left {plotsLeft}; " +
-                        $"PlaceableZonedBuildingData={tag}; underConstruction={EntityManager.HasComponent<UnderConstruction>(m_PlotBuilding)} after {m_PlotStageFrames} frames");
-                    if (EntityManager.HasComponent<UnderConstruction>(m_PlotBuilding))
-                    {
-                        var c = EntityManager.GetComponentData<UnderConstruction>(m_PlotBuilding);
-                        c.m_Progress = 100;
-                        EntityManager.SetComponentData(m_PlotBuilding, c);
-                    }
-                    m_SimSpeed = math.pow(2f, math.clamp(m_Options.PlotSpeed, 1, 3) - 1);
-                    SimWindow(true);
-                    m_PlotRunStart = m_PlotLastLog = Now;
+                    m_Result.Step("plot.built", CheckBuiltOnPlot(m_PlotBuilding, m_PlotPlaced, plotGone, out var detail), detail + $" after {m_PlotStageFrames} frames; panel open after the build={World.GetOrCreateSystemManaged<ArchitecteUISystem>().IsPanelOpen}");
+                    FinishConstruction(m_PlotBuilding);
                     NextPlotStage(3);
                     return;
                 }
-                case 3: // simulate
+                case 3: // the small plot through the editor too
                 {
+                    if (m_PlotStageFrames == 1)
+                    {
+                        if (m_PlotSmall == Entity.Null) { m_Result.Step("plot.smallBuilt", false, "no small plot after the reload"); NextPlotStage(5); return; }
+                        var opened = PlotSystem.OpenInEditor(World, m_PlotSmall);
+                        var ok = opened && PlotUi.BuildEditing();
+                        m_PlotSmallOrder = PlotUi.LastOrder;
+                        if (!ok) { m_Result.Step("plot.smallBuilt", false, $"opened={opened}, Build refused (message '{PlotUi.MessageKey}')"); NextPlotStage(5); }
+                        return;
+                    }
+                    if (m_PlotSmallOrder.Problem != null) { m_Result.Step("plot.smallBuilt", false, "order failed: " + m_PlotSmallOrder.Problem); NextPlotStage(5); return; }
+                    if (m_PlotSmallBuilding == Entity.Null) m_PlotSmallBuilding = FindDesignBuilding(m_PlotSmallOrder.ConfigId, m_PlotSmallPlaced.m_Position, 0.5f);
+                    if (m_PlotSmallBuilding == Entity.Null)
+                    {
+                        if (m_PlotStageFrames > LotSpawnSystem.RegistrationTimeoutFrames + 300) { m_Result.Step("plot.smallBuilt", false, $"no building after {m_PlotStageFrames} frames"); NextPlotStage(5); }
+                        return;
+                    }
+                    var plotGone = !EntityManager.Exists(m_PlotSmall) || EntityManager.HasComponent<Deleted>(m_PlotSmall);
+                    var cfg = DesignLibrary.Instance?.Get(m_PlotSmallOrder.ConfigId);
+                    m_Result.Step("plot.smallBuilt", CheckBuiltOnPlot(m_PlotSmallBuilding, m_PlotSmallPlaced, plotGone, out var detail) && cfg != null && cfg.Name == m_PlotSmallDraftName && cfg.Width == sw && cfg.Depth == sd,
+                        detail + $"; design '{cfg?.Name}' {cfg?.Width}x{cfg?.Depth}");
+                    FinishConstruction(m_PlotSmallBuilding);
+                    NextPlotStage(4);
+                    return;
+                }
+                case 4: // Place existing on a new small plot: the small design (same size) is built on it, no new design
+                {
+                    if (m_PlotStageFrames == 1)
+                    {
+                        m_PrefabSystem.TryGetEntity(PlotPrefabFactory.Request(sw, sd), out var smallEntity);
+                        LotSpawner.CreateDefinition(EntityManager, smallEntity, m_Plot2Site.m_Position, m_Plot2Site.m_Rotation, 4714, construction: false);
+                        return;
+                    }
+                    if (m_PlotExisting == Entity.Null)
+                    {
+                        m_PlotExisting = FindLivePlot(m_Plot2Site.m_Position, 2f);
+                        if (m_PlotExisting == Entity.Null || string.IsNullOrEmpty(PlotSystem.DraftIdOf(EntityManager, m_PlotExisting)))
+                        {
+                            m_PlotExisting = Entity.Null;
+                            if (m_PlotStageFrames > 200) { m_Result.Step("plot.placeExisting", false, "plot not created"); NextPlotStage(5); }
+                            return;
+                        }
+                        var designsBefore = DesignLibrary.Instance?.Designs.Count ?? 0;
+                        var opened = PlotSystem.OpenInEditor(World, m_PlotExisting);
+                        var ok = opened && PlotUi.BuildDesign(m_PlotSmallOrder.ConfigId); // a card of the plot's Place existing tab
+                        m_PlotExistingOrder = PlotUi.LastOrder;
+                        var designsAfter = DesignLibrary.Instance?.Designs.Count ?? 0;
+                        AutoTestResult.Info($"plot: place existing ordered={ok}; library {designsBefore} -> {designsAfter} design(s)");
+                        if (!ok || m_PlotExistingOrder == m_PlotSmallOrder) { m_Result.Step("plot.placeExisting", false, $"BuildDesign refused (message '{PlotUi.MessageKey}')"); NextPlotStage(5); }
+                        return;
+                    }
+                    if (m_PlotExistingOrder.Problem != null) { m_Result.Step("plot.placeExisting", false, "order failed: " + m_PlotExistingOrder.Problem); NextPlotStage(5); return; }
+                    if (m_PlotExistingBuilding == Entity.Null) m_PlotExistingBuilding = FindDesignBuilding(m_PlotSmallOrder.ConfigId, m_Plot2Site.m_Position, 1f);
+                    if (m_PlotExistingBuilding == Entity.Null)
+                    {
+                        if (m_PlotStageFrames > LotSpawnSystem.RegistrationTimeoutFrames + 300) { m_Result.Step("plot.placeExisting", false, $"no building after {m_PlotStageFrames} frames"); NextPlotStage(5); }
+                        return;
+                    }
+                    var gone = !EntityManager.Exists(m_PlotExisting) || EntityManager.HasComponent<Deleted>(m_PlotExisting);
+                    m_Result.Step("plot.placeExisting", gone && m_PlotExistingOrder.ConfigId == m_PlotSmallOrder.ConfigId && !m_PlotExistingOrder.DeleteDesignOnFail,
+                        $"'{PrefabName(m_PlotExistingBuilding)}' built from the existing design {m_PlotExistingOrder.ConfigId} (no new design); plot gone={gone}");
+                    NextPlotStage(5);
+                    return;
+                }
+                case 5: // simulate
+                {
+                    if (m_PlotStageFrames == 1)
+                    {
+                        m_SimSpeed = math.pow(2f, math.clamp(m_Options.PlotSpeed, 1, 3) - 1);
+                        SimWindow(true);
+                        m_PlotRunStart = m_PlotLastLog = Now;
+                    }
                     if (!EntityManager.Exists(m_PlotBuilding) || EntityManager.HasComponent<Deleted>(m_PlotBuilding))
                     {
-                        // Construction swaps nothing (same entity); a vanished building means demolition.
                         SimWindow(false);
                         m_Result.Step("plot.simulation", false, "the building vanished during the simulation");
                         PlotFinish();
                         return;
                     }
                     var elapsed = Now - m_PlotRunStart;
-                    if (Now - m_PlotLastLog >= 30f) { m_PlotLastLog = Now; AutoTestResult.Info($"plot: {elapsed / 60f:0.0}/{m_Options.PlotMinutes:0.#} min: {DescribePlotBuilding()}"); }
+                    if (Now - m_PlotLastLog >= 30f) { m_PlotLastLog = Now; AutoTestResult.Info($"plot: {elapsed / 60f:0.0}/{m_Options.PlotMinutes:0.#} min: {DescribePlotBuilding(m_PlotBuilding)}"); }
                     if (elapsed < m_Options.PlotMinutes * 60f) return;
                     SimWindow(false);
                     m_SimSpeed = 1f;
@@ -441,32 +777,70 @@ namespace Architecte.Mod.Systems.AutoTest
                     var uc = EntityManager.HasComponent<UnderConstruction>(m_PlotBuilding);
                     m_Result.Step("plot.roadEdgeBuilt", b.m_RoadEdge != Entity.Null, $"Building.m_RoadEdge={(b.m_RoadEdge == Entity.Null ? "none" : "set")}");
                     m_Result.Step("plot.notCondemned", !condemned, $"condemned={condemned} after {elapsed / 60f:0.0} real min at speed {m_Options.PlotSpeed}");
-                    m_Result.Step("plot.renters", renters > 0 && !uc, $"{renters} renter(s), underConstruction={uc}: {DescribePlotBuilding()}");
+                    m_Result.Step("plot.renters", renters > 0 && !uc, $"{renters} renter(s), underConstruction={uc}: {DescribePlotBuilding(m_PlotBuilding)}");
+                    if (m_PlotSmallBuilding != Entity.Null && EntityManager.Exists(m_PlotSmallBuilding))
+                    {
+                        var sb = EntityManager.GetComponentData<Building>(m_PlotSmallBuilding);
+                        m_Result.Step("plot.smallAfterSim", sb.m_RoadEdge != Entity.Null && !EntityManager.HasComponent<Condemned>(m_PlotSmallBuilding), DescribePlotBuilding(m_PlotSmallBuilding));
+                    }
                     m_Result.Fact("plotBuilding", PrefabName(m_PlotBuilding));
                     m_Result.Fact("plotRenters", renters);
                     m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "plotBuiltShots";
                     AddBuildingShots("plotbuilt", m_PlotBuilding);
+                    if (m_PlotSmallBuilding != Entity.Null) AddBuildingShots("plotsmallbuilt", m_PlotSmallBuilding);
+                    PlotUiDone();
                     Enter(Phase.Shots); // m_Reloaded: then Finish
                     return;
                 }
             }
         }
 
-        /// <summary>plotCheckOnly: the save written by a plot run, loaded after a restart.</summary>
+        private bool CheckBuiltOnPlot(Entity building, Transform placed, bool plotGone, out string detail)
+        {
+            var t = EntityManager.GetComponentData<Transform>(building);
+            var dist = math.distance(t.m_Position, placed.m_Position);
+            var rotDot = math.abs(math.dot(t.m_Rotation.value, placed.m_Rotation.value));
+            var prefab = EntityManager.GetComponentData<PrefabRef>(building).m_Prefab;
+            var tag = EntityManager.HasComponent<PlaceableZonedBuildingData>(prefab);
+            var road = EntityManager.GetComponentData<Building>(building).m_RoadEdge != Entity.Null;
+            detail = $"'{PrefabName(building)}' {building.Index}:{building.Version} {dist:0.0000} m from the plot, rotation dot {rotDot:0.000000}; plot entity gone={plotGone}; " +
+                     $"PlaceableZonedBuildingData={tag}; roadEdge={road}; underConstruction={EntityManager.HasComponent<UnderConstruction>(building)}";
+            return dist < 0.01f && rotDot > 0.99999f && plotGone && tag;
+        }
+
+        /// <summary>plotCheckOnly: the save written by a plot run, loaded after a restart. Plots whose prefab didn't
+        /// exist at load (plot-sizes.txt moved away) are placeholders: their sizes must come from the save, and after
+        /// one reload they must be real.</summary>
         private void PlotCheckSaved(List<Entity> plots)
         {
             var lines = new List<string>();
             var ok = plots.Count > 0;
+            var placeholders = 0;
             foreach (var p in plots)
             {
                 var prefab = EntityManager.GetComponentData<PrefabRef>(p).m_Prefab;
                 var real = EntityManager.HasComponent<PrefabData>(prefab) && EntityManager.GetComponentData<PrefabData>(prefab).m_Index >= 0 && EntityManager.HasComponent<ArchitectePlotData>(prefab);
+                if (!real) placeholders++;
                 var draft = PlotSystem.DraftOf(EntityManager, p);
                 var road = EntityManager.GetComponentData<Building>(p).m_RoadEdge != Entity.Null;
                 ok &= real && draft != null && road;
                 lines.Add($"{PlotSystem.Describe(EntityManager, p)} prefab '{m_PrefabSystem.GetPrefabName(prefab)}' {(real ? "real" : "PLACEHOLDER")} draft {(draft == null ? "MISSING" : $"'{draft.Name}' {draft.Width}x{draft.Depth}")}");
             }
-            m_Result.Step("plot.afterRestart", ok, $"{plots.Count} plot(s), {PlotPrefabFactory.Count} plot prefab(s) created at boot, {PlotDrafts.Count} draft(s): {string.Join("; ", lines)}");
+            var sizes = $"save sizes [{PlotSaveSystem.Format(PlotSaveSystem.LastLoadedSizes)}], missing at load [{PlotSaveSystem.Format(PlotSaveSystem.LastMissingSizes)}], placeholders {PlotSaveSystem.LastPlaceholderPlots}, plot prefabs now {PlotPrefabFactory.Count}";
+            if (placeholders > 0 && !m_PlotRecheck)
+            {
+                // Sizes recreated from the save: wait for the prefabs, then load the save once more.
+                var missing = PlotSaveSystem.LastMissingSizes;
+                var created = missing.Count > 0 && missing.All(s => PlotPrefabFactory.Exists(s.x, s.y));
+                if (!created && m_PlotStageFrames < 600) return;
+                m_Result.Step("plot.sizesFromSave", created && missing.Count > 0, $"{placeholders} placeholder plot(s) after the restart; {sizes}; plot-sizes.txt now: [{SafeRead(PlotPrefabFactory.SizesFile)}]");
+                m_PlotRecheck = true;
+                SaveName = m_Options.LoadSave;
+                m_SaveDoneFrame = 0; // TickSaving's reload half: find the save by name and load it
+                Enter(Phase.Saving);
+                return;
+            }
+            m_Result.Step(m_PlotRecheck ? "plot.afterReloadOnce" : "plot.afterRestart", ok, $"{plots.Count} plot(s), {PlotDrafts.Count} draft(s); {sizes}: {string.Join("; ", lines)}");
             m_Plot = plots.FirstOrDefault();
             m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "plotRestartShots";
             m_Reloaded = true; // shots, then Finish (no save)
@@ -474,13 +848,19 @@ namespace Architecte.Mod.Systems.AutoTest
             Enter(Phase.Shots);
         }
 
-        private string DescribePlotBuilding()
+        private static string SafeRead(string path)
         {
-            if (!EntityManager.Exists(m_PlotBuilding)) return "gone";
-            var b = EntityManager.GetComponentData<Building>(m_PlotBuilding);
-            var renters = EntityManager.HasBuffer<Renter>(m_PlotBuilding) ? EntityManager.GetBuffer<Renter>(m_PlotBuilding, true).Length : 0;
-            return $"'{PrefabName(m_PlotBuilding)}' renters={renters} roadEdge={(b.m_RoadEdge != Entity.Null)} condemned={EntityManager.HasComponent<Condemned>(m_PlotBuilding)} " +
-                   $"underConstruction={EntityManager.HasComponent<UnderConstruction>(m_PlotBuilding)} abandoned={EntityManager.HasComponent<Abandoned>(m_PlotBuilding)}";
+            try { return File.Exists(path) ? string.Join(",", File.ReadAllLines(path)) : "missing"; }
+            catch (Exception e) { return "unreadable: " + e.Message; }
+        }
+
+        private string DescribePlotBuilding(Entity building)
+        {
+            if (!EntityManager.Exists(building)) return "gone";
+            var b = EntityManager.GetComponentData<Building>(building);
+            var renters = EntityManager.HasBuffer<Renter>(building) ? EntityManager.GetBuffer<Renter>(building, true).Length : 0;
+            return $"'{PrefabName(building)}' renters={renters} roadEdge={(b.m_RoadEdge != Entity.Null)} condemned={EntityManager.HasComponent<Condemned>(building)} " +
+                   $"underConstruction={EntityManager.HasComponent<UnderConstruction>(building)} abandoned={EntityManager.HasComponent<Abandoned>(building)}";
         }
 
         private Entity FindDesignBuilding(string configId, float3 pos, float radius)
@@ -515,14 +895,14 @@ namespace Architecte.Mod.Systems.AutoTest
         }
 
         /// <summary>The object tool's preview of the plot (Temp), its transform and whether it has an Error.</summary>
-        private Entity FindPlotTemp(out Transform t, out bool error)
+        private Entity FindPlotTemp(Entity prefab, out Transform t, out bool error)
         {
             t = default; error = false;
             using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Deleted>() } }))
             using (var es = q.ToEntityArray(Allocator.Temp))
                 foreach (var e in es)
                 {
-                    if (EntityManager.GetComponentData<PrefabRef>(e).m_Prefab != m_PlotPrefabEntity) continue;
+                    if (EntityManager.GetComponentData<PrefabRef>(e).m_Prefab != prefab) continue;
                     t = EntityManager.GetComponentData<Transform>(e);
                     error = EntityManager.HasComponent<Error>(e);
                     return e;
@@ -579,18 +959,17 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void PlotEndTool()
         {
-            try
-            {
-                var toolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
-                toolSystem.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>();
-            }
+            try { Tools.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>(); }
             catch (Exception e) { AutoTestResult.Warn("plot: ending the tool failed: " + e.Message); }
         }
 
         private void PlotFinish()
         {
             m_PlotCamHold = false;
+            if (m_PlotUiWaiting) { m_PlotUiWaiting = false; AutoTestCapture.SetUIVisible(false); }
+            try { PlotUi.Close(); } catch { }
             PlotEndTool();
+            PlotUiDone();
             SimWindow(false);
             m_SimSpeed = 1f;
             Enter(Phase.Finish);

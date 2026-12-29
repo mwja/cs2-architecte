@@ -64,8 +64,8 @@ namespace Architecte.Mod.Systems.UI
             _newRequest = CreateBinding("NewRequest", 0);
             _serviceTypes = CreateBinding("ServiceTypes", new ServiceTypeDto[0]);
 
-            CreateTrigger<bool>("SetPanelOpen", open => _panelOpen.Value = open);
-            CreateTrigger("TogglePanel", () => _panelOpen.Value = !_panelOpen.Value);
+            CreateTrigger<bool>("SetPanelOpen", open => SetPanelOpen(open));
+            CreateTrigger("TogglePanel", () => SetPanelOpen(!_panelOpen.Value));
             CreateTrigger<DraftDto>("SetDraft", dto => Guard(() => SetDraft(dto)));
             CreateTrigger("NewDesign", () => Guard(NewDesign));
             CreateTrigger<string>("EditDesign", id => Guard(() => EditDesign(id)));
@@ -159,16 +159,44 @@ namespace Architecte.Mod.Systems.UI
             // Same revision: the UI keeps its local copy; the stored value only matters when the panel reopens.
             _draft.Value = ToDto(_working, _revision);
             _previewDirty = true;
+            DraftChoices.Record(_working);
+            try { DraftEdited?.Invoke(Copy(_working)); }
+            catch (Exception e) { Mod.Log.Warn($"[Architecte] DraftEdited handler failed: {e}"); }
         }
+
+        /// <summary>The player edited the draft in the panel (after the UI's debounce); the argument is a copy.
+        /// Plots write it back to the plot being designed (Plots/PlotUISystem).</summary>
+        public event Action<BuildingConfig>? DraftEdited;
+
+        /// <summary>C# replaced the draft with another one (new design, library edit, lot preset, plot opened...).</summary>
+        public event Action? DraftReplaced;
+
+        /// <summary>The panel was closed (by the player or by code).</summary>
+        public event Action? PanelClosed;
 
         public bool IsPanelOpen => _panelOpen.Value;
 
+        /// <summary>Opens / closes the panel (the X, the toolbar button, code).</summary>
+        public void SetPanelOpen(bool open)
+        {
+            var was = _panelOpen.Value;
+            _panelOpen.Value = open;
+            if (was && !open)
+            {
+                try { PanelClosed?.Invoke(); }
+                catch (Exception e) { Mod.Log.Warn($"[Architecte] PanelClosed handler failed: {e}"); }
+            }
+        }
+
         /// <summary>AutoTest: open/close the panel as the player would (the build tool ends while it's closed).</summary>
-        public void SetPanelOpenForTest(bool open) => _panelOpen.Value = open;
+        public void SetPanelOpenForTest(bool open) => SetPanelOpen(open);
 
         /// <summary>AutoTest uiTour: UI state that lives only in the TS side ("tab=new;open=more,share"; "" = none,
         /// the normal-play value; see UI/src/tour.ts).</summary>
         public void SetUiTourForTest(string state) => _uiTour.Value = state ?? "";
+
+        /// <summary>AutoTest: an edit exactly as the panel sends it (the "SetDraft" trigger with the edited DTO).</summary>
+        public void ApplyUiEditForTest(BuildingConfig edited) => Guard(() => SetDraft(ToDto(edited, _revision)));
 
         /// <summary>AutoTest uiTour: replaces the draft and bumps the revision, so an open editor shows it (a plain
         /// SetDraftConfig keeps the UI's local copy).</summary>
@@ -312,6 +340,7 @@ namespace Architecte.Mod.Systems.UI
                 config.Name = Architecte.Core.Placement.BuildPlan.DefaultName(library.Designs.Select(d => d.Name));
             var stored = library.Save(config);
             _designsDirty = true;
+            DraftChoices.Record(stored);
             // The next lot starts a new draft; this one is done.
             _lotDraft = false;
             return Copy(stored);
@@ -497,6 +526,8 @@ namespace Architecte.Mod.Systems.UI
             _revision++;
             _draft.Value = ToDto(_working, _revision);
             _previewDirty = true;
+            try { DraftReplaced?.Invoke(); }
+            catch (Exception e) { Mod.Log.Warn($"[Architecte] DraftReplaced handler failed: {e}"); }
         }
 
         private void RecomputePreview()

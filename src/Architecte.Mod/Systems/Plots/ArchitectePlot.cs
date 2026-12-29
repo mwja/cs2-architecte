@@ -40,6 +40,7 @@ namespace Architecte.Mod.Systems.Plots
             Depth = depth;
             DraftId = id ?? "";
             PlotDrafts.OnDeserialized(id, json);
+            PlotSaveSystem.OnPlotDeserialized(width, depth);
         }
     }
 

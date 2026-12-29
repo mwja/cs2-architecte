@@ -1,0 +1,167 @@
+// Plot size picker (Zones menu → Architecte). Gameface: flexbox only (no CSS grid, no gap), sizes in rem, one text
+// node per element.
+$pitch: 24rem;
+$cell: 20rem;
+$accent: var(--accentColorNormal, #3d8dd6);
+
+.host {
+  position: absolute;
+  left: 10rem;
+  top: 110rem;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel { width: 440rem; }
+
+.title {
+  flex: 1;
+  text-align: center;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10rem 12rem 12rem 12rem;
+}
+
+.intro {
+  align-self: stretch;
+  font-size: 13rem;
+  color: rgba(255, 255, 255, 0.7);
+  margin-bottom: 8rem;
+}
+
+// "Back" label above the grid; the road strip below it.
+.edgeLabel {
+  font-size: 11rem;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+  margin-bottom: 2rem;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  padding: 2rem;
+  background-color: rgba(0, 0, 0, 0.25);
+  border-radius: 3rem 3rem 0 0;
+}
+
+.row { display: flex; flex-direction: row; }
+
+.cell {
+  width: $cell;
+  height: $cell;
+  margin: ($pitch - $cell) * 0.5;
+  border-radius: 2rem;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1rem solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+// The last picked size (shown while nothing is hovered).
+.last {
+  background-color: rgba(61, 141, 214, 0.35);
+  border-color: rgba(124, 184, 255, 0.6);
+}
+
+.hot {
+  background-color: $accent;
+  border-color: #b8d7ff;
+}
+
+// The anchor cell: front-left corner, where the highlight grows from.
+.anchor { border-color: white; }
+
+.road {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background-color: rgba(70, 70, 70, 0.95);
+  border-top: 3rem solid #e0c060;
+  border-radius: 0 0 3rem 3rem;
+  padding: 3rem 0 4rem 0;
+}
+
+.roadMarks {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  margin-bottom: 2rem;
+}
+
+.dash {
+  width: 14rem;
+  height: 2rem;
+  margin: 0 5rem;
+  background-color: rgba(255, 255, 255, 0.8);
+}
+
+.roadLabel {
+  text-align: center;
+  font-size: 11rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.size {
+  margin-top: 10rem;
+  font-size: 16rem;
+  font-weight: bold;
+  color: white;
+}
+
+.sizeDim {
+  margin-top: 10rem;
+  font-size: 16rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.hint {
+  align-self: stretch;
+  margin-top: 6rem;
+  font-size: 12rem;
+  color: rgba(255, 255, 255, 0.5);
+  text-align: center;
+}
+
+.error {
+  align-self: stretch;
+  margin-top: 6rem;
+  font-size: 13rem;
+  color: #ff6b5e;
+  text-align: center;
+}
+
+// Placing: a compact card.
+.placing {
+  display: flex;
+  flex-direction: column;
+  padding: 10rem 12rem;
+}
+
+.placingTitle { font-size: 15rem; font-weight: bold; margin-bottom: 4rem; }
+.placingLine { font-size: 13rem; color: rgba(255, 255, 255, 0.75); margin-bottom: 2rem; }
+
+.keys { display: flex; flex-direction: column; margin: 6rem 0; }
+.keyRow { display: flex; flex-direction: row; align-items: center; margin-bottom: 3rem; }
+.key {
+  flex: 0 0 auto;
+  min-width: 70rem;
+  padding: 1rem 6rem;
+  margin-right: 8rem;
+  border-radius: 3rem;
+  background-color: rgba(255, 255, 255, 0.12);
+  font-size: 11rem;
+  text-align: center;
+}
+.keyText { font-size: 12rem; color: rgba(255, 255, 255, 0.75); }
+
+.buttons { display: flex; flex-direction: row; justify-content: flex-end; margin-top: 4rem; }
+.button { padding: 4rem 12rem; margin-left: 6rem; min-height: 30rem; font-size: 13rem; }

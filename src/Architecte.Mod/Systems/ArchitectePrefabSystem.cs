@@ -166,6 +166,7 @@ namespace Architecte.Mod.Systems
                 if (!VanillaPrefabIndex.Built) VanillaPrefabIndex.Build(EntityManager, m_PrefabSystem);
                 ServicePrefabBuilder.LogTemplates();
                 ShortcutTiles.Register(m_PrefabSystem);
+                PlotTiles.Register(m_PrefabSystem); // Zones menu → Architecte tab → plot size picker
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Service templates / shortcut tiles failed; service designs may be unavailable"); }
 
