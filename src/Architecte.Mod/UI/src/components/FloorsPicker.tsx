@@ -53,20 +53,22 @@ export const FloorsPicker = ({ m }: { m: EditorModel }) => {
 
   return (
     <div className={styles.floors}>
-      <Tooltip tooltip={t("Floors.Tooltip", cap)}>
-        <div className={styles.line}>
+      {/* Tooltip on the label only: a Tooltip is a pass-through focus controller that hosts a single focusable
+          child, and wrapping the steppers' buttons logged "Cannot register second focus key" in UI.log. */}
+      <div className={styles.line}>
+        <Tooltip tooltip={t("Floors.Tooltip", cap)}>
           <div className={base.fieldLabel}>{t("Floors")}</div>
-          <Stepper label={t("Floors.Min")} value={min} min={1} max={cap} onChange={onMin} />
-          <Stepper label={t("Floors.Max")} value={max} min={1} max={cap} onChange={onMax} />
-          {set ? (
-            <Button variant="flat" className={base.smallButton} onSelect={() => setRange(0, 0)}>
-              {t("Floors.Auto")}
-            </Button>
-          ) : (
-            <div className={styles.auto}>{t("Floors.IsAuto")}</div>
-          )}
-        </div>
-      </Tooltip>
+        </Tooltip>
+        <Stepper label={t("Floors.Min")} value={min} min={1} max={cap} onChange={onMin} />
+        <Stepper label={t("Floors.Max")} value={max} min={1} max={cap} onChange={onMax} />
+        {set ? (
+          <Button variant="flat" className={base.smallButton} onSelect={() => setRange(0, 0)}>
+            {t("Floors.Auto")}
+          </Button>
+        ) : (
+          <div className={styles.auto}>{t("Floors.IsAuto")}</div>
+        )}
+      </div>
       <div className={styles.readout}>{readout}</div>
     </div>
   );
