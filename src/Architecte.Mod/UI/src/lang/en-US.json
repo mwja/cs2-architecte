@@ -213,7 +213,7 @@
   "Info.Trend.3": "Struggling",
   "Info.Condition": "Condition {0} / {1} for the next level",
   "Info.ConditionTop": "Condition {0}",
-  "Info.Upkeep": "Upkeep ¢{0} per month",
+  "Info.Upkeep": "Building upkeep ¢{0}",
   "Info.Rent": "Rent ¢{0} per renter",
   "Info.Occupancy": "{0} of {1} properties rented, {2} free",
   "Info.Residents": "{0} residents in {1} households",

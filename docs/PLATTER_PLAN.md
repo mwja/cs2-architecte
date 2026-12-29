@@ -187,4 +187,10 @@ through a building are blocked instead of demolishing it; Relocate appears in th
 renters); bulldozing asks for confirmation; the level infoview doesn't colour our buildings; no colour-variation
 section.
 
-**AutoTest** `"protected": true` (`Systems/AutoTest/AutoTestSystem.Protected.cs`): see the class summary.
+**AutoTest** `"protected": true` (`Systems/AutoTest/AutoTestSystem.Protected.cs`): see the class summary. Passed in
+game (2026-12-29, 0 failures) with `sample_vanilla_Residential_Medium_5x3`: tag + spawn groups (L1 0, L2–L5 zone)
+on all levels, upkeep per real level; zone changed and then removed under it: not condemned (the cells are
+overridden back to its zone) while the vanilla 2×2 control next to it was condemned; L1→L2→L3 through the game's
+LevelupJob (5×3 has no vanilla candidate, so only the gate's spawn group made it possible) and the remap; inspector
+JSON with the vanilla LevelSection hidden; all of it again after save + reload. Inspector: the vanilla level bar
+(zone, 3/5) above the Architecte section, design name as the building's title.
