@@ -277,7 +277,9 @@ namespace Architecte.Mod.Systems.AutoTest
                         hit = true;
                     }
                     Check<Highlighted>("Highlighted"); Check<Error>("Error"); Check<Warning>("Warning"); Check<Override>("Override");
-                    if (hit) { total++; if (!EntityManager.HasComponent<BatchesUpdated>(e)) EntityManager.AddComponent<BatchesUpdated>(e); }
+                    if (hit) total++;
+                    // Experiment: refresh the batches of every entity (a stale MeshLayer.Outline from creation?).
+                    if (!EntityManager.HasComponent<BatchesUpdated>(e)) EntityManager.AddComponent<BatchesUpdated>(e);
                 }
                 parts.Add($"{it.Spec}: " + (found.Count == 0 ? "none" : string.Join(", ", found.Select(kv => $"{kv.Key} x{kv.Value}"))));
             }
