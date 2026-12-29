@@ -1,9 +1,9 @@
 // "Architecte" section of the game's selected-info panel. Flexbox only, sizes in rem (Gameface).
-.actions {
+.line {
   display: flex;
   flex-direction: row;
-  justify-content: flex-end;
-  padding: 6rem 0 2rem;
+  align-items: center;
+  padding: 4rem 0;
 }
-.editButton { padding: 3rem 12rem; min-height: 28rem; font-size: 13rem; }
-.note { font-size: 12rem; color: rgba(255, 255, 255, 0.6); padding: 2rem 0; }
+.tag { flex: 1; font-size: 13rem; color: rgba(255, 255, 255, 0.75); }
+.editButton { flex: 0 0 auto; padding: 2rem 10rem; min-height: 24rem; font-size: 12rem; margin-left: 8rem; }

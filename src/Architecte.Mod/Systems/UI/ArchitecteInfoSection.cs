@@ -28,8 +28,9 @@ namespace Architecte.Mod.Systems.UI
     /// vanilla's LevelSection hides itself for tagged prefabs, so this section also writes "levelling", the same
     /// values LevelSection.OnUpdate/OnProcess compute (zone, level, max level = the design's top level, under
     /// construction, progress = condition / BuildingUtils.GetLevelingCost with the city modifiers), plus condition,
-    /// costs, upkeep, rent per renter, residents/workers and free properties. The TS side renders it with the
-    /// vanilla LevelSection component.</summary>
+    /// costs, upkeep, rent per renter, residents/workers and free properties (read by the AutoTest). The TS side
+    /// renders only the level bar (the vanilla LevelSection component) and one "Custom building · Architecte" line
+    /// with a compact Edit button, so the panel looks like vanilla's for a growable.</summary>
     public partial class ArchitecteInfoSection : InfoSectionBase
     {
         protected override string group => nameof(ArchitecteInfoSection);

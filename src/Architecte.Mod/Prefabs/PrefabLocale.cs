@@ -32,17 +32,18 @@ namespace Architecte.Mod.Prefabs
         public static void SetDesign(string prefab, string designName, ServiceType type, string template)
         {
             Set(NameKey(prefab), string.IsNullOrWhiteSpace(designName) ? prefab : designName);
-            Set(DescriptionKey(prefab), $"Architecte design: {TypeName(type)} with the function of the vanilla '{template}', scaled to its size.");
+            Set(DescriptionKey(prefab), $"Custom {TypeName(type)} designed with Architecte.");
         }
 
         /// <summary>Zoned level prefabs: the design name is the asset title (menus, Find It, the prefab-name fallbacks).
         /// The buildings themselves are named by their street address like any growable (Patches/AddressNamePatch).
         /// They carry the plopped-growable tag, so the inspector's description section shows the prefab description:
-        /// it explains the protection there. Without these entries the raw prefab id would show.</summary>
+        /// one short line (the protection is explained in the docs, not in the panel). Without these entries the raw
+        /// prefab id would show.</summary>
         public static void SetZonedDesign(string prefab, string designName)
         {
             Set(NameKey(prefab), string.IsNullOrWhiteSpace(designName) ? prefab : designName);
-            Set(DescriptionKey(prefab), "Architecte design. Protected like a signature building: never condemned when the zoning around it changes and never abandoned. It levels up L1 to L5 within the same design.");
+            Set(DescriptionKey(prefab), "Custom building designed with Architecte.");
         }
 
         public static string TypeName(ServiceType type)

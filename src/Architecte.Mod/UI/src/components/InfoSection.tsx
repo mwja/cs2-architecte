@@ -15,7 +15,8 @@ export const ARCHITECTE_INFO_SECTION = "Architecte.Mod.Systems.UI.ArchitecteInfo
 export const VANILLA_LEVEL_SECTION = "Game.UI.InGame.LevelSection";
 
 /** Protected designs (every zoned design): what vanilla's LevelSection would show (it hides itself for prefabs
- * with PlaceableZonedBuildingData), plus economy figures. C#: ArchitecteInfoSection.LevellingInfo. */
+ * with PlaceableZonedBuildingData). C#: ArchitecteInfoSection.LevellingInfo (the economy fields are only read by
+ * the AutoTest; the panel shows the level bar like vanilla, nothing more). */
 export interface Levelling {
   zone: string;
   level: number;
@@ -120,56 +121,25 @@ const LevelBlock = ({ lv }: { lv: Levelling }) => {
   );
 };
 
-/** One line per figure: condition vs the next level, upkeep, rent, occupancy. */
-const economyLines = (t: ReturnType<typeof useT>, lv: Levelling) => {
-  const lines: string[] = [];
-  if (!lv.isUnderConstruction) {
-    lines.push(lv.level < lv.maxLevel
-      ? t("Info.Condition", lv.condition, lv.levelingCost)
-      : t("Info.ConditionTop", lv.condition));
-  }
-  lines.push(t("Info.Upkeep", lv.upkeep));
-  if (lv.renters > 0) lines.push(t("Info.Rent", lv.rentPerRenter));
-  if (lv.properties > 0) lines.push(t("Info.Occupancy", lv.renters, lv.properties, lv.freeProperties));
-  if (lv.households > 0) lines.push(t("Info.Residents", lv.residents, lv.households));
-  if (lv.maxWorkers > 0) lines.push(t("Info.Workers", lv.workers, lv.maxWorkers));
-  return lines;
-};
-
+/** What vanilla shows for a growable (the level bar, which vanilla hides for our protected prefabs) plus one line
+ * naming the design as a custom Architecte building, and a compact Edit button. */
 export const ArchitecteInfoSectionView = (p: ArchitecteInfoSectionProps) => {
   const t = useT();
-  const meta = (p.service
-    ? [t("Build.LotSize", p.width, p.depth), t("Info.Service", t(`Service.${p.service}`))]
-    : [t("Build.LotSize", p.width, p.depth), p.zone >= 0 ? t(`Zone.${p.zone}`) : "", p.density >= 0 ? t(`Density.${p.density}`) : ""])
-    .filter((s) => s)
-    .join(" · ");
-  const lotChanged = p.inLibrary && (p.width !== p.lotWidth || p.depth !== p.lotDepth);
   const lv = p.levelling ?? null;
   return (
     <>
       {lv && <LevelBlock lv={lv} />}
       <InfoSection disableFocus>
-        <InfoRow left={t("Info.Title")} right={p.name} uppercase disableFocus />
-        <InfoRow left={meta} subRow disableFocus />
-        {lv && (
-          <Tooltip tooltip={t("Info.ProtectedTooltip")}>
-            <div>
-              <InfoRow left={t("Info.Protected")} right={t(`Info.Trend.${lv.trend}`)} disableFocus />
-            </div>
-          </Tooltip>
-        )}
-        {lv && economyLines(t, lv).map((line, i) => <InfoRow key={i} left={line} subRow disableFocus />)}
-        {lotChanged && <div className={styles.note}>{t("Info.LotPending", p.width, p.depth, p.lotWidth, p.lotDepth)}</div>}
-        {!p.inLibrary && <div className={styles.note}>{t("Info.NotInLibrary")}</div>}
-        {p.inLibrary && (
-          <div className={styles.actions}>
+        <div className={styles.line}>
+          <div className={styles.tag}>{p.name ? t("Info.CustomNamed", p.name) : t("Info.Custom")}</div>
+          {p.inLibrary && (
             <Tooltip tooltip={t("Info.EditTooltip")}>
               <Button variant="flat" className={styles.editButton} onSelect={() => editDesignFromInfo(p.designId)}>
                 {t("Info.Edit")}
               </Button>
             </Tooltip>
-          </div>
-        )}
+          )}
+        </div>
       </InfoSection>
     </>
   );
