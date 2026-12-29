@@ -9,7 +9,7 @@ namespace Architecte.Mod.Prefabs
 {
     /// <summary>Names and descriptions of the prefabs Architecte shows in vanilla menus ("Assets.NAME[prefab]" /
     /// "Assets.DESCRIPTION[prefab]"): service designs in their service menu, the shortcut tiles, and the zoned level
-    /// prefabs (named after the design: the plopped-growable tag makes the game use the prefab name). A localization
+    /// prefabs (named after the design in the asset menus and Find It). A localization
     /// source (en-US, the game's fallback locale) whose entries can change at runtime; <see cref="Refresh"/> asks the
     /// localization manager to re-read its sources.</summary>
     public sealed class PrefabLocale : IDictionarySource
@@ -35,9 +35,10 @@ namespace Architecte.Mod.Prefabs
             Set(DescriptionKey(prefab), $"Architecte design: {TypeName(type)} with the function of the vanilla '{template}', scaled to its size.");
         }
 
-        /// <summary>Zoned level prefabs carry the plopped-growable tag, so the game names the building after its prefab
-        /// (NameSystem skips the random growable names for tagged prefabs) and the inspector shows the prefab
-        /// description (DescriptionSection). Without these entries the raw prefab id would show.</summary>
+        /// <summary>Zoned level prefabs: the design name is the asset title (menus, Find It, the prefab-name fallbacks).
+        /// The buildings themselves are named by their street address like any growable (Patches/AddressNamePatch).
+        /// They carry the plopped-growable tag, so the inspector's description section shows the prefab description:
+        /// it explains the protection there. Without these entries the raw prefab id would show.</summary>
         public static void SetZonedDesign(string prefab, string designName)
         {
             Set(NameKey(prefab), string.IsNullOrWhiteSpace(designName) ? prefab : designName);

@@ -26,7 +26,7 @@ export interface Levelling {
   condition: number;
   levelingCost: number;
   abandonCost: number;
-  /** core LevelTrend: 0 max level, 1 improving, 2 declining, 3 struggling. */
+  /** core LevelTrend: 0 max level, 1 improving, 2 declining, 3 struggling, 4 empty (no renters). */
   trend: number;
   upkeep: number;
   rentPerRenter: number;

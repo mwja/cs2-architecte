@@ -213,6 +213,7 @@
   "Info.Trend.1": "Improving",
   "Info.Trend.2": "Declining",
   "Info.Trend.3": "Struggling",
+  "Info.Trend.4": "Waiting for occupants",
   "Info.Condition": "Condition {0} / {1} for the next level",
   "Info.ConditionTop": "Condition {0}",
   "Info.Upkeep": "Building upkeep ¢{0}",

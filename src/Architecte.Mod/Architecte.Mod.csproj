@@ -14,6 +14,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <!-- Harmony (MIT, https://github.com/pardeike/Harmony): same package and version as Road Builder and most CS2
+         mods. 0Harmony.dll is copied next to Architecte.dll and shipped by tools/deploy.sh. -->
+    <PackageReference Include="Lib.Harmony" Version="2.2.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Architecte.Core/Architecte.Core.csproj" />

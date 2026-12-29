@@ -164,7 +164,11 @@ blocked by demand, sizes go up to 16×12 later (P3).
 - `LotSpawner.IsReplaceableGrowable` keeps our own tagged buildings replaceable by the tool.
 - Names: the game names tagged buildings after the prefab (`NameSystem`) and shows the prefab description, so
   `PrefabLocale.SetZonedDesign` registers the design name and a "protected" description for every level prefab.
-  Our buildings are now called by their design name instead of a random address.
+  The building name is the street address again thanks to a small Harmony transpiler (`Patches/AddressNamePatch`):
+  in `NameSystem.GetName` and `GetId` the one `HasComponent<PlaceableZonedBuildingData>` check answers "no" for our
+  zoned prefabs, so they take vanilla's growable path (custom name, then "<number> <road>", "<brand>, <number>
+  <road>" for companies). The design name stays in the Architecte info section; the description section keeps the
+  "protected" text. Harmony is `Lib.Harmony` 2.2.2 (MIT), like Road Builder; `0Harmony.dll` ships next to our dll.
 - Saves: the tag is a prefab component; instances don't change. Buildings in existing saves are protected as soon as
   the prefab carries the tag. (`RequiredComponentSystem`'s instance re-sync only converts parks; it doesn't touch us.)
 

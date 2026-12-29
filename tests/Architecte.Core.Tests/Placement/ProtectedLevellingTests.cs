@@ -66,11 +66,27 @@ namespace Architecte.Core.Tests.Placement
         [Fact]
         public void Trend_FromCondition()
         {
-            Assert.Equal(LevelTrend.Improving, ProtectedLevelling.Trend(1, 5, 10, 500));
-            Assert.Equal(LevelTrend.Declining, ProtectedLevelling.Trend(1, 5, -10, 500));
-            Assert.Equal(LevelTrend.Struggling, ProtectedLevelling.Trend(1, 5, -500, 500));
-            Assert.Equal(LevelTrend.MaxLevel, ProtectedLevelling.Trend(5, 5, 100, 500));
-            Assert.Equal(LevelTrend.Struggling, ProtectedLevelling.Trend(5, 5, -600, 500));
+            Assert.Equal(LevelTrend.Improving, ProtectedLevelling.Trend(1, 5, 10, 500, 3));
+            Assert.Equal(LevelTrend.Declining, ProtectedLevelling.Trend(1, 5, -10, 500, 3));
+            Assert.Equal(LevelTrend.Struggling, ProtectedLevelling.Trend(1, 5, -500, 500, 3));
+            Assert.Equal(LevelTrend.MaxLevel, ProtectedLevelling.Trend(5, 5, 100, 500, 3));
+            Assert.Equal(LevelTrend.Struggling, ProtectedLevelling.Trend(5, 5, -600, 500, 3));
+        }
+
+        [Fact]
+        public void Trend_EmptyBuildingIsNeitherImprovingNorDeclining()
+        {
+            // A freshly built design with no renters has condition 0: it used to read "Improving".
+            Assert.Equal(LevelTrend.Empty, ProtectedLevelling.Trend(1, 5, 0, 500, 0));
+            Assert.Equal(LevelTrend.Empty, ProtectedLevelling.Trend(2, 5, 40, 500, 0));
+            Assert.Equal(LevelTrend.Empty, ProtectedLevelling.Trend(2, 5, -40, 500, 0));
+            // Top level and struggling still win: they say something true about an empty building too.
+            Assert.Equal(LevelTrend.MaxLevel, ProtectedLevelling.Trend(5, 5, 0, 500, 0));
+            Assert.Equal(LevelTrend.Struggling, ProtectedLevelling.Trend(3, 5, -900, 500, 0));
+            // The UI keys its label on the number: existing values must not move.
+            Assert.Equal(1, (int)LevelTrend.Improving);
+            Assert.Equal(3, (int)LevelTrend.Struggling);
+            Assert.Equal(4, (int)LevelTrend.Empty);
         }
     }
 }

@@ -9,8 +9,9 @@
 #                               Refuses while the game is running.
 # The mod is also dormant outside the "Mod Test" playset (see src/Architecte.Mod/PlaysetGate.cs).
 #
-# Local mod layout (same as RemoveStartingRoads): <Mods>/Architecte/{Architecte.dll, Architecte.Core.dll,
-# [Architecte.mjs, Architecte.css, images/]}. The game loads every DLL in the folder (the core as a reference).
+# Local mod layout (same as RemoveStartingRoads): <Mods>/Architecte/{Architecte.dll, Architecte.Core.dll, 0Harmony.dll,
+# [Architecte.mjs, Architecte.css, images/]}. The game loads every DLL in the folder (the core and Harmony as
+# references). 0Harmony.dll is Lib.Harmony 2.2.2 (MIT), the same file Road Builder and most CS2 mods ship.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -52,12 +53,12 @@ UI_PROP=""
 [[ $WITH_UI -eq 0 ]] && UI_PROP="-p:SkipUI=true"
 "$DOTNET" build "$ROOT/src/Architecte.Mod" -c Release --artifacts-path "$BUILD_ART" -nologo -v quiet $UI_PROP
 BIN="$BUILD_ART/bin/Architecte.Mod/release"
-[[ -f "$BIN/Architecte.dll" && -f "$BIN/Architecte.Core.dll" ]] || { echo "Build output missing in $BIN" >&2; exit 1; }
+[[ -f "$BIN/Architecte.dll" && -f "$BIN/Architecte.Core.dll" && -f "$BIN/0Harmony.dll" ]] || { echo "Build output missing in $BIN" >&2; exit 1; }
 
 echo "== Staging $STAGE"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-cp "$BIN/Architecte.dll" "$BIN/Architecte.Core.dll" "$STAGE/"
+cp "$BIN/Architecte.dll" "$BIN/Architecte.Core.dll" "$BIN/0Harmony.dll" "$STAGE/"
 
 UI_BUILD="$ROOT/src/Architecte.Mod/UI/build"
 if [[ $WITH_UI -eq 1 && -f "$UI_BUILD/Architecte.mjs" ]]; then

@@ -98,6 +98,8 @@ namespace Architecte.Mod
             updateSystem.UpdateBefore<Architecte.Mod.Systems.AutoTest.AutoTestSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
             // Site sub-nets (Road cells) for placed Architecte buildings; inert unless site lanes are on.
             updateSystem.UpdateBefore<SiteNetSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
+            // Street addresses for our zoned buildings (the plopped-growable tag would name them after the prefab).
+            Architecte.Mod.Patches.AddressNamePatch.Apply(updateSystem.World);
         }
 
         private static void OnWorldReady()
@@ -110,6 +112,7 @@ namespace Architecte.Mod
         {
             Log.Info("[Architecte] Disposing");
             if (GameManager.instance != null) GameManager.instance.onWorldReady -= OnWorldReady;
+            Architecte.Mod.Patches.AddressNamePatch.Remove();
             if (Settings != null)
             {
                 Settings.UnregisterInOptionsUI();

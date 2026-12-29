@@ -17,6 +17,9 @@ namespace Architecte.Core.Placement
         /// <summary>Condition at or below −abandonCost: a vanilla growable would have been abandoned; a protected
         /// one just keeps sinking.</summary>
         Struggling,
+        /// <summary>No households or companies have moved in yet (or all left): nothing is earning rent, so neither
+        /// "improving" nor "declining" would be true. Appended last: the UI keys its label on the number.</summary>
+        Empty,
     }
 
     /// <summary>Pure rules for Architecte's protected designs (prefab tag PlaceableZonedBuildingData on every
@@ -79,10 +82,14 @@ namespace Architecte.Core.Placement
             return c;
         }
 
-        public static LevelTrend Trend(int level, int maxLevel, int condition, int abandonCost)
+        /// <summary>Trend row of the protected-design info. <paramref name="renters"/> = households/companies
+        /// living or working in the building. Struggling and top level win over an empty building; otherwise an
+        /// empty building is <see cref="LevelTrend.Empty"/> (it earns no rent, so its condition isn't moving).</summary>
+        public static LevelTrend Trend(int level, int maxLevel, int condition, int abandonCost, int renters)
         {
             if (abandonCost > 0 && condition <= -abandonCost) return LevelTrend.Struggling;
             if (level >= maxLevel) return LevelTrend.MaxLevel;
+            if (renters <= 0) return LevelTrend.Empty;
             return condition >= 0 ? LevelTrend.Improving : LevelTrend.Declining;
         }
     }

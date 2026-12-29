@@ -13,6 +13,7 @@ using Game.Objects;
 using Game.Prefabs;
 using Game.Simulation;
 using Game.Tools;
+using Game.UI;
 using Game.UI.InGame;
 using Game.Zones;
 using Unity.Collections;
@@ -193,6 +194,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     HoldCamera(m_ProtBuilding);
                     if (!ProtInspectorReady() && m_ProtFrames < 240) return;
                     CheckInspector("protected.infoSection", m_ProtBuilding, Level(m_ProtBuilding));
+                    CheckNames(m_ProtBuilding);
                     m_ProtHoldStart = Now;
                     WriteProtReady("inspector " + m_ProtFinalPrefabName);
                     NextProt(10);
@@ -433,6 +435,98 @@ namespace Architecte.Mod.Systems.AutoTest
             var ok = problems.Count == 0;
             m_Result.Step(step, ok, (ok ? "" : string.Join("; ", problems) + " | ") + $"levelling: {info.Levelling}; vanilla LevelSection visible={vanillaLevel?.visible}; JSON: {json}");
             return ok;
+        }
+
+        // ------------------------------------------------------------------ names (Patches/AddressNamePatch)
+
+        private const string AddressFormat = "Assets.ADDRESS_NAME_FORMAT";
+        private const string NamedAddressFormat = "Assets.NAMED_ADDRESS_NAME_FORMAT";
+
+        private static string NameJson(NameSystem.Name n)
+        {
+            var w = new StringJsonWriter();
+            n.Write(w);
+            return w.ToString();
+        }
+
+        /// <summary>Our building is named by its street address (what vanilla gives an ordinary growable), a player's
+        /// custom name still wins, vanilla growables keep their address and vanilla signature (tagged) prefabs are
+        /// still seen as tagged.</summary>
+        private void CheckNames(Entity building)
+        {
+            var ns = World.GetOrCreateSystemManaged<NameSystem>();
+            var patched = string.Join(",", Patches.AddressNamePatch.Patched);
+            m_Result.Step("protected.names.patched", patched == "GetName,GetId", $"NameSystem methods patched: [{patched}]");
+
+            var prefab = EntityManager.GetComponentData<PrefabRef>(building).m_Prefab;
+            var ourKey = Architecte.Mod.Prefabs.PrefabLocale.NameKey(m_PrefabSystem.GetPrefabName(prefab));
+            var plain = NameJson(ns.GetName(building, omitBrand: true));
+            var full = NameJson(ns.GetName(building));
+            var okAddress = plain.Contains("\"" + AddressFormat + "\"") && (full.Contains("\"" + AddressFormat + "\"") || full.Contains("\"" + NamedAddressFormat + "\""));
+            m_Result.Step("protected.names.address", okAddress, $"GetName(ours, omitBrand)={plain}; GetName(ours)={full}; shown as '{ResolveName(ns.GetName(building))}'");
+
+            var kb = NameJson(ns.GetNameForVirtualKeyboard(building));
+            m_Result.Step("protected.names.id", !kb.Contains(ourKey), $"GetId path (rename box default) = {kb}; must be the zone's title like vanilla, not {ourKey}");
+
+            const string custom = "Architecte AutoTest Custom";
+            ns.SetCustomName(building, custom);
+            var withCustom = NameJson(ns.GetName(building));
+            ns.SetCustomName(building, "");
+            var after = NameJson(ns.GetName(building, omitBrand: true));
+            m_Result.Step("protected.names.customWins", withCustom.Contains("names.CustomName") && withCustom.Contains(custom) && after == plain,
+                $"after SetCustomName: {withCustom}; after clearing it: {after}");
+
+            // A vanilla growable (not ours, not tagged), if the city has one alive.
+            string vanilla = null;
+            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>()))
+            using (var all = q.ToEntityArray(Allocator.Temp))
+            {
+                foreach (var b in all)
+                {
+                    var p = EntityManager.GetComponentData<PrefabRef>(b).m_Prefab;
+                    if (!EntityManager.HasComponent<SpawnableBuildingData>(p) || EntityManager.HasComponent<PlaceableZonedBuildingData>(p) || PrefabRegistry.TryGetByEntity(p, out _, out _)) continue;
+                    if (EntityManager.GetComponentData<Building>(b).m_RoadEdge == Entity.Null) continue;
+                    vanilla = $"'{m_PrefabSystem.GetPrefabName(p)}' -> {NameJson(ns.GetName(b, omitBrand: true))}";
+                    m_Result.Step("protected.names.vanillaGrowable", vanilla.Contains("\"" + AddressFormat + "\""), vanilla);
+                    break;
+                }
+            }
+            if (vanilla == null) m_Result.Fact("names.vanillaGrowable", "none with a road in this city");
+
+            // Vanilla signature buildings (tagged, not ours) must still count as tagged (named after their prefab).
+            var em = EntityManager;
+            int sig = 0, sigWrong = 0;
+            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<PlaceableZonedBuildingData>(), ComponentType.ReadOnly<PrefabData>()))
+            using (var all = q.ToEntityArray(Allocator.Temp))
+            {
+                foreach (var p in all)
+                {
+                    if (PrefabRegistry.TryGetByEntity(p, out _, out _)) continue;
+                    sig++;
+                    if (!Patches.AddressNamePatch.HasTagUnlessArchitecte(ref em, p)) sigWrong++;
+                }
+            }
+            var oursTagged = Patches.AddressNamePatch.HasTagUnlessArchitecte(ref em, prefab);
+            m_Result.Step("protected.names.signatureUnaffected", sig > 0 && sigWrong == 0 && !oursTagged,
+                $"{sig} vanilla tagged prefabs, {sigWrong} misread as ours; our prefab read as tagged={oursTagged}");
+        }
+
+        /// <summary>Best-effort display text of a name (active locale), for the log only.</summary>
+        private static string ResolveName(NameSystem.Name n)
+        {
+            try
+            {
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                object boxed = n;
+                var id = (string)typeof(NameSystem.Name).GetField("m_NameID", F).GetValue(boxed);
+                var args = (string[])typeof(NameSystem.Name).GetField("m_NameArgs", F).GetValue(boxed);
+                var dict = Game.SceneFlow.GameManager.instance.localizationManager.activeDictionary;
+                string L(string k) => k != null && dict.TryGetValue(k, out var v) ? v : k;
+                var text = L(id);
+                for (var i = 0; args != null && i + 1 < args.Length; i += 2) text = text.Replace("{" + args[i] + "}", L(args[i + 1]));
+                return text;
+            }
+            catch (Exception e) { return "? (" + e.Message + ")"; }
         }
 
         private void WriteProtReady(string what)

@@ -163,6 +163,7 @@ namespace Architecte.Mod.Systems.UI
             lv.Level = sp.m_Level;
             lv.MaxLevel = ProtectedLevelling.MaxLevel(sp.m_Level, HighestLevel(design));
             var props = EntityManager.HasComponent<BuildingPropertyData>(prefab) ? EntityManager.GetComponentData<BuildingPropertyData>(prefab) : default;
+            var hasTrend = false;
             if (EntityManager.TryGetComponent<UnderConstruction>(building, out var uc) && uc.m_NewPrefab == Entity.Null)
             {
                 // First construction: vanilla shows the construction bar instead of the level.
@@ -187,7 +188,7 @@ namespace Architecte.Mod.Systems.UI
                     lv.AbandonCost = BuildingUtils.GetAbandonCost(zone.m_AreaType, props, lv.Level, lv.LevelingCost, modifiers);
                 }
                 lv.Progress = ProtectedLevelling.Progress(lv.Level, lv.MaxLevel, lv.Condition, lv.LevelingCost);
-                lv.Trend = ProtectedLevelling.Trend(lv.Level, lv.MaxLevel, lv.Condition, lv.AbandonCost);
+                hasTrend = true;
             }
             lv.Upkeep = EntityManager.HasComponent<ConsumptionData>(prefab) ? EntityManager.GetComponentData<ConsumptionData>(prefab).m_Upkeep : 0;
             lv.Properties = props.CountProperties();
@@ -213,6 +214,8 @@ namespace Architecte.Mod.Systems.UI
                 lv.RentPerRenter = paying > 0 ? (int)(rent / paying) : 0;
             }
             lv.FreeProperties = System.Math.Max(0, lv.Properties - lv.Renters);
+            // After the renter count: an empty building is neither improving nor declining.
+            if (hasTrend) lv.Trend = ProtectedLevelling.Trend(lv.Level, lv.MaxLevel, lv.Condition, lv.AbandonCost, lv.Renters);
             Levelling = lv;
         }
 
