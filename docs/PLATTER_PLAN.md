@@ -1,6 +1,6 @@
 # Plopped Architecte lots (Platter-style route) vs in-zone Route A
 
-Investigation only, no code changed. Decompile refs are relative to the decompiled `Game` assembly. Route A details: `docs/ROUTE_A_WORLDPAINT.md`.
+P0 and P1 are implemented (see "Status" at the end); the rest is still a plan. Decompile refs are relative to the decompiled `Game` assembly. Route A details: `docs/ROUTE_A_WORLDPAINT.md`.
 
 ## Summary
 - Plopped lots are feasible without Harmony patches. Every level prefab (L1–L5) of the design gets only the empty `PlaceableZonedBuildingData` tag, added by our own ComponentBase. Not the vanilla `PlaceableZonedBuilding` component: that forces level 5 and gives signature behaviour.
@@ -144,3 +144,47 @@ Suggested order:
 6. P4, only if still wanted
 
 **Note on the real Platter.** We understand its parcels carry their own zone blocks. That isn't verified, because Platter isn't installed here. Copying it would keep vanilla levelling but would inherit the depth limit of 6, conflict with Platter itself, and need custom block ownership. Not recommended.
+
+## Status: P0 + P1 implemented
+
+Jacob's decisions: every zoned Architecte design is protected (not only big lots), plopping will be free and not
+blocked by demand, sizes go up to 16×12 later (P3).
+
+**P0, protected designs.**
+- `Prefabs/ArchitecteProtectedGrowable` (our ComponentBase) adds only `PlaceableZonedBuildingData` to L1–L5 of every
+  zoned design, in `ArchitectePrefabSystem.CreateBuildingPrefab`. Service designs are not zoned and don't get it.
+  There is no `BuildingConfig.Plopped` flag: with every design tagged it would always be true.
+- `ArchitecteSpawnGateSystem` writes the real spawn-group zone on L2–L5 of tagged prefabs and keeps None on a
+  place-only L1 (core rule `ProtectedLevelling.SpawnGroupUsesRealZone`). It re-applies in the same frame whenever a
+  growable prefab entity is `Created`: the first load and `PrefabSystem.UpdatePrefab` (library Save), which replaces the
+  prefab entity with a fresh one (spawn group back to None). It also invalidates the registry's entity map then.
+- The same system corrects the upkeep: `BuildingInitializeSystem` computes it as level 2 for tagged prefabs
+  (signature rule); we recompute `PropertyRenterSystem.GetUpkeep` with the real level.
+- `ArchitecteLevelupRemapSystem` is unchanged: it rewrites whatever `LevelupJob` picked to the same design's next level.
+- `LotSpawner.IsReplaceableGrowable` keeps our own tagged buildings replaceable by the tool.
+- Names: the game names tagged buildings after the prefab (`NameSystem`) and shows the prefab description, so
+  `PrefabLocale.SetZonedDesign` registers the design name and a "protected" description for every level prefab.
+  Our buildings are now called by their design name instead of a random address.
+- Saves: the tag is a prefab component; instances don't change. Buildings in existing saves are protected as soon as
+  the prefab carries the tag. (`RequiredComponentSystem`'s instance re-sync only converts parks; it doesn't touch us.)
+
+**Kill switch: none, on purpose.** Taking the tag away while buildings exist puts them back under `ZoneCheckSystem`.
+Today's lots (≤ 8×6) sit on cells zoned with their zone, and `CellOccupyJobs` keeps overriding the cells under a
+tagged building back to its zone, so they would usually survive. Deep or off-grid lots (P3/P4) would be condemned
+within ~22 in-game minutes. A setting that strips the tag is therefore not offered; a future kill switch may only hide
+the Platter tile and tool.
+
+**P1, levelling UI.** `ArchitecteInfoSection` writes `levelling` for tagged buildings: what `LevelSection.OnUpdate/
+OnProcess` compute (zone, level, max level = the design's top level, under construction, progress = condition ÷
+`BuildingUtils.GetLevelingCost` with the city modifiers), plus condition, leveling and abandon cost, trend, upkeep,
+rent per renter, households/residents, workers and free properties. The section now sits right after vanilla's
+LevelSection in the middle list (reflection, falls back to appending). `InfoSection.tsx` renders the level bar with
+the game's own component (`components["Game.UI.InGame.LevelSection"]`, captured in the section-map extend callback)
+under group "LevelSection" so its tooltips resolve; it falls back to plain rows inside its own error boundary.
+
+**Behaviour changes to know.** Never abandoned (condition can sink: the inspector shows "Struggling"); roads drawn
+through a building are blocked instead of demolishing it; Relocate appears in the inspector (untested with
+renters); bulldozing asks for confirmation; the level infoview doesn't colour our buildings; no colour-variation
+section.
+
+**AutoTest** `"protected": true` (`Systems/AutoTest/AutoTestSystem.Protected.cs`): see the class summary.

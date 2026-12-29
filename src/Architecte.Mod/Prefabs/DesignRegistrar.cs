@@ -195,6 +195,7 @@ namespace Architecte.Mod.Prefabs
                         r.ToUpdate.Add(prefab);
                         r.Updated++;
                     }
+                    PrefabLocale.SetZonedDesign(prefab.name, cfg.Name);
                     levelLog.Add($"L{level}:{geo.Floors}fl/{geo.HeightMeters:0.#}m hh={st.Households} jobs={st.Jobs} sm={st.SpaceMultiplier:0.##}" +
                                  (basement != null ? $" parking={gen.ParkingSpots}+{basement[level - 1].Capacity}b" : ""));
                     if (zone.HasZoneData && zone.Data.m_MaxHeight > 0 && geo.HeightMeters > zone.Data.m_MaxHeight)

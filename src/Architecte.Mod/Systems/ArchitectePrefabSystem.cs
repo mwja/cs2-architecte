@@ -287,6 +287,7 @@ namespace Architecte.Mod.Systems
                     var geometryLevel = level >= 5 ? 5 : level >= 3 ? 3 : 1;
                     var prefab = CreateBuildingPrefab(RegisteredDesign.PrefabName(design.DesignId, level), zone.Prefab, (byte)level, lotW, lotD, renders[geometryLevel]);
                     if (!m_PrefabSystem.AddPrefab(prefab)) throw new InvalidOperationException($"AddPrefab rejected {prefab.name}");
+                    PrefabLocale.SetZonedDesign(prefab.name, "Architecte test building");
                     design.Levels[level - 1] = prefab;
                     count++;
                 }
