@@ -24,7 +24,7 @@ put that number here before running "NewVersion" or "Update".
 The name shown on Paradox Mods and in the in-game mod browser.
 
 <!-- BEGIN:DisplayName -->
-Architecte
+Architecte [BETA]
 <!-- END:DisplayName -->
 
 ## Short description
@@ -34,7 +34,7 @@ Required by ModPublisher. Limit: ModPublisher doesn't check one, and I couldn't 
 so check it. Other mods use one to three sentences (about 100–250 characters).
 
 <!-- BEGIN:ShortDescription -->
-TODO: short description
+Design your own residential, commercial, industrial or service buildings.
 <!-- END:ShortDescription -->
 
 ## Long description
@@ -60,7 +60,27 @@ Facts you may want to cover (all true for 1.0.0):
   promising anything).
 
 <!-- BEGIN:LongDescription -->
-TODO: long description (markdown)
+Architecte rethinks the approach to designing your cities. It lets you designate a number of zoned squares, paint the
+tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone you want (RICO + police, fire and
+electricity generation), and get building.
+
+# Key Features
+- *Painted construction zones*: Use the zoning tool to designate a plot/parcel to edit.
+- *Ploppable construction zones*: Pick a size and plop a construction zone, for zones up to 16x12 cells.
+- *Vanilla simulation*: The buildings use the vanilla upgrade logic and autogenerate models for the upgraded levels.
+- *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
+- *Underground parking*: Or opt for underground parking, in those dense urban cores
+
+# How To Use
+1. Zone a construction area or plop one
+2. Paint/edit the construction area to your liking, you'll see a 3d preview
+3. Click build
+4. Your building will go through the regular vanilla construction.
+
+# Experimental
+This mod is still early in development, and may break at any time. Backup your saves frequently.
+
+It modifies your save by adding the buildings you construct into it.
 <!-- END:LongDescription -->
 
 ## Changelog (1.0.0)
@@ -68,7 +88,7 @@ TODO: long description (markdown)
 Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
 
 <!-- BEGIN:ChangeLog -->
-TODO: changelog
+First release
 <!-- END:ChangeLog -->
 
 ## Game version
@@ -116,6 +136,7 @@ docs/screenshots/13_hero_courtyard_blocks_night.jpg
 Optional: a Paradox forum thread for discussion (one URL).
 
 <!-- BEGIN:ForumLink -->
+https://forum.paradoxplaza.com/forum/threads/architecte.1958965/
 <!-- END:ForumLink -->
 
 ## External links
@@ -125,6 +146,7 @@ paypal, patreon, buymeacoffee, kofi, crowdin, gitlab, gofundme, bluesky. The Git
 (github.com/mwja/cs2-architecte) is private as far as this repo knows: only link it once it is public.
 
 <!-- BEGIN:ExternalLinks -->
+github https://github.com/mwja/cs2-architecte
 <!-- END:ExternalLinks -->
 
 ## AI disclosure
@@ -141,4 +163,5 @@ Decide what to declare for this mod yourself (the code was written with an AI as
 <!-- END:AiTags -->
 
 <!-- BEGIN:Disclosure -->
+AI was used in the development of this mod. I am a senior software developer, this is a personal project. 
 <!-- END:Disclosure -->
