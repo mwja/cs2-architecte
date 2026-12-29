@@ -151,10 +151,25 @@ namespace Architecte.Core.Layout
         /// returns a layout; if no candidate passes the validator (never seen; e.g. a pathological size) a plain
         /// front-row building with the zone's open space behind it is returned.</summary>
         public static LotLayout Plan(int w, int d, ZoneKind zone, Density density, bool underground, DeterministicRandom rng)
+            => Plan(w, d, zone, density, underground, rng, true);
+
+        /// <param name="archetypes">false: free growth only, also on big lots (partial manual fallback).</param>
+        public static LotLayout Plan(int w, int d, ZoneKind zone, Density density, bool underground, DeterministicRandom rng, bool archetypes)
         {
             var prof = Personalise(For(zone, density), rng.Fork(0x7A57E));
             LotLayout? best = null;
             var bestScore = float.MinValue;
+            // big lots: composed block archetypes (BlockArchetypes); growth only if none of them passes
+            var arche = archetypes ? BlockArchetypes.For(w, d, zone, density) : BlockArchetypes.Kind.None;
+            if (arche != BlockArchetypes.Kind.None)
+                for (var c = 0; c < Candidates; c++)
+                {
+                    var r = rng.Fork(0xB10C0000UL + (ulong)c);
+                    var cand = BlockArchetypes.Candidate(arche, w, d, zone, density, prof, underground, r, out var score);
+                    if (cand == null) continue;
+                    if (best == null || score > bestScore) { best = cand; bestScore = score; }
+                }
+            if (best != null) return best;
             for (var c = 0; c < Candidates; c++)
             {
                 var r = rng.Fork((ulong)c + 1);

@@ -145,14 +145,16 @@ namespace Architecte.Core.Tests.Generation
         }
 
         [Fact]
-        public void LargeHouse_StaysAHouseInItsGarden()
+        public void LargeHouseLot_IsHomesInGardens()
         {
+            // v3: a big low-density lot is a row / court of houses or a villa with wings (one connected building),
+            // still mostly garden (was: one house of at most 8x4 cells)
             for (ulong seed = 1; seed <= 12; seed++)
             {
                 var layout = AutoLayoutGenerator.GenerateFor(Cfg("vanilla", ZoneKind.Residential, Density.Low, 16, 12, seed));
                 Assert.Empty(LayoutValidator.Validate(layout));
                 var built = layout.Count(CellFunction.Building);
-                Assert.InRange(built, 1, 8 * 4);
+                Assert.InRange(built, 12, 16 * 12 * 35 / 100);
                 Assert.Equal(0, layout.Count(CellFunction.Courtyard));
             }
         }

@@ -79,7 +79,7 @@ namespace Architecte.Core.Tests.Layout
         }
 
         internal const string Golden1 = "711111/711111/711111/775555/335555";
-        internal const string Golden2 = "7311111111111111/7311111111111111/7311111111111111/7311111111111111/7777777777731111/7333333333321111/7333333333321111/7777777777731111/7333333333321111/7333333333221111/7777777777322225/3333333333255555";
+        internal const string Golden2 = "1111111111111627/1111111111111257/1111111111111257/1111111111111257/1111111111111257/1112222222222557/1112555555555557/7777777777777777/3333333333333337/3333333333333337/7777777777777777/3333333333333333"; // 2026-12-29: big-lot block archetypes (v3 unreleased, golden updated deliberately)
 
         [Fact]
         public void Underground_PlansNoParkingAndNoDriveways()
@@ -189,6 +189,41 @@ namespace Architecte.Core.Tests.Layout
                     Assert.False(LayoutValidator.HasErrors(issues), $"{w}x{d} {z} painted {Show(new LotLayout(w, d, cells))} -> {Show(l)}: {string.Join(" | ", issues)}");
                 }
             }
+        }
+
+        [Fact]
+        public void BigLots_Housing_EnclosedSpaceIsCourtyards_NotWalledInGardens()
+        {
+            foreach (var z in new[] { ZoneKind.Residential, ZoneKind.MixedUse, ZoneKind.Office })
+                foreach (var den in new[] { Density.Medium, Density.High })
+                    foreach (var (w, d) in new[] { (16, 12), (12, 8), (13, 9) })
+                        foreach (var mode in new[] { ParkingMode.Surface, ParkingMode.Underground })
+                            for (ulong s = 0; s < 6; s++)
+                            {
+                                var l = BuildingGenerator.LayoutFor(V3(w, d, z, den, s, mode));
+                                foreach (var comp in LayoutGrid.Components(l, c => c != CellFunction.Building))
+                                {
+                                    var edge = comp.Any(i => i < w || i % w == 0 || i % w == w - 1 || i / w == d - 1);
+                                    if (edge) continue;
+                                    Assert.True(comp.All(i => l.ToArray()[i] == CellFunction.Courtyard), $"{z}/{den} {w}x{d} {mode} s{s}: walled-in garden {Show(l)}");
+                                }
+                            }
+        }
+
+        [Fact]
+        public void BigLots_Commercial_HaveLittleEmptyPaving()
+        {
+            foreach (var den in Densities)
+                foreach (var mode in new[] { ParkingMode.Surface, ParkingMode.Underground })
+                    for (ulong s = 0; s < 10; s++)
+                    {
+                        var l = BuildingGenerator.LayoutFor(V3(16, 12, ZoneKind.Commercial, den, s, mode));
+                        var n = 16 * 12;
+                        Assert.True(l.Count(CellFunction.Walkway) <= n * 15 / 100, $"{den} {mode} s{s}: {l.Count(CellFunction.Walkway)} walkway cells {Show(l)}");
+                        Assert.True(l.Count(CellFunction.Plaza) <= 4, $"{den} {mode} s{s}: plaza {Show(l)}");
+                        if (mode == ParkingMode.Surface)
+                            Assert.True(l.Count(CellFunction.Parking) >= n * (den == Density.High ? 10 : 15) / 100, $"{den} s{s}: only {l.Count(CellFunction.Parking)} bays {Show(l)}");
+                    }
         }
 
         [Fact]

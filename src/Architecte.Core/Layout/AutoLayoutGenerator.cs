@@ -75,15 +75,28 @@ namespace Architecte.Core.Layout
         {
             if (partial == null) throw new ArgumentNullException(nameof(partial));
             var r = rng.Fork(StreamSalt);
-            var plan = generatorVersion >= PlotGrowthVersion
-                ? PlotGrowthPlanner.Plan(partial.Width, partial.Depth, zone, density, underground, r)
-                : CreatePlan(partial.Width, partial.Depth, zone, density, r);
+            var n = partial.Width * partial.Depth;
+            var painted = partial.Count(CellFunction.Empty) < n;
+            if (generatorVersion < PlotGrowthVersion)
+                return Merge(partial, CreatePlan(partial.Width, partial.Depth, zone, density, r), zone, generatorVersion, underground, false);
+            var result = Merge(partial, PlotGrowthPlanner.Plan(partial.Width, partial.Depth, zone, density, underground, r), zone, generatorVersion, underground, painted);
+            // v3 partial manual on a big lot: a composed block plan (BlockArchetypes) can wall painted cells in where the
+            // repair cannot carve them free; then the free-growth plan is used, as before archetypes existed (Plan only
+            // forks r, so the growth plan is the same one it would have been).
+            if (painted && BlockArchetypes.For(partial.Width, partial.Depth, zone, density) != BlockArchetypes.Kind.None
+                && LayoutValidator.HasErrors(LayoutValidator.Validate(result)))
+                result = Merge(partial, PlotGrowthPlanner.Plan(partial.Width, partial.Depth, zone, density, underground, r, false), zone, generatorVersion, underground, painted);
+            return result;
+        }
+
+        /// <summary>Copy the plan into the Empty cells of the partial layout, then repair and lay site roads.</summary>
+        private static LotLayout Merge(LotLayout partial, LotLayout plan, ZoneKind zone, int generatorVersion, bool underground, bool painted)
+        {
             var result = partial.Clone();
             var n = result.Width * result.Depth;
             var mutable = new bool[n];
             // v3 partial manual: the planner's driveways were laid for its own building, not around the painted cells;
             // copy them as parking and let BuildSiteRoads lay the driveways for the merged layout (as in v2).
-            var painted = partial.Count(CellFunction.Empty) < n;
             for (var i = 0; i < n; i++)
             {
                 int x = i % result.Width, z = i / result.Width;

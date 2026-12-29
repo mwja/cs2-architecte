@@ -51,6 +51,16 @@ identically (`LegacyLayoutGoldenTests` hashes every v1/v2 layout up to 8x6). New
   plazas and passages. Eight candidates per design are validated and scored; the best wins. Underground mode plans
   no surface parking. Partial manual fills only the Empty cells, as before (planned driveways are re-laid around
   the painted cells). Preview: `Architecte.Preview --layout-maps <dir> [--sizes 8x6,16x12] [--render]`.
+- v3, big lots (more than 48 cells, at least 8x6): `Layout/BlockArchetypes.cs` composes the candidates instead of free
+  growth (still best of 8, scored on coverage goal, parking, tidy open space). Housing, mixed use and offices: perimeter
+  blocks of one wing thickness (closed courtyard blocks split by straight cross wings into rectangular courtyards,
+  open U / comb facing the garden, offset H / Z, forecourt U, slab with end returns; mixed use and offices a corner
+  entrance plaza); surface parking as a tidy service court along the back or one side. Commercial: box / L / strip
+  mall with a car park of double-loaded aisles, a small frontage plaza, planted edges. Industrial: shed (with office
+  front, side hall, rear hall or loading recess), loading yard beside and behind it, drive and staff parking. Low-density
+  housing: a row of terraced / semi-detached houses (pairs stepped back), a court of terraces, or a villa with wings;
+  the vanilla style draws long house rows (and stepped pairs) on these lots as separate homes with their own gables
+  (v3 configs only). Partial manual fills fall back to the growth plan if the archetype plan leaves validator errors.
 
 ## Pipeline
 
