@@ -28,7 +28,7 @@ $bad: #ff6b5e;
   color: rgba(255, 255, 255, 0.5);
   &:last-child { margin-right: 0; }
 }
-.stepActive { background-color: var(--accentColorNormal, #3d8dd6); color: white; }
+.stepActive { background-color: #3d8dd6; color: white; }
 
 .lotRow { display: flex; flex-direction: row; align-items: center; }
 .swatch {
@@ -60,7 +60,7 @@ $bad: #ff6b5e;
   flex-direction: column;
   font-size: 12rem;
   cursor: pointer;
-  &:hover { border-color: var(--accentColorNormal, #3d8dd6); background-color: rgba(61, 141, 214, 0.2); }
+  &:hover { border-color: #3d8dd6; background-color: rgba(61, 141, 214, 0.2); }
 }
 .cardDisabled {
   opacity: 0.55;
@@ -116,7 +116,7 @@ $bad: #ff6b5e;
   padding: 6rem 8rem;
   margin-bottom: 8rem;
   border-radius: 4rem;
-  background-color: var(--sectionBackgroundColor, rgba(255, 255, 255, 0.04));
+  background-color: var(--sectionBackgroundColor);
 }
 .lotRowEmpty { color: rgba(255, 255, 255, 0.5); padding: 14rem 8rem; }
 .locked { color: #6fb6ff; &.swatch { background-color: rgba(90, 170, 255, 0.3); } }
@@ -127,7 +127,7 @@ $bad: #ff6b5e;
   align-items: center;
   padding: 18rem 12rem;
   border-radius: 4rem;
-  background-color: var(--sectionBackgroundColor, rgba(255, 255, 255, 0.04));
+  background-color: var(--sectionBackgroundColor);
 }
 .startText { margin-bottom: 12rem; text-align: center; color: rgba(255, 255, 255, 0.8); }
 .bigButton { padding: 8rem 26rem; min-height: 38rem; font-size: 15rem; }
@@ -165,8 +165,8 @@ $bad: #ff6b5e;
 .buildBar {
   flex: 0 0 auto;
   padding: 8rem 10rem 10rem 10rem;
-  border-top: 2rem solid var(--dividerColor, rgba(255, 255, 255, 0.1));
-  background-color: var(--panelColorDark, rgba(0, 0, 0, 0.2));
+  border-top: 2rem solid var(--dividerColor);
+  background-color: var(--panelColorDark);
 }
 .buildRow { display: flex; flex-direction: row; align-items: center; }
 .buildHint { flex: 1 1 auto; font-size: 12rem; color: rgba(255, 255, 255, 0.65); margin-right: 10rem; }

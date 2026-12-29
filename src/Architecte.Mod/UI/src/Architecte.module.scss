@@ -113,7 +113,7 @@ $cellMargin: 2rem;
 
 .notReady {
   padding: 16rem;
-  color: var(--normalTextColorLocked, rgba(255, 255, 255, 0.6));
+  color: var(--normalTextColorLocked);
 }
 
 .section {
@@ -132,9 +132,9 @@ $cellMargin: 2rem;
 
 .sectionTitle {
   flex: 1;
-  font-size: var(--fontSizeS, 14rem);
+  font-size: var(--fontSizeS);
   text-transform: uppercase;
-  color: var(--accentColorLighter, #b8d7ff);
+  color: #b8d7ff;
 }
 
 .sectionRight { display: flex; flex-direction: row; }
@@ -175,7 +175,7 @@ $cellMargin: 2rem;
   border: 2rem solid rgba(255, 255, 255, 0.15);
   border-radius: 4rem;
   color: white;
-  &:focus { border-color: var(--accentColorLight, #7cb8ff); }
+  &:focus { border-color: #7cb8ff; }
 }
 
 .smallButton {
@@ -305,7 +305,7 @@ $cellMargin: 2rem;
   font-size: 12rem;
   &:last-child { margin-right: 0; }
 }
-.levelGeo { border-color: var(--accentColorNormal, #3d8dd6); }
+.levelGeo { border-color: #3d8dd6; }
 .levelTitle { font-weight: bold; font-size: 14rem; margin-bottom: 2rem; }
 .levelRow { display: flex; flex-direction: row; justify-content: space-between; }
 
@@ -322,7 +322,7 @@ $cellMargin: 2rem;
   border: 2rem solid rgba(255, 255, 255, 0.6);
   border-radius: 2rem;
 }
-.checked { background-color: var(--accentColorNormal, #3d8dd6); border-color: white; }
+.checked { background-color: #3d8dd6; border-color: white; }
 
 // --- Warnings / status
 .warning { color: #ffd36b; margin-bottom: 2rem; }
@@ -335,8 +335,8 @@ $cellMargin: 2rem;
   flex-direction: row;
   align-items: center;
   padding: 8rem 10rem 10rem 10rem;
-  border-top: 2rem solid var(--dividerColor, rgba(255, 255, 255, 0.1));
-  background-color: var(--panelColorDark, rgba(0, 0, 0, 0.2));
+  border-top: 2rem solid var(--dividerColor);
+  background-color: var(--panelColorDark);
 }
 
 .status { margin-left: 6rem; color: #8fe39a; flex: 1; }
@@ -396,8 +396,8 @@ $cellMargin: 2rem;
   display: flex;
   flex-direction: row;
   flex: 0 0 auto;
-  background-color: var(--panelColorDark, rgba(0, 0, 0, 0.25));
-  border-bottom: 2rem solid var(--dividerColor, rgba(255, 255, 255, 0.1));
+  background-color: var(--panelColorDark);
+  border-bottom: 2rem solid var(--dividerColor);
 }
 .tab {
   flex: 1 1 0;
@@ -406,14 +406,14 @@ $cellMargin: 2rem;
   text-transform: uppercase;
   font-size: 13rem;
   font-weight: bold;
-  color: var(--textColorDim, rgba(255, 255, 255, 0.6));
+  color: rgba(255, 255, 255, 0.6);
   border-bottom: 3rem solid transparent;
   cursor: pointer;
-  &:hover { color: var(--textColor, white); background-color: rgba(255, 255, 255, 0.05); }
+  &:hover { color: var(--textColor); background-color: rgba(255, 255, 255, 0.05); }
 }
 .tabActive {
-  color: var(--textColor, white);
-  border-bottom-color: var(--accentColorNormal, #3d8dd6);
+  color: var(--textColor);
+  border-bottom-color: #3d8dd6;
 }
 
 // ---- editor layout (lot editor + library editor)
@@ -497,7 +497,7 @@ $cellMargin: 2rem;
   flex-direction: column;
   padding: 6rem;
   border-radius: 4rem;
-  background-color: var(--sectionBackgroundColor, rgba(255, 255, 255, 0.04));
+  background-color: var(--sectionBackgroundColor);
 }
 // Schematic drawing of the design (Schematic.tsx). Fixed width AND height in every editor and lot size (side by
 // side with an 8-wide grid, beside a narrow one, stacked under a large lot): the drawing scales inside it.
@@ -526,7 +526,7 @@ $cellMargin: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--textColorDim, rgba(255, 255, 255, 0.55));
+  color: rgba(255, 255, 255, 0.55);
 }
 .schematicElevation { flex: 1 1 auto; display: flex; flex-direction: row; min-width: 0; }
 .schematicColumn { flex: 1 1 0; display: flex; flex-direction: column; align-items: stretch; margin-right: 6rem; min-width: 0; }
@@ -552,9 +552,9 @@ $cellMargin: 2rem;
   height: 1rem;
   background-color: rgba(20, 30, 45, 0.45);
 }
-.schematicLevel { margin-top: 2rem; font-size: 10rem; line-height: 12rem; font-weight: bold; text-align: center; white-space: nowrap; color: var(--accentColorLighter, #b8d7ff); }
+.schematicLevel { margin-top: 2rem; font-size: 10rem; line-height: 12rem; font-weight: bold; text-align: center; white-space: nowrap; color: #b8d7ff; }
 .schematicLabel { font-size: 10rem; line-height: 12rem; text-align: center; white-space: nowrap; }
-.schematicLabelDim { font-size: 10rem; line-height: 12rem; text-align: center; white-space: nowrap; color: var(--textColorDim, rgba(255, 255, 255, 0.55)); }
+.schematicLabelDim { font-size: 10rem; line-height: 12rem; text-align: center; white-space: nowrap; color: rgba(255, 255, 255, 0.55); }
 .schematicFootprint { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; }
 .schematicFpDraw { position: relative; margin-bottom: 2rem; }
 .schematicRoad {
@@ -577,20 +577,20 @@ $cellMargin: 2rem;
   display: flex;
   flex-direction: row;
   padding: 2rem 0;
-  border-bottom: 1rem solid var(--dividerColor, rgba(255, 255, 255, 0.08));
+  border-bottom: 1rem solid var(--dividerColor);
   span { flex: 1 1 0; white-space: nowrap; }
   &:last-child { border-bottom: none; }
 }
-.statsLevel { flex: 0 0 34rem !important; font-weight: bold; color: var(--accentColorLighter, #b8d7ff); }
+.statsLevel { flex: 0 0 34rem !important; font-weight: bold; color: #b8d7ff; }
 // Service figures: a wide label column (the 34rem .statsLevel column is for "L1".."L5" and overlapped here).
-.statsRow span.serviceStatLabel { flex: 1 1 auto; color: var(--accentColorLighter, #b8d7ff); }
+.statsRow span.serviceStatLabel { flex: 1 1 auto; color: #b8d7ff; }
 .statsRow span.serviceStatValue { flex: 0 0 auto; text-align: right; font-weight: bold; margin-left: 8rem; }
 .parkingLine { margin-top: 4rem; font-size: 12rem; }
 
 .collapsible {
   margin: 6rem 0;
   border-radius: 4rem;
-  background-color: var(--sectionBackgroundColor, rgba(255, 255, 255, 0.04));
+  background-color: var(--sectionBackgroundColor);
 }
 .collapsibleHeader {
   display: flex;
@@ -604,14 +604,14 @@ $cellMargin: 2rem;
   flex: 1 1 auto;
   font-size: 13rem;
   text-transform: uppercase;
-  color: var(--accentColorLighter, #b8d7ff);
+  color: #b8d7ff;
 }
 .chevron {
   width: 8rem;
   height: 8rem;
   margin-right: 8rem;
-  border-right: 2rem solid var(--textColorDim, rgba(255, 255, 255, 0.7));
-  border-bottom: 2rem solid var(--textColorDim, rgba(255, 255, 255, 0.7));
+  border-right: 2rem solid rgba(255, 255, 255, 0.7);
+  border-bottom: 2rem solid rgba(255, 255, 255, 0.7);
   transform: rotate(-45deg);
 }
 .chevronOpen { transform: rotate(45deg); }
