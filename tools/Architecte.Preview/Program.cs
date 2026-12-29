@@ -31,6 +31,62 @@ if (args.Length >= 2 && args[0] == "--write-designs")
     }
     return;
 }
+// Layout maps: Architecte.Preview --layout-maps <outDir> [--sizes 4x3,8x6,16x12] [--seeds N] [--versions 2,3] [--render]
+//   writes <outDir>/layouts.txt (one line per layout: version zone density WxD seed cells, row-major, cell = CellFunction digit)
+//   and with --render a 3D thumbnail (level 3, vanilla style) per layout: <outDir>/v<ver>_<zone>_<density>_<W>x<D>_s<seed>.png
+if (args.Length >= 2 && args[0] == "--layout-maps")
+{
+    var dir = args[1];
+    Directory.CreateDirectory(dir);
+    var sizes = new List<(int, int)> { (3, 3), (6, 4), (8, 6), (12, 8), (16, 12) };
+    var seeds = 4;
+    var versions = new[] { 2, 3 };
+    var render = false;
+    string? zoneFilter = null;
+    var parking = "default"; // default (what the editor picks for a new design) | surface | underground
+    for (var i = 2; i < args.Length; i++)
+    {
+        if (args[i] == "--sizes" && i + 1 < args.Length)
+            sizes = args[++i].Split(',').Select(t => t.Split('x')).Select(a => (int.Parse(a[0]), int.Parse(a[1]))).ToList();
+        else if (args[i] == "--seeds" && i + 1 < args.Length) seeds = int.Parse(args[++i]);
+        else if (args[i] == "--versions" && i + 1 < args.Length) versions = args[++i].Split(',').Select(int.Parse).ToArray();
+        else if (args[i] == "--zone" && i + 1 < args.Length) zoneFilter = args[++i];
+        else if (args[i] == "--render") render = true;
+        else if (args[i] == "--parking" && i + 1 < args.Length) parking = args[++i];
+    }
+    var lines = new List<string>();
+    var gen = new BuildingGenerator();
+    var gopts = new GenerationOptions { AtlasTileSize = 128 };
+    var themes2 = new ProceduralTextureThemes();
+    var tex2 = new Dictionary<string, TextureSet>();
+    foreach (var ver in versions)
+        foreach (ZoneKind zone in Enum.GetValues(typeof(ZoneKind)))
+        {
+            if (zoneFilter != null && !zone.ToString().Contains(zoneFilter, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (Density den in Enum.GetValues(typeof(Density)))
+                foreach (var (w, d) in sizes)
+                    for (var sd = 0; sd < seeds; sd++)
+                    {
+                        var seed = (ulong)(1000 + sd * 7919);
+                        var cfg = new BuildingConfig { Id = "map", Width = w, Depth = d, Zone = zone, Density = den, Seed = seed, GeneratorVersion = ver };
+                        var pm = parking == "surface" ? Architecte.Core.Layout.ParkingMode.Surface
+                            : parking == "underground" ? Architecte.Core.Layout.ParkingMode.Underground
+                            : Architecte.Core.Layout.ParkingModes.DefaultFor(zone, den);
+                        Architecte.Core.Layout.ParkingModes.Set(cfg, pm);
+                        var lay = BuildingGenerator.LayoutFor(cfg);
+                        var cells = string.Concat(lay.ToArray().Select(c => ((int)c).ToString()));
+                        lines.Add($"{ver} {zone} {den} {w}x{d} {seed} {cells}");
+                        if (!render) continue;
+                        var b = gen.Generate(cfg, gopts);
+                        if (!tex2.TryGetValue(b.TextureThemeId, out var ts)) { ts = themes2.Generate(b.TextureThemeId, 128); tex2[b.TextureThemeId] = ts; }
+                        var img = ThumbnailRenderer.Render(b, ts.Albedo, new[] { 3 }, 480, 360, 2);
+                        PngWriter.WriteFile(img, Path.Combine(dir, $"v{ver}_{zone}_{den}_{w}x{d}_s{seed}.png"));
+                    }
+        }
+    File.WriteAllLines(Path.Combine(dir, "layouts.txt"), lines);
+    Console.WriteLine($"wrote {lines.Count} layouts to {Path.GetFullPath(dir)}");
+    return;
+}
 var outDir = "preview-out";
 var writeObj = false;
 var closeup = false;

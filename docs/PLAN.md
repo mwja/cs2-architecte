@@ -39,6 +39,19 @@ Budget for the RTX 2060 (6 GB):
 - LOD0 targets ≤ ~8k triangles for a large tower and ≤ ~2k for low-rise.
 - LOD1 (massing boxes with far-facade tiles) ≤ 25 % of LOD0. LOD2 is ≤ 12 boxes. LOD3 is one box.
 
+## Auto layout (generator versions)
+`BuildingConfig.GeneratorVersion` picks the auto-layout planner; a saved design keeps its version, so it regenerates
+identically (`LegacyLayoutGoldenTests` hashes every v1/v2 layout up to 8x6). New designs get the current version.
+- v1/v2: per-zone rectangle templates (`AutoLayoutGenerator.CreatePlan`, plus the large-lot perimeter pass beyond
+  8x6); v2 adds driveways (Road cells) to auto parking.
+- v3 (current): `Layout/PlotGrowthPlanner.cs`. Building masses are seeded (street front first, Poisson-disc spacing,
+  perimeter zones along the lot lines), grown competitively as rectangular wings (lengthen / thicken / sprout L-T-U
+  wings, weighted for frontage, lot edges and calm outlines), joined by one-cell links into one footprint; then
+  courtyards / gardens, a region-grown parking area laid out as aisles with driveways along buildings and lot edges,
+  plazas and passages. Eight candidates per design are validated and scored; the best wins. Underground mode plans
+  no surface parking. Partial manual fills only the Empty cells, as before (planned driveways are re-laid around
+  the painted cells). Preview: `Architecte.Preview --layout-maps <dir> [--sizes 8x6,16x12] [--render]`.
+
 ## Pipeline
 
 ```

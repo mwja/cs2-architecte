@@ -192,6 +192,8 @@ namespace Architecte.Core.Tests.Layout
         [Fact]
         public void AutoLayout_Underground_NoParking_SameBuilding_ValidWithNoIssues()
         {
+            // Generator v2: the underground plan is the surface plan minus its parking (same building).
+            // (v3 plans the lot without parking from the start: PlotGrowthPlannerTests.Underground_*.)
             var failures = new List<string>();
             var sawParking = 0;
             for (var w = 1; w <= 8; w++)
@@ -202,9 +204,12 @@ namespace Architecte.Core.Tests.Layout
                             {
                                 var seed = DeterministicRandom.Mix(s * 7919 + 3);
                                 var legacy = Auto(w, d, z, den, seed);
+                                legacy.GeneratorVersion = 2;
                                 var surface = Auto(w, d, z, den, seed);
+                                surface.GeneratorVersion = 2;
                                 ParkingModes.Set(surface, ParkingMode.Surface);
                                 var under = Auto(w, d, z, den, seed);
+                                under.GeneratorVersion = 2;
                                 ParkingModes.Set(under, ParkingMode.Underground);
                                 var lLegacy = BuildingGenerator.LayoutFor(legacy);
                                 var lSurface = BuildingGenerator.LayoutFor(surface);

@@ -660,6 +660,9 @@ namespace Architecte.Mod.Systems.UI
 
             if (ulong.TryParse(dto.Seed, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
             {
+                // A new seed means a new auto layout anyway: an older design moves to the current planner with it
+                // (an unchanged seed keeps its generator version, so it regenerates identically).
+                if (seed != c.Seed) c.GeneratorVersion = BuildingConfig.CurrentGeneratorVersion;
                 c.Seed = seed;
             }
 

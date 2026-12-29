@@ -16,6 +16,10 @@ namespace Architecte.Core.Layout
     /// parking reachable from the road; courtyards enclosed. Painted cells are never changed, so if the painted
     /// cells make a rule impossible the result still has validator errors. A null Cells array in Manual mode
     /// is treated as all-Empty.</para>
+    /// <para>Planner by <see cref="BuildingConfig.GeneratorVersion"/>: v1/v2 use the per-zone rectangle templates of
+    /// <see cref="CreatePlan"/> (unchanged forever, so saved designs regenerate identically); v3+ use
+    /// <see cref="PlotGrowthPlanner"/> (seeded masses grown into wings, driveways around them, best of several scored
+    /// candidates).</para>
     /// <para>Pure Auto output always passes <see cref="LayoutValidator"/> with no errors and no warnings.</para>
     /// <para>Determinism: all choices come from a fork of the given rng; the caller's rng is not advanced.</para></summary>
     public sealed class AutoLayoutGenerator : ILayoutGenerator
@@ -49,6 +53,11 @@ namespace Architecte.Core.Layout
         /// <summary>Generator version from which auto parking is served by Road cells.</summary>
         public const int SiteRoadsVersion = 2;
 
+        /// <summary>Generator version from which the lot is planned by <see cref="PlotGrowthPlanner"/> (seeded building
+        /// masses grown into wings, driveways around them, best of several scored candidates) instead of the per-zone
+        /// rectangle templates of <see cref="CreatePlan"/>. Older versions keep the template code path unchanged.</summary>
+        public const int PlotGrowthVersion = 3;
+
         /// <summary>Fill the Empty cells of a (possibly partially painted) layout with the v1 rules (no roads).</summary>
         public LotLayout Fill(LotLayout partial, ZoneKind zone, Density density, DeterministicRandom rng)
             => Fill(partial, zone, density, rng, 1);
@@ -58,28 +67,58 @@ namespace Architecte.Core.Layout
         public LotLayout Fill(LotLayout partial, ZoneKind zone, Density density, DeterministicRandom rng, int generatorVersion)
             => Fill(partial, zone, density, rng, generatorVersion, false);
 
-        /// <summary><paramref name="underground"/>: no surface parking. The plan is made exactly as for Surface (same rng
-        /// use), then its Parking cells become <see cref="ParkingModes.ReplacementFor"/> before the repair, so the lot
-        /// keeps the same building and no driveways are laid to parking.</summary>
+        /// <summary><paramref name="underground"/>: no surface parking. Up to v2 the plan is made exactly as for Surface
+        /// (same rng use), then its Parking cells become <see cref="ParkingModes.ReplacementFor"/> before the repair, so
+        /// the lot keeps the same building and no driveways are laid to parking. From v3 the planner is told and plans
+        /// the lot without parking or driveways (the building may differ from the Surface plan).</summary>
         public LotLayout Fill(LotLayout partial, ZoneKind zone, Density density, DeterministicRandom rng, int generatorVersion, bool underground)
         {
             if (partial == null) throw new ArgumentNullException(nameof(partial));
             var r = rng.Fork(StreamSalt);
-            var plan = CreatePlan(partial.Width, partial.Depth, zone, density, r);
+            var plan = generatorVersion >= PlotGrowthVersion
+                ? PlotGrowthPlanner.Plan(partial.Width, partial.Depth, zone, density, underground, r)
+                : CreatePlan(partial.Width, partial.Depth, zone, density, r);
             var result = partial.Clone();
             var n = result.Width * result.Depth;
             var mutable = new bool[n];
+            // v3 partial manual: the planner's driveways were laid for its own building, not around the painted cells;
+            // copy them as parking and let BuildSiteRoads lay the driveways for the merged layout (as in v2).
+            var painted = partial.Count(CellFunction.Empty) < n;
             for (var i = 0; i < n; i++)
             {
                 int x = i % result.Width, z = i / result.Width;
                 if (result[x, z] != CellFunction.Empty) continue;
                 mutable[i] = true;
-                result[x, z] = plan[x, z];
+                var f = plan[x, z];
+                if (painted && f == CellFunction.Road && generatorVersion >= PlotGrowthVersion) f = CellFunction.Parking;
+                result[x, z] = f;
             }
             if (underground) ParkingModes.ReplaceParking(result, zone, mutable);
             Repair(result, mutable, zone);
             if (generatorVersion >= SiteRoadsVersion) BuildSiteRoads(result, mutable, zone);
+            if (generatorVersion >= PlotGrowthVersion) DropOrphanRoads(result, mutable, zone);
             return result;
+        }
+
+        /// <summary>v3, partial manual: planned driveways copied around painted cells can end up cut off from the street
+        /// (BuildSiteRoads could not reconnect them through auto cells). Auto road groups that miss the street, and auto
+        /// parking left without a road, become <see cref="ParkingModes.ReplacementFor"/>. A no-op for pure auto plans
+        /// (the planner only returns valid layouts).</summary>
+        internal static void DropOrphanRoads(LotLayout L, bool[] mutable, ZoneKind zone)
+        {
+            int w = L.Width, n = w * L.Depth;
+            foreach (var g in LayoutGrid.Components(L, c => c == CellFunction.Road))
+            {
+                if (g[0] < w) continue;
+                var allAuto = true;
+                foreach (var i in g) if (!mutable[i]) { allAuto = false; break; }
+                if (allAuto) foreach (var i in g) L[i % w, i / w] = ParkingModes.ReplacementFor(zone, i / w);
+            }
+            if (L.Count(CellFunction.Road) == 0) return; // no roads at all: parking is paving (v1 rules)
+            var used = UsedRoads(L);
+            for (var i = 0; i < n; i++)
+                if (mutable[i] && L[i % w, i / w] == CellFunction.Parking && !Served(L, used, i))
+                    L[i % w, i / w] = ParkingModes.ReplacementFor(zone, i / w);
         }
 
         // ------------------------------------------------------------------ plans

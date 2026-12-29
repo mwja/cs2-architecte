@@ -32,8 +32,9 @@ namespace Architecte.Core.Config
     {
         public const int CurrentFormatVersion = 1;
         /// <summary>1 = original. 2 = auto-layout lays Road cells (driveways) to the parking it places, so auto parking
-        /// gets parking spots in game (v1 configs keep their v1 auto layouts).</summary>
-        public const int CurrentGeneratorVersion = 2;
+        /// gets parking spots in game (v1 configs keep their v1 auto layouts). 3 = auto layouts come from the plot-growth
+        /// planner (Layout/PlotGrowthPlanner.cs); v1/v2 configs keep their template layouts.</summary>
+        public const int CurrentGeneratorVersion = 3;
 
         /// <summary>Stable unique id; also the base of the game prefab names (e.g. "{Id}_L3"). Safe file-name chars only.</summary>
         public string Id { get; set; } = "";

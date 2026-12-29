@@ -23,8 +23,10 @@ namespace Architecte.Core.Tests.Layout
             return string.Join("/", rows);
         }
 
-        [Fact]
-        public void AllSizesZonesDensitiesAndSeeds_AreValidWithNoIssues()
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void AllSizesZonesDensitiesAndSeeds_AreValidWithNoIssues(int version)
         {
             var gen = new AutoLayoutGenerator();
             var failures = new List<string>();
@@ -35,7 +37,9 @@ namespace Architecte.Core.Tests.Layout
                             for (ulong s = 0; s < 20; s++)
                             {
                                 var seed = DeterministicRandom.Mix(s * 7919 + 1);
-                                var layout = gen.Generate(Cfg(w, d, z, den, seed), new DeterministicRandom(seed));
+                                var cfg = Cfg(w, d, z, den, seed);
+                                cfg.GeneratorVersion = version;
+                                var layout = gen.Generate(cfg, new DeterministicRandom(seed));
                                 Assert.Equal(w, layout.Width);
                                 Assert.Equal(d, layout.Depth);
                                 var issues = LayoutValidator.Validate(layout);
@@ -78,13 +82,14 @@ namespace Architecte.Core.Tests.Layout
         }
 
         private static BuildingConfig V1(BuildingConfig c) { c.GeneratorVersion = 1; return c; }
+        private static BuildingConfig V2(BuildingConfig c) { c.GeneratorVersion = 2; return c; }
 
         [Fact]
         public void GoldenLayout_V2_IsStable()
         {
-            // v2 = current: parking is served by road cells (7). Same plans as v1 otherwise.
-            Assert.Equal("11111/14441/14441/11111", Show(AutoLayoutGenerator.GenerateFor(Cfg(5, 4, ZoneKind.Residential, Density.High, 42))));
-            Assert.Equal("1117/1113/1112/2222", Show(AutoLayoutGenerator.GenerateFor(Cfg(4, 4, ZoneKind.Industrial, Density.Low, 0))));
+            // v2: parking is served by road cells (7). Same plans as v1 otherwise.
+            Assert.Equal("11111/14441/14441/11111", Show(AutoLayoutGenerator.GenerateFor(V2(Cfg(5, 4, ZoneKind.Residential, Density.High, 42)))));
+            Assert.Equal("1117/1113/1112/2222", Show(AutoLayoutGenerator.GenerateFor(V2(Cfg(4, 4, ZoneKind.Industrial, Density.Low, 0)))));
         }
 
         [Fact]
@@ -189,7 +194,7 @@ namespace Architecte.Core.Tests.Layout
                 var l = AutoLayoutGenerator.GenerateFor(Cfg(4, 4, ZoneKind.Office, Density.High, s));
                 for (var x = 0; x < 4; x++) if (l[x, 0] == CellFunction.Plaza) { plaza++; break; }
             }
-            Assert.True(plaza >= 25);
+            Assert.True(plaza >= 25, $"{plaza}");
         }
 
         [Fact]
