@@ -433,6 +433,12 @@ $cellMargin: 2rem;
   align-items: flex-start;
   margin: 4rem 0 6rem 0;
 }
+// Lots beyond 8 x 6: the grid takes the full panel width and the preview goes below it.
+.editorRowStacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+.editorRowStacked .editorLeft { margin-right: 0; margin-bottom: 6rem; }
 .editorLeft {
   flex: 0 0 auto;
   display: flex;

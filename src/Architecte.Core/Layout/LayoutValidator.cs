@@ -10,7 +10,7 @@ namespace Architecte.Core.Layout
     public enum LayoutIssueKind : byte
     {
         // ---- errors: the building cannot be generated sensibly ----
-        /// <summary>Lot size outside 1..8 x 1..6.</summary>
+        /// <summary>Lot size outside 1..<see cref="LotLayout.MaxWidth"/> x 1..<see cref="LotLayout.MaxDepth"/>.</summary>
         InvalidSize = 0,
         /// <summary>Cell array length does not match Width x Depth.</summary>
         CellCountMismatch = 1,

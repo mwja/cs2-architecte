@@ -42,7 +42,7 @@ namespace Architecte.Mod.Systems.Placement
     /// New building: hover a road frontage to see a lot of the last used width and <see cref="LotDepth"/> rows,
     /// green when free, yellow when growables stand on it (they'll be replaced), red when it can't be built on
     /// (blocked roadside cells – water, steep slope, a network –, the block is too shallow, or a non-growable is in
-    /// the way). Press and drag along the road for the width (1–8 cells); release locks the lot (Editing) and the
+    /// the way). Press and drag along the road for the width (1–16 cells); release locks the lot (Editing) and the
     /// panel becomes its editor. <see cref="BuildNew"/> then saves, registers, zones and spawns (Building), and the
     /// tool returns to Picking for the next one.
     ///

@@ -14,7 +14,7 @@ namespace Architecte.Mod.Systems.UI
     /// Register with <c>updateSystem.UpdateAt&lt;ArchitecteUISystem&gt;(SystemUpdatePhase.UIUpdate)</c>.</summary>
     public partial class ArchitecteUISystem : ExtendedUISystemBase
     {
-        public const int MinWidth = 1, MaxWidth = 8, MinDepth = 1, MaxDepth = 6;
+        public const int MinWidth = LotLayout.MinSize, MaxWidth = LotLayout.MaxWidth, MinDepth = LotLayout.MinSize, MaxDepth = LotLayout.MaxDepth;
 
 #nullable disable
         private ValueBindingHelper<bool> _ready;

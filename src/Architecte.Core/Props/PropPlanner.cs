@@ -26,6 +26,13 @@ namespace Architecte.Core.Props
         public bool Boundaries { get; set; } = true;
         /// <summary>Tile world sizes decide the facade bay rhythm (entrance position). Default: the standard atlas.</summary>
         public IAtlasLayout? Atlas { get; set; }
+
+        /// <summary>Multiplier of <see cref="MaxPerLot"/> and <see cref="MaxGround"/> for a lot: 1 up to the vanilla 8x6,
+        /// then lot cells / 48 capped at 2 (a 16x12 lot may hold twice the props of an 8x6 one, not four times).</summary>
+        public static float LargeLotScale(int width, int depth)
+            => LotLayout.IsLarge(width, depth) ? System.Math.Min(2f, System.Math.Max(1f, width * depth / 48f)) : 1f;
+
+        public static int Scaled(int cap, int width, int depth) => (int)System.Math.Round(cap * LargeLotScale(width, depth));
     }
 
     /// <summary>Planned props of one design, per building level.</summary>
@@ -135,7 +142,8 @@ namespace Architecte.Core.Props
                 if (o.Roof) list.AddRange(PlanRoof(cfg, m, root, o));
                 if (o.Facade) list.AddRange(PlanFacade(cfg, m, root.Fork(3), o));
                 list.RemoveAll(p => p.MinLevel > l);
-                if (list.Count > o.MaxPerLot) list.RemoveRange(o.MaxPerLot, list.Count - o.MaxPerLot);
+                var maxPerLot = PropOptions.Scaled(o.MaxPerLot, layout.Width, layout.Depth);
+                if (list.Count > maxPerLot) list.RemoveRange(maxPerLot, list.Count - maxPerLot);
                 levels[l - 1] = list.ToArray();
             }
             var segments = o.Boundaries ? BoundaryPlanner.Plan(cfg, layout, massingByLevel, o.Atlas).ToArray() : new BoundarySegment[0];
@@ -235,7 +243,7 @@ namespace Architecte.Core.Props
         {
             var open = 0;
             for (var z = 0; z < layout.Depth; z++) for (var x = 0; x < layout.Width; x++) if (AllowsGroundProps(layout[x, z])) open++;
-            var pl = new GroundPlacer(layout, site, massing) { Cap = System.Math.Min(o.MaxGround, 6 + 3 * open) };
+            var pl = new GroundPlacer(layout, site, massing) { Cap = System.Math.Min(PropOptions.Scaled(o.MaxGround, layout.Width, layout.Depth), 6 + 3 * open) };
             if (open == 0) return pl.Placed;
             int w = layout.Width;
             var conifer = cfg.Zone == ZoneKind.Industrial ? 0.4f : 0.2f;

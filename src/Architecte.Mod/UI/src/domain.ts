@@ -55,10 +55,16 @@ export function convertForUnderground(cells: number[], width: number, zone: numb
   });
 }
 
+// Same as LotLayout.MaxWidth / MaxDepth in the core (16 x 12). Lots beyond the vanilla 8 x 6 are plopped designs.
 export const MIN_WIDTH = 1;
-export const MAX_WIDTH = 8;
+export const MAX_WIDTH = 16;
 export const MIN_DEPTH = 1;
-export const MAX_DEPTH = 6;
+export const MAX_DEPTH = 12;
+export const VANILLA_MAX_WIDTH = 8;
+export const VANILLA_MAX_DEPTH = 6;
+
+/** A lot larger than the vanilla 8 x 6 in either direction (LotLayout.IsLarge). */
+export const isLargeLot = (width: number, depth: number) => width > VANILLA_MAX_WIDTH || depth > VANILLA_MAX_DEPTH;
 export const LEVELS = [1, 2, 3, 4, 5] as const;
 
 /** The design being edited. Cells: row-major (index = z * Width + x), z = 0 is the road side. 0 = auto-fill. */

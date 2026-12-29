@@ -11,7 +11,8 @@ namespace Architecte.Core.Tests.Styles
 {
     internal static class StyleTestKit
     {
-        public static readonly (int w, int d)[] Sizes = { (1, 1), (2, 2), (3, 4), (4, 6), (6, 4), (8, 6) };
+        /// <summary>Vanilla sizes up to 8x6, then plopped sizes up to 16x12 (odd ones too).</summary>
+        public static readonly (int w, int d)[] Sizes = { (1, 1), (2, 2), (3, 4), (4, 6), (6, 4), (8, 6), (16, 12), (13, 7), (16, 1), (1, 12) };
         public static readonly int[] TestLevels = { 1, 3, 5 };
         public static readonly ulong[] Seeds = { 1, 42, 0xC0FFEE };
 
@@ -37,6 +38,15 @@ namespace Architecte.Core.Tests.Styles
         /// <summary>LOD0 budget: the flat-facade budget (2500 / 6000 / 10000) plus the facade relief cap
         /// (<see cref="ReliefCap"/>; FacadeReliefTests checks that relief never adds more than that).</summary>
         public static int TriangleBudget(Density d) => (d == Density.Low ? 2500 : d == Density.Medium ? 6000 : 10000) + ReliefCap;
+
+        /// <summary>LOD0 budget for a lot: <see cref="TriangleBudget(Density)"/> up to 8x6; beyond that the flat-facade
+        /// part grows with the footprint (lot cells / 48: x4 at 16x12) while the relief cap stays fixed.</summary>
+        public static int TriangleBudget(Density d, int w, int depth)
+        {
+            var flat = TriangleBudget(d) - ReliefCap;
+            var scale = LotLayout.IsLarge(w, depth) ? System.Math.Max(1f, w * depth / 48f) : 1f;
+            return (int)(flat * scale) + ReliefCap;
+        }
 
         /// <summary>Most triangles relief may add to a mesh: both tier budgets plus one opening of overshoot each.</summary>
         public static int ReliefCap

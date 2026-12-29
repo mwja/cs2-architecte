@@ -1,4 +1,5 @@
 using System;
+using Architecte.Core.Layout;
 
 namespace Architecte.Core.Placement
 {
@@ -100,8 +101,12 @@ namespace Architecte.Core.Placement
     /// like ZoneSpawnSystem's lots, and cover whole 8 m cells.</summary>
     public static class LotPicker
     {
-        public const int MaxLotWidth = 8;
-        public const int MaxLotDepth = 6;
+        /// <summary>Widest lot a drag along a block may mark: the design limit (<see cref="LotLayout.MaxWidth"/>).</summary>
+        public const int MaxLotWidth = LotLayout.MaxWidth;
+        /// <summary>Deepest lot picked against a zone block: vanilla zone blocks are at most 6 cells deep, so this stays
+        /// at the vanilla depth even though designs may be up to <see cref="LotLayout.MaxDepth"/> deep (deeper designs
+        /// need a plopped lot, not a zone block).</summary>
+        public const int MaxLotDepth = LotLayout.VanillaMaxDepth;
 
         /// <summary>Hover preview: <paramref name="preferredWidth"/> columns starting at the hovered column, shifted
         /// back so the lot stays inside the block.</summary>

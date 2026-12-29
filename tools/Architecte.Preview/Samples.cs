@@ -51,6 +51,25 @@ namespace Architecte.Preview
             yield return ("manual_parking_6x4", lot);
         }
 
+        /// <summary>Plopped-size lots beyond the vanilla 8x6 (up to 16x12): every style x zone at 16x12 plus odd sizes.
+        /// Preview with <c>--big</c>.</summary>
+        public static IEnumerable<(string name, BuildingConfig cfg)> Big()
+        {
+            yield return ("big_vanilla_res_low_16x12", C("vanilla", ZoneKind.Residential, Density.Low, 16, 12, 7));
+            yield return ("big_vanilla_res_med_16x12", C("vanilla", ZoneKind.Residential, Density.Medium, 16, 12, 11));
+            yield return ("big_vanilla_res_high_16x12", C("vanilla", ZoneKind.Residential, Density.High, 16, 12, 5));
+            yield return ("big_vanilla_com_med_16x12", C("vanilla", ZoneKind.Commercial, Density.Medium, 16, 12, 9));
+            yield return ("big_vanilla_ind_16x12", C("vanilla", ZoneKind.Industrial, Density.Medium, 16, 12, 3));
+            yield return ("big_podium_office_high_16x12", C("metro-podium", ZoneKind.Office, Density.High, 16, 12, 42));
+            yield return ("big_podium_res_high_16x12", C("metro-podium", ZoneKind.Residential, Density.High, 16, 12, 17));
+            yield return ("big_podium_mixed_med_13x7", C("metro-podium", ZoneKind.MixedUse, Density.Medium, 13, 7, 23));
+            yield return ("big_terrace_mixed_med_16x12", C("metro-terrace", ZoneKind.MixedUse, Density.Medium, 16, 12, 42));
+            yield return ("big_terrace_res_high_16x12", C("metro-terrace", ZoneKind.Residential, Density.High, 16, 12, 31));
+            yield return ("big_vanilla_office_high_12x10", C("vanilla", ZoneKind.Office, Density.High, 12, 10, 8));
+            yield return ("big_vanilla_com_high_16x1", C("vanilla", ZoneKind.Commercial, Density.High, 16, 1, 4));
+            yield return ("big_vanilla_res_med_1x12", C("vanilla", ZoneKind.Residential, Density.Medium, 1, 12, 4));
+        }
+
         private static BuildingConfig C(string style, ZoneKind zone, Density density, int w, int d, ulong seed) => new BuildingConfig
         {
             Id = $"sample_{style}_{zone}_{density}_{w}x{d}".Replace("-", "_"),

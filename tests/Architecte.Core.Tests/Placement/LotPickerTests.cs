@@ -23,7 +23,8 @@ namespace Architecte.Core.Tests.Placement
             Assert.Equal((0, 2), LotPicker.HoverSpan(10, 0, 2));
             Assert.Equal((8, 2), LotPicker.HoverSpan(10, 9, 2));
             Assert.Equal((0, 3), LotPicker.HoverSpan(3, 2, 5)); // capped to block width
-            Assert.Equal((0, 8), LotPicker.HoverSpan(12, 0, 20)); // capped to max lot width
+            Assert.Equal((0, 12), LotPicker.HoverSpan(12, 0, 20)); // capped to block width
+            Assert.Equal((0, 16), LotPicker.HoverSpan(24, 0, 20)); // capped to max lot width
         }
 
         [Fact]
@@ -32,8 +33,9 @@ namespace Architecte.Core.Tests.Placement
             Assert.Equal((2, 4), LotPicker.DragSpan(10, 2, 5));
             Assert.Equal((3, 3), LotPicker.DragSpan(10, 5, 3));
             Assert.Equal((4, 1), LotPicker.DragSpan(10, 4, 4));
-            Assert.Equal((0, 8), LotPicker.DragSpan(12, 0, 11)); // max 8 wide
-            Assert.Equal((4, 8), LotPicker.DragSpan(12, 11, 0)); // max 8, still ends at the anchor
+            Assert.Equal((0, 12), LotPicker.DragSpan(12, 0, 11));
+            Assert.Equal((0, 16), LotPicker.DragSpan(24, 0, 23)); // max 16 wide
+            Assert.Equal((8, 16), LotPicker.DragSpan(24, 23, 0)); // max 16, still ends at the anchor
         }
 
         [Fact]

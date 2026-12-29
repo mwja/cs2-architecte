@@ -48,7 +48,7 @@ namespace Architecte.Core.Tests.Styles
                         MeshAssert.UvsInTiles(mesh, Atlas, ctx);
                         MeshAssert.InsideLot(mesh, layout.Bounds, MaxHeight(density), ctx);
                         MeshAssert.FacesPointOutOfVolumes(mesh, massing, ctx);
-                        Assert.True(mesh.TriangleCount <= TriangleBudget(density), $"{ctx}: {mesh.TriangleCount} triangles");
+                        Assert.True(mesh.TriangleCount <= TriangleBudget(density, w, d), $"{ctx}: {mesh.TriangleCount} triangles");
                         foreach (var v in massing.Volumes)
                         {
                             Assert.True(v.BaseY >= 0f && v.TopY > v.BaseY, ctx);
@@ -113,7 +113,7 @@ namespace Architecte.Core.Tests.Styles
         {
             var style = StyleRegistry.Default.Get(styleId);
             foreach (var zone in new[] { ZoneKind.Residential, ZoneKind.Office, ZoneKind.MixedUse })
-                foreach (var (w, d) in new[] { (2, 2), (4, 6), (8, 6) })
+                foreach (var (w, d) in new[] { (2, 2), (4, 6), (8, 6), (16, 12), (13, 7) })
                     foreach (var seed in Seeds)
                     {
                         var layout = MakeLayout(w, d);
@@ -129,7 +129,7 @@ namespace Architecte.Core.Tests.Styles
                             MeshAssert.UvsInTiles(mesh, Atlas, ctx);
                             MeshAssert.InsideLot(mesh, layout.Bounds, 200f, ctx);
                             MeshAssert.FacesPointOutOfVolumes(mesh, m, ctx);
-                            Assert.True(mesh.TriangleCount <= TriangleBudget(Density.High), $"{ctx}: {mesh.TriangleCount} triangles");
+                            Assert.True(mesh.TriangleCount <= TriangleBudget(Density.High, w, d), $"{ctx}: {mesh.TriangleCount} triangles");
                             var fp = BaseFootprints(m);
                             if (baseFp == null) baseFp = fp; else Assert.Equal(baseFp, fp);
                             Assert.True(m.TotalHeight >= prevH - 1e-3f, ctx);

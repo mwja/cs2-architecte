@@ -75,6 +75,9 @@ namespace Architecte.Core.Lod
         public int MaxGroundQuads { get; set; } = 6;
         /// <summary>LOD2 box budget.</summary>
         public int Lod2MaxBoxes { get; set; } = 12;
+        /// <summary>LOD2 box budget on lots larger than the vanilla 8x6 (perimeter blocks with cross wings and tower
+        /// rows have more distinct volumes; fusing them fills the courtyards).</summary>
+        public int Lod2MaxBoxesLarge { get; set; } = 20;
         /// <summary>LOD2: neighbouring volumes whose base/top differ by at most this merge into one box.</summary>
         public float Lod2HeightMergeTolerance { get; set; } = 0.6f;
         /// <summary>LOD2: FarFacade/roof tiles may stretch or squeeze by this much to fit a face evenly.</summary>

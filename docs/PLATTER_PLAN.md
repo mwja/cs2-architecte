@@ -73,6 +73,13 @@ Investigation only, no code changed. Decompile refs are relative to the decompil
   - Generation time grows with cell count.
   - Collision and terraform on slopes get ugly on big lots.
 - **Cap.** Plopped lots up to 16×12 (128×96 m). Route A depth stays ≤ 6.
+- **Status (P3 done).** One 16×12 limit for every design (`LotLayout.MaxWidth/MaxDepth`; `IsLarge` = beyond 8×6).
+  Lots up to 8×6 generate byte-identically to before (checked over all 2160 style × zone × density × size combos).
+  Large lots: residential / mixed / office auto plans are hollowed into perimeter blocks (wings ≤ 2 cells, 3 for
+  offices; courtyards ≤ 7 cells, split by cross wings); podiums wider than 70 m get up to three towers; LOD2 may use
+  20 boxes; prop caps scale up to ×2 and boundary segments to 128. Zone-block picking keeps depth ≤ 6
+  (`LotPicker.MaxLotDepth`) but drags up to 16 wide. Share codes are JSON, so no v2 was needed: old mod versions
+  reject a 16×12 code with a readable "Width 16 must be 1..8".
 - **Core changes.**
   - Per-kind limits in `LotLayout`, applied in `LayoutValidator:100`, `BuildingConfigSerializer:262`, `LotPicker` and `ArchitecteUISystem:17`.
   - Share code v2.

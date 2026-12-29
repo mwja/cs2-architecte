@@ -139,8 +139,8 @@ namespace Architecte.Core.Tests.Props
                 for (var l = 1; l <= 5; l++)
                 {
                     var list = p.ForLevel(l);
-                    Assert.True(list.Count <= o.MaxPerLot);
-                    Assert.True(list.Count(x => x.Anchor == PropAnchor.Ground) <= System.Math.Min(o.MaxGround, 6 + 3 * open));
+                    Assert.True(list.Count <= PropOptions.Scaled(o.MaxPerLot, b.Layout.Width, b.Layout.Depth));
+                    Assert.True(list.Count(x => x.Anchor == PropAnchor.Ground) <= System.Math.Min(PropOptions.Scaled(o.MaxGround, b.Layout.Width, b.Layout.Depth), 6 + 3 * open));
                     Assert.True(list.Count(x => x.Anchor == PropAnchor.Roof) <= o.MaxRoofPerLevel);
                     Assert.True(list.Count(x => x.Anchor == PropAnchor.Facade) <= o.MaxFacadePerLevel);
                     Assert.True(list.Count(x => x.Kind == PropKind.RoofAntenna) <= 1);

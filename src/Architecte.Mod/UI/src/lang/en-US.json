@@ -125,7 +125,7 @@
   "Build.Key.Drag": "Drag",
   "Build.Key.Click": "Click",
   "Build.Key.Right": "Right-click",
-  "Build.How.Drag": "along a road to mark the lot (1–8 cells wide); release to design it",
+  "Build.How.Drag": "along a road to mark the lot (1–16 cells wide); release to design it",
   "Build.How.Cancel": "steps back; again closes the tool",
   "Build.How.NoZoning": "Unzoned roads work: the lot is zoned for the building when you build it. Growables in the way are replaced.",
   "Build.How.ServiceNoZoning": "Any road works: city services need no zoning and the lot's zoning is left as it is. Growables in the way are replaced.",

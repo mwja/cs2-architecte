@@ -92,7 +92,7 @@ namespace Architecte.Core.Tests.Layout
         [Fact]
         public void RawArray_SizeAndCountChecks()
         {
-            Assert.Equal(LayoutIssueKind.InvalidSize, LayoutValidator.Validate(9, 2, new CellFunction[18]).Single().Kind);
+            Assert.Equal(LayoutIssueKind.InvalidSize, LayoutValidator.Validate(17, 2, new CellFunction[34]).Single().Kind);
             Assert.Equal(LayoutIssueKind.CellCountMismatch, LayoutValidator.Validate(2, 2, new CellFunction[3]).Single().Kind);
             Assert.Equal(LayoutIssueKind.CellCountMismatch, LayoutValidator.Validate(2, 2, null).Single().Kind);
             Assert.Equal(LayoutIssueKind.UnknownCellFunction, LayoutValidator.Validate(1, 1, new[] { (CellFunction)42 }).Single().Kind);

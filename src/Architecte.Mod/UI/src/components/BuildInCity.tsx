@@ -19,7 +19,7 @@ import {
   startPlace,
   stopBuildTool,
 } from "buildTool";
-import { CellFunction, DesignSummaryDto, ParkingMode, isService } from "domain";
+import { CellFunction, DesignSummaryDto, ParkingMode, isLargeLot, isService } from "domain";
 import { useT } from "l10n";
 import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
@@ -163,7 +163,7 @@ const LotEditor = ({ state }: { state: BuildToolDto }) => {
               <div className={base.fieldLabel}>{t("Name")}</div>
               <TextField value={draft.Name} placeholder={t("NamePlaceholder")} className={base.grow} onChange={(v) => set({ Name: v })} />
             </div>
-            <div className={base.editorRow}>
+            <div className={classNames(base.editorRow, isLargeLot(draft.Width, draft.Depth) && base.editorRowStacked)}>
               <div className={base.editorLeft}>
                 <GridPainter
                   width={draft.Width}

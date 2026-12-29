@@ -14,9 +14,12 @@ namespace Architecte.Core.Tests
         }
 
         [Fact]
-        public void LotLayout_RejectsDepthOverSix()
+        public void LotLayout_RejectsSizesOver16x12()
         {
-            Assert.Throws<System.ArgumentOutOfRangeException>(() => new LotLayout(4, 7));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new LotLayout(4, 13));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new LotLayout(17, 4));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new LotLayout(0, 4));
+            Assert.Equal(16 * 12, new LotLayout(16, 12).ToArray().Length);
         }
     }
 }

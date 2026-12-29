@@ -12,8 +12,18 @@ namespace Architecte.Core.Layout
     {
         public const float CellSize = 8f;
         public const int MinSize = 1;
-        public const int MaxWidth = 8;   // widest zoned lot we support
-        public const int MaxDepth = 6;   // CS2 zone blocks are at most 6 cells deep
+        /// <summary>Widest lot (cells). Lots wider than <see cref="VanillaMaxWidth"/> or deeper than
+        /// <see cref="VanillaMaxDepth"/> only exist as plopped (protected) growables or services: vanilla zone
+        /// blocks are at most 6 cells deep.</summary>
+        public const int MaxWidth = 16;
+        public const int MaxDepth = 12;
+        /// <summary>The old limits (vanilla-sized lots). Generators keep their exact pre-16x12 behaviour (same rng use)
+        /// for lots within these, so existing designs regenerate identically.</summary>
+        public const int VanillaMaxWidth = 8;
+        public const int VanillaMaxDepth = 6;
+
+        /// <summary>True for a lot larger than the vanilla 8x6 limits in either direction.</summary>
+        public static bool IsLarge(int width, int depth) => width > VanillaMaxWidth || depth > VanillaMaxDepth;
 
         private readonly CellFunction[] _cells;
 

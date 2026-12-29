@@ -96,8 +96,8 @@ namespace Architecte.Core.Styles
             var t = 0;
             foreach (var tr in towers)
             {
-                // Second tower is a bit shorter.
-                var tf = t == 0 ? upperFloors : System.Math.Max(1, (int)(upperFloors * 0.75f));
+                // Second tower is a bit shorter, a third (wide lots only) shorter still.
+                var tf = t == 0 ? upperFloors : System.Math.Max(1, (int)(upperFloors * (t == 1 ? 0.75f : 0.6f)));
                 var baseY = mainTop.TopY;
                 var fp = tr;
                 var remaining = tf;
@@ -154,19 +154,27 @@ namespace Architecte.Core.Styles
             if (availW < 8f || availD < 8f) return list;
             var two = availW >= 34f && twoRoll < 0.6f;
             var count = two ? 2 : 1;
+            // Podiums wider than any vanilla-sized lot (> 64 m of tower room: lots beyond 8 cells wide) get a row of
+            // three towers, or two; narrower podiums keep the old rule, so existing designs are unchanged.
+            if (availW >= WideTowerRowWidth) count = twoRoll < 0.6f ? 3 : 2;
+            two = count > 1;
             var gap = 6f;
-            var slot = two ? (availW - gap) * 0.5f : availW;
+            var slot = two ? (availW - gap * (count - 1)) / count : availW;
             var w = Clamp(slot * (0.55f + 0.35f * wRoll), 8f, System.Math.Min(26f, slot));
             var d = Clamp(w * (0.85f + 0.4f * dRoll), 8f, System.Math.Min(26f, availD));
             var z0 = main.MinZ + front + zRoll * (availD - d);
             for (var k = 0; k < count; k++)
             {
                 var slotMin = main.MinX + margin + k * (slot + gap);
-                var x0 = slotMin + (two ? (k == 0 ? 0.25f : 0.75f) : xRoll) * (slot - w);
+                var at = count == 1 ? xRoll : count == 2 ? (k == 0 ? 0.25f : 0.75f) : (k == 0 ? 0.25f : k == 1 ? 0.5f : 0.75f);
+                var x0 = slotMin + at * (slot - w);
                 list.Add(new RectXZ(x0, z0, x0 + w, z0 + d));
             }
             return list;
         }
+
+        /// <summary>Tower room (m) from which a podium gets a row of up to three towers (more than a 64 m lot allows).</summary>
+        public const float WideTowerRowWidth = 70f;
 
         private static float Clamp(float v, float lo, float hi) => v < lo ? lo : (v > hi ? hi : v);
     }

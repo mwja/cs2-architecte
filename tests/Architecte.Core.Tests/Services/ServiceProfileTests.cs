@@ -101,11 +101,11 @@ namespace Architecte.Core.Tests.Services
         [Fact]
         public void LotLimits_ServicesKeepTheGrowableMaximum()
         {
-            var c = Service(ServiceTypes.Police, 8, 6);
+            var c = Service(ServiceTypes.Police, 16, 12);
             Assert.Empty(BuildingConfigSerializer.Validate(c));
-            c.Width = 9;
+            c.Width = 17;
             Assert.Contains(BuildingConfigSerializer.Validate(c), e => e.StartsWith("Width"));
-            c.Width = 8; c.Depth = 7;
+            c.Width = 16; c.Depth = 13;
             Assert.Contains(BuildingConfigSerializer.Validate(c), e => e.StartsWith("Depth"));
         }
 

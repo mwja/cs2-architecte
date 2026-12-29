@@ -58,6 +58,10 @@ namespace Architecte.Core.Props
         public const float EndGap = 0.6f;
         public const float EntranceGap = 2.4f;
         public const int MaxSegments = 64;
+        /// <summary>Segment cap on lots larger than the vanilla 8x6 (their perimeter is up to twice as long).</summary>
+        public const int MaxSegmentsLarge = 128;
+
+        public static int MaxSegmentsFor(int width, int depth) => LotLayout.IsLarge(width, depth) ? MaxSegmentsLarge : MaxSegments;
 
         private const ulong SaltBoundary = 0x48454447UL; // "HEDG"
 
@@ -86,6 +90,7 @@ namespace Architecte.Core.Props
             float x0 = Inset, x1 = W - Inset, z0 = Inset, z1 = D - Inset;
             var entrances = Entrances(massingByLevel[4], atlas ?? new StandardAtlasLayout(256));
 
+            var maxSegments = MaxSegmentsFor(layout.Width, layout.Depth);
             var nodes = new Dictionary<long, int>();
             int Node(float x, float z)
             {
@@ -95,7 +100,7 @@ namespace Architecte.Core.Props
             }
             void Add(Vec3 a, Vec3 b, int level)
             {
-                if (result.Count >= MaxSegments || (b - a).Length < 0.5f) return;
+                if (result.Count >= maxSegments || (b - a).Length < 0.5f) return;
                 result.Add(new BoundarySegment(kind, a, b, Node(a.X, a.Z), Node(b.X, b.Z), level, variant));
             }
 

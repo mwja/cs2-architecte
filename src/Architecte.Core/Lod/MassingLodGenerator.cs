@@ -14,7 +14,7 @@ namespace Architecte.Core.Lod
     /// <item>LOD1: one box per volume, walls in FarFacade chunks (4 bays x 4 storeys, partial tiles at the
     /// ends), roofs in Roof tiles, hidden faces cut away (coplanar touching walls, covered roofs, overlaps),
     /// no bottoms, lot ground as a few material quads. Kept to &lt;= 25 % of LOD0 triangles via fallbacks.</item>
-    /// <item>LOD2: volumes merged into &lt;= 12 boxes, faces in whole FarFacade/roof tiles stretched within
+    /// <item>LOD2: volumes merged into &lt;= 12 boxes (20 on lots beyond 8x6), faces in whole FarFacade/roof tiles stretched within
     /// ±35 % (at most 8 x 8 per face), no ground.</item>
     /// <item>LOD3: one box (tallest silhouette blended towards the full footprint), 10 triangles.</item>
     /// </list>
@@ -40,7 +40,7 @@ namespace Architecte.Core.Lod
             var lod3 = BuildLod3(boxes, atlas);
 
             // LOD2.
-            var merged = MergeBoxes(boxes, Options);
+            var merged = MergeBoxes(boxes, Options, layout != null && LotLayout.IsLarge(layout.Width, layout.Depth) ? Options.Lod2MaxBoxesLarge : Options.Lod2MaxBoxes);
             var lod2 = Emit(merged, atlas, FaceTiling.Fitted);
 
             // LOD1 candidates, most detailed first.
@@ -196,7 +196,10 @@ namespace Architecte.Core.Lod
         /// <summary>Merge boxes for LOD2 (at most <see cref="MassingLodOptions.Lod2MaxBoxes"/>): drop thin features,
         /// fuse stacked boxes with equal footprints and side-by-side boxes with equal heights that form a
         /// rectangle, then fuse the cheapest pairs (smallest added bounding volume) until within budget.</summary>
-        public static List<LodBox> MergeBoxes(IReadOnlyList<LodBox> input, MassingLodOptions opt)
+        public static List<LodBox> MergeBoxes(IReadOnlyList<LodBox> input, MassingLodOptions opt) => MergeBoxes(input, opt, opt.Lod2MaxBoxes);
+
+        /// <summary>As <see cref="MergeBoxes(IReadOnlyList{LodBox}, MassingLodOptions)"/> with an explicit box budget.</summary>
+        public static List<LodBox> MergeBoxes(IReadOnlyList<LodBox> input, MassingLodOptions opt, int maxBoxes)
         {
             var eps = opt.Epsilon;
             var boxes = new List<LodBox>();
@@ -226,7 +229,7 @@ namespace Architecte.Core.Lod
                     }
             }
 
-            while (boxes.Count > System.Math.Max(1, opt.Lod2MaxBoxes))
+            while (boxes.Count > System.Math.Max(1, maxBoxes))
             {
                 int bi = 0, bj = 1; float bestCost = float.MaxValue;
                 for (var i = 0; i < boxes.Count; i++)

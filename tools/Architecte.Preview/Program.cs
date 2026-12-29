@@ -16,6 +16,7 @@ using Architecte.Preview;
 //   Architecte.Preview [outDir] [--obj] [--only <name-substring>]
 // Writes per sample: <name>_levels.png (L1/L3/L5 side by side), <name>_lods.png (LOD0..3 of the top level),
 // and with --obj: <name>_G<level>.obj/.mtl referencing the theme atlases (<theme>_albedo.png etc.).
+//   --big: the plopped-size samples (Samples.Big, lots up to 16x12) instead of Samples.All.
 // Also: Architecte.Preview --write-designs <dir> [name-substring ...]  -> writes sample configs as library JSON.
 if (args.Length >= 2 && args[0] == "--write-designs")
 {
@@ -33,12 +34,14 @@ if (args.Length >= 2 && args[0] == "--write-designs")
 var outDir = "preview-out";
 var writeObj = false;
 var closeup = false;
+var big = false;
 var glassTint = false;
 string? only = null;
 for (var i = 0; i < args.Length; i++)
 {
     if (args[i] == "--obj") writeObj = true;
     else if (args[i] == "--closeup") closeup = true;
+    else if (args[i] == "--big") big = true;
     else if (args[i] == "--glass") glassTint = true;
     else if (args[i] == "--only" && i + 1 < args.Length) only = args[++i];
     else outDir = args[i];
@@ -65,7 +68,7 @@ var generator = new BuildingGenerator();
 var opts = new GenerationOptions { AtlasTileSize = TileSize };
 Console.WriteLine($"{"sample",-34} {"lvl",3} {"tris",6} {"lod1",5} {"lod2",5} {"lod3",5} {"height",7} {"floors",6} {"hh",4} {"jobs",5}");
 
-foreach (var (name, cfg) in Samples.All())
+foreach (var (name, cfg) in big ? Samples.Big() : Samples.All())
 {
     if (only != null && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
     var sw = Stopwatch.StartNew();

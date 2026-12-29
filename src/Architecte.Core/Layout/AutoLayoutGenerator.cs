@@ -104,7 +104,103 @@ namespace Architecte.Core.Layout
                 case ZoneKind.Industrial: PlanIndustrial(p, density, r); break;
                 default: Fill(p, 0, 0, w, d, CellFunction.Building); break;
             }
+            if (LotLayout.IsLarge(w, d)) ShapeLargeLot(p, zone, density);
             return p;
+        }
+
+        // ------------------------------------------------------------------ large (plopped) lots
+
+        /// <summary>Most cells of building between a cell and open air on lots larger than 8x6 (residential / mixed use;
+        /// offices get one more): deeper building cells become courtyards, so a 16x12 lot becomes a perimeter block
+        /// rather than a 128 m slab.</summary>
+        public const int LargeLotWingDepth = 2;
+        /// <summary>Largest courtyard span (cells) on large lots; wider courtyards are split by a cross wing.</summary>
+        public const int LargeLotMaxCourtyardSpan = 7;
+
+        /// <summary>Large-lot pass over a plan (no rng: lots up to 8x6 never get here, so existing designs are unchanged).
+        /// Residential, mixed use and office: building cells deeper than <see cref="LargeLotWingDepth"/> (Chebyshev
+        /// distance to open ground or the lot edge) become courtyards, then courtyards wider or deeper than
+        /// <see cref="LargeLotMaxCourtyardSpan"/> are split by building cross wings. Commercial and industrial keep
+        /// their deep footprints (halls and sheds). Repair runs afterwards, as for any plan.</summary>
+        internal static void ShapeLargeLot(LotLayout p, ZoneKind zone, Density density)
+        {
+            if (zone == ZoneKind.Commercial || zone == ZoneKind.Industrial) return;
+            if (zone == ZoneKind.Residential && density == Density.Low) return; // a house in its garden
+            var wing = zone == ZoneKind.Office ? LargeLotWingDepth + 1 : LargeLotWingDepth;
+            int w = p.Width, d = p.Depth;
+            var dist = BuildingDepth(p);
+            for (var z = 0; z < d; z++)
+                for (var x = 0; x < w; x++)
+                    if (dist[z * w + x] > wing) p[x, z] = CellFunction.Courtyard;
+            for (var guard = 0; guard < w * d; guard++)
+            {
+                var split = false;
+                foreach (var g in LayoutGrid.Components(p, c => c == CellFunction.Courtyard))
+                {
+                    int minX = w, maxX = -1, minZ = d, maxZ = -1;
+                    foreach (var i in g)
+                    {
+                        int x = i % w, z = i / w;
+                        if (x < minX) minX = x; if (x > maxX) maxX = x;
+                        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+                    }
+                    int spanX = maxX - minX + 1, spanZ = maxZ - minZ + 1;
+                    if (spanX <= LargeLotMaxCourtyardSpan && spanZ <= LargeLotMaxCourtyardSpan) continue;
+                    var alongX = spanX >= spanZ;
+                    var mid = alongX ? minX + spanX / 2 : minZ + spanZ / 2;
+                    foreach (var i in g)
+                    {
+                        int x = i % w, z = i / w;
+                        if ((alongX ? x : z) == mid) p[x, z] = CellFunction.Building;
+                    }
+                    split = true;
+                    break;
+                }
+                if (!split) break;
+            }
+        }
+
+        /// <summary>Per cell: 0 for open cells, else the Chebyshev distance (in cells) from the cell to the nearest open
+        /// cell or the outside of the lot (a building cell on the lot edge is 1).</summary>
+        internal static int[] BuildingDepth(LotLayout p)
+        {
+            int w = p.Width, d = p.Depth, n = w * d;
+            var dist = new int[n];
+            var queue = new Queue<int>();
+            for (var z = 0; z < d; z++)
+                for (var x = 0; x < w; x++)
+                {
+                    var i = z * w + x;
+                    if (p[x, z] != CellFunction.Building) { dist[i] = 0; continue; }
+                    if (x == 0 || z == 0 || x == w - 1 || z == d - 1) { dist[i] = 1; queue.Enqueue(i); continue; }
+                    dist[i] = int.MaxValue;
+                }
+            // seed interior building cells next to open cells
+            for (var z = 0; z < d; z++)
+                for (var x = 0; x < w; x++)
+                {
+                    var i = z * w + x;
+                    if (dist[i] != int.MaxValue) continue;
+                    for (var dz = -1; dz <= 1 && dist[i] == int.MaxValue; dz++)
+                        for (var dx = -1; dx <= 1; dx++)
+                            if (p[x + dx, z + dz] != CellFunction.Building) { dist[i] = 1; queue.Enqueue(i); break; }
+                }
+            while (queue.Count > 0)
+            {
+                var i = queue.Dequeue();
+                int cx = i % w, cz = i / w;
+                for (var dz = -1; dz <= 1; dz++)
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = cx + dx, nz = cz + dz;
+                        if (!p.InBounds(nx, nz)) continue;
+                        var j = nz * w + nx;
+                        if (dist[j] <= dist[i] + 1) continue;
+                        dist[j] = dist[i] + 1;
+                        queue.Enqueue(j);
+                    }
+            }
+            return dist;
         }
 
         /// <summary>Low-density residential: a detached house at the front, garden around/behind, often a
@@ -113,8 +209,10 @@ namespace Architecte.Core.Layout
         {
             int w = p.Width, d = p.Depth;
             Fill(p, 0, 0, w, d, CellFunction.Garden);
-            int hw = w <= 2 ? w : r.Range(2, System.Math.Min(w, 4) + 1);
-            int hd = d == 1 ? 1 : d == 2 ? (r.Chance(0.3f) ? 2 : 1) : r.Range(System.Math.Max(1, d / 3), System.Math.Min(3, (d + 1) / 2) + 1);
+            // Lots beyond 8x6 get a bigger house (a villa) on the same rng calls; smaller lots are unchanged.
+            var large = LotLayout.IsLarge(w, d);
+            int hw = w <= 2 ? w : r.Range(2, System.Math.Min(w, large ? System.Math.Max(4, w / 2) : 4) + 1);
+            int hd = d == 1 ? 1 : d == 2 ? (r.Chance(0.3f) ? 2 : 1) : r.Range(System.Math.Max(1, d / 3), System.Math.Min(large ? 4 : 3, (d + 1) / 2) + 1);
             int x0 = r.Range(0, w - hw + 1);
             Fill(p, x0, 0, x0 + hw, hd, CellFunction.Building);
             if (hw < w && r.Chance(0.7f))

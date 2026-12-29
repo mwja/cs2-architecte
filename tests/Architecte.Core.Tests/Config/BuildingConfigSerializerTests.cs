@@ -175,9 +175,9 @@ namespace Architecte.Core.Tests.Config
             }
             Assert.Equal("", Errors(_ => { }));
             Assert.Contains("Id", Errors(c => c.Id = "bad id"));
-            Assert.Contains("Width", Errors(c => c.Width = 9));
+            Assert.Contains("Width", Errors(c => c.Width = 17));
             Assert.Contains("Width", Errors(c => c.Width = 0));
-            Assert.Contains("Depth", Errors(c => c.Depth = 7));
+            Assert.Contains("Depth", Errors(c => c.Depth = 13));
             Assert.Contains("cells", Errors(c => c.Cells = new CellFunction[5]));
             Assert.Contains("requires cells", Errors(c => c.Cells = null));
             Assert.Contains("Unknown cell", Errors(c => c.Cells![0] = (CellFunction)77));

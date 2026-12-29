@@ -25,7 +25,7 @@ namespace Architecte.Core.Layout
     /// axis-aligned rectangles that cover the set exactly. Used for building footprints.
     /// Algorithm (greedy, deterministic): repeatedly take the largest rectangle that fits entirely inside the
     /// still-uncovered cells. Ties go to the more square rectangle (larger min side), then the one nearest the
-    /// front (smaller Z), then the leftmost (smaller X), then the wider one. Lots are at most 8x6 cells, so
+    /// front (smaller Z), then the leftmost (smaller X), then the wider one. Lots are at most 16x12 cells, so
     /// brute force is cheap. Not always the theoretical minimum count, but it is close and stable.
     /// Output order = selection order (largest first).</summary>
     public static class RectangleDecomposer

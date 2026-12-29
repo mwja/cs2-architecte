@@ -4,7 +4,7 @@ import { Button, Panel, Scrollable, Tooltip } from "cs2/ui";
 import { useEffect, useState } from "react";
 import { deleteDesign, designs$, editDesign, editRequest$, newDesign, newRequest$, panelOpen$, ready$, saveDraft, setPanelOpen } from "bindings";
 import { BuildMode, BuildPhase, buildTool$, startNewBuilding, stopBuildTool } from "buildTool";
-import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, isService } from "domain";
+import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, isLargeLot, isService } from "domain";
 import { useT } from "l10n";
 import { NewBuildingTab, PlaceTab } from "./BuildInCity";
 import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
@@ -202,7 +202,7 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
           <Stepper label={t("Depth")} value={draft.Depth} min={MIN_DEPTH} max={MAX_DEPTH} suffix={t("Cells")} onChange={(dp) => resize(draft.Width, dp)} />
         </div>
         {draft.Id && <div className={styles.hint}>{t("Library.LotSizeHint")}</div>}
-        <div className={styles.editorRow}>
+        <div className={classNames(styles.editorRow, isLargeLot(draft.Width, draft.Depth) && styles.editorRowStacked)}>
           <div className={styles.editorLeft}>
             <GridPainter
               width={draft.Width}
