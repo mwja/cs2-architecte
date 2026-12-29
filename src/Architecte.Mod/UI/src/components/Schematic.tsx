@@ -1,6 +1,7 @@
 // Fixed-size schematic of the design (replaces the old 3D render): a front elevation of L1 / L3 / L5 (or L1 for
 // service buildings) and a top-down footprint of the top level on the resolved lot cells, road side at the bottom.
-// Plain absolutely positioned divs (no SVG, no grid) so Gameface draws it; the box never changes size.
+// Plain absolutely positioned divs (no SVG, no grid) so Gameface draws it. The box is one fixed width and height
+// ($schematicW x $schematicH in Architecte.module.scss) in every editor and lot size; the drawing scales inside it.
 import { Component, ReactNode } from "react";
 import { MassBoxDto, PreviewDto } from "domain";
 import { cellStyle } from "cells";

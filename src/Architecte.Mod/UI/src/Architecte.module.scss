@@ -3,6 +3,9 @@
 // (`{a}×{b} · {c}`) become separate items and stack one token per line in a column. Render each line as ONE
 // string (template literal); put differently styled parts in their own elements inside a row container.
 $cell: 40rem;
+// The editor's schematic drawing box (Schematic.tsx): one size everywhere.
+$schematicW: 280rem;
+$schematicH: 124rem;
 
 // Vertical space: the panel starts $panelTop below the screen top and stops $panelBottom above the bottom (the
 // game's toolbar and tool options box). Sizes use vh (the game sets html font-size in vh, so rem and vh scale
@@ -441,7 +444,7 @@ $cellMargin: 2rem;
 }
 .editorRight {
   flex: 1 1 auto;
-  min-width: 200rem;
+  min-width: $schematicW + 12rem; // the fixed schematic + .previewCard padding
 }
 .cellCompact {
   width: 32rem;
@@ -496,14 +499,22 @@ $cellMargin: 2rem;
   border-radius: 4rem;
   background-color: var(--sectionBackgroundColor, rgba(255, 255, 255, 0.04));
 }
-// Schematic drawing of the design (Schematic.tsx). Fixed height so the panel never jumps between lot sizes.
+// Schematic drawing of the design (Schematic.tsx). Fixed width AND height in every editor and lot size (side by
+// side with an 8-wide grid, beside a narrow one, stacked under a large lot): the drawing scales inside it.
 .schematic {
   position: relative;
   display: flex;
   flex-direction: row;
   align-items: flex-start;
-  height: 124rem;
-  max-width: 360rem;
+  flex: 0 0 auto;
+  align-self: center;
+  width: $schematicW;
+  min-width: $schematicW;
+  max-width: $schematicW;
+  height: $schematicH;
+  min-height: $schematicH;
+  max-height: $schematicH;
+  box-sizing: border-box;
   padding: 4rem;
   overflow: hidden;
   border-radius: 4rem;
@@ -511,7 +522,7 @@ $cellMargin: 2rem;
 }
 .schematicEmpty {
   flex: 1 1 auto;
-  height: 116rem;
+  height: $schematicH - 8rem;
   display: flex;
   align-items: center;
   justify-content: center;
