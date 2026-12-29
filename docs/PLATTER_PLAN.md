@@ -270,10 +270,24 @@ packs: up to 15 zones). Now (`Core/Placement/ZoneVariants.cs`, `DesignRegistrar.
 - grow-naturally: every base-game zone of the same type and density (`VariantPlan.BaseZoneNames`, minus prefabs with a
   `ContentPrerequisite`/`AssetPackItem`); never region packs, DLC or modded zones.
 - always: variants used by placed buildings (`ModsData/Architecte/variants.txt`, recorded on spawn, on save and on
-  load), and, for designs that existed when the index was created ("legacy", first run), every base variant while
-  `VariantIndex.CurrentLegacyGeneration` is unchanged.
+  load). Nothing else: no first-run window that keeps every base variant for existing designs (the mod isn't released;
+  the only older saves are our own). Older builds' `legacy=` lines are ignored and dropped on the next write.
 - safety net: a save whose building uses a variant that matches its design but isn't registered (placeholder) gets it
-  registered and recorded, and the player is asked to load the save again (`DesignMigrationSystem.RecordUsage`); no
-  rebuild, so level and residents stay. Variants whose zone no longer matches the design are rebuilt as before.
+  recorded and registered, and the player is asked to load the save again (`DesignMigrationSystem.RecordUsage`); no
+  rebuild, so level and residents stay. The next boot registers it before any save is read, so each city asks once.
+  Variants whose zone no longer matches the design are rebuilt as before.
+- one reload dialog per load (`Systems/ReloadPrompt`): designs added from the save, unregistered variants and plots of
+  unknown sizes are reported there and shown together ("Architecte: load this save again") after the post-load scan,
+  once the registrations and plot prefabs exist, so reloading right away binds everything.
 Find It hiding (`AssetBrowserVisibility`) is gone: level prefabs are titled "Name", "Name (L3)", and "Name (EU Commercial
 Low)" where several variants exist; plots "Architecte plot W×D"; decorative prop copies carry the vanilla prop's name.
+
+**Plot creation cost (2026-12-29).** Creating a plot prefab took ~160 ms (16 sizes at boot: 2.6 s), almost all of it
+`PrefabLocale.Refresh` calling `LocalizationManager.ReloadActiveLocale`: it re-reads every locale source of the game and
+all mods and fires `onActiveDictionaryChanged`, which re-renders the UI and rebuilds every road-name label and district
+name mesh (`AggregateMeshSystem`, `AreaBufferSystem`). That was the hitch on picking a new size, and the same call ran
+after every design registration (Build, library Save). Refresh now writes the changed keys straight into the en-US
+fallback dictionary and the active one (the UI translates through a synchronous `activeDictionary` lookup), which also
+fixes new names not showing in other languages. The mesh + geometry file of a plot take ~1 ms (44 vertices); the shared
+material (5 small textures, ~35 ms) is now made at boot. Plots stay on demand (only sizes in use exist, so Find It lists
+only those, all titled "Architecte plot W×D"); the log line "Plot prefab … created … in N ms" has the per-size time.
