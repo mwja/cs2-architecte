@@ -45,7 +45,9 @@ namespace Architecte.Mod.Systems.AutoTest
         public string RoadPrefab = "Small Road";
         /// <summary>Put the design rows on the zoned road (south side, facing the road) instead of bare land. Implies roads.</summary>
         public bool PlaceOnRoad;
-        /// <summary>With placeOnRoad: a short road along the back edge of the first placed lot (AutoTestSystem.RearRoad.cs).</summary>
+        /// <summary>With placeOnRoad: a short road along the back edge of the first placed lot (AutoTestSystem.RearRoad.cs).
+        /// Use it with rearRoadTool: a road made from a Permanent creation definition never attaches dead ends that
+        /// already exist (GenerateEdgesSystem matches them only against Temp copies, which the net tool makes).</summary>
         public bool RearRoad;
         /// <summary>With rearRoad: build that road together with the zoned road, BEFORE the rows are placed (the road
         /// sits 48 m behind the zoned road's south edge, over the first lot's width only).</summary>

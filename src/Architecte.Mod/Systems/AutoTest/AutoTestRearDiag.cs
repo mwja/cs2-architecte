@@ -17,6 +17,28 @@ namespace Architecte.Mod.Systems.AutoTest
     /// distance to its curve minus half its width, height difference, and whether its ConnectedNode buffer lists the node.</summary>
     internal static class AutoTestRearDiag
     {
+        /// <summary>Sub-net nodes of the building listed in a non-owned road edge's ConnectedNode buffer (attached).</summary>
+        public static int AttachedNodes(EntityManager em, Entity building)
+        {
+            if (!em.Exists(building) || !em.HasBuffer<Game.Net.SubNet>(building)) return 0;
+            var nodes = new HashSet<Entity>();
+            var nets = em.GetBuffer<Game.Net.SubNet>(building, true);
+            for (var i = 0; i < nets.Length; i++)
+            {
+                var n = nets[i].m_SubNet;
+                if (em.Exists(n) && !em.HasComponent<Deleted>(n) && em.HasComponent<Edge>(n)) { var e = em.GetComponentData<Edge>(n); nodes.Add(e.m_Start); nodes.Add(e.m_End); }
+            }
+            var found = new HashSet<Entity>();
+            using (var q = em.CreateEntityQuery(ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<ConnectedNode>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Owner>()))
+            using (var es = q.ToEntityArray(Allocator.Temp))
+                foreach (var e in es)
+                {
+                    var cn = em.GetBuffer<ConnectedNode>(e, true);
+                    for (var k = 0; k < cn.Length; k++) if (nodes.Contains(cn[k].m_Node)) found.Add(cn[k].m_Node);
+                }
+            return found.Count;
+        }
+
         public static string Describe(EntityManager em, Entity building)
         {
             var sb = new StringBuilder();
@@ -57,7 +79,19 @@ namespace Architecte.Mod.Systems.AutoTest
                     var listed = false;
                     var cn = em.GetBuffer<ConnectedNode>(r, true);
                     for (var k = 0; k < cn.Length; k++) listed |= cn[k].m_Node == node;
-                    sb.Append($" | road {r.Index} edgeDist={d - hw:0.0} dy={dy:0.0} listed={listed} (its ConnectedNodes={cn.Length})");
+                    var lanes = 0;
+                    if (listed && em.HasBuffer<Game.Net.SubLane>(r))
+                    {
+                        var rl = em.GetBuffer<Game.Net.SubLane>(r, true);
+                        for (var k = 0; k < rl.Length; k++)
+                        {
+                            var l = rl[k].m_SubLane;
+                            if (!em.HasComponent<Lane>(l) || em.HasComponent<Deleted>(l)) continue;
+                            var lane = em.GetComponentData<Lane>(l);
+                            if (lane.m_StartNode.GetOwnerIndex() == node.Index || lane.m_EndNode.GetOwnerIndex() == node.Index) lanes++;
+                        }
+                    }
+                    sb.Append($" | road {r.Index} edgeDist={d - hw:0.0} dy={dy:0.0} listed={listed}{(listed ? $" connectionLanes={lanes}" : "")} (its ConnectedNodes={cn.Length})");
                 }
             }
             return sb.ToString();

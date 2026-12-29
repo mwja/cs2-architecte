@@ -121,8 +121,16 @@ namespace Architecte.Mod.Systems.AutoTest
                 AfterVerify();
                 return;
             }
-            m_Result.Step("rearRoad", enabled > 0,
-                $"parking lanes re-enabled by the gate after the rear road: {enabled}; session totals disabled {SiteNetSystem.GateDisabledLanes} (before the road {m_RearDisabledBefore}), re-enabled {SiteNetSystem.GateEnabledLanes}");
+            // The rear copy passes when its driveway is attached to the rear road and its car park is a spawn location
+            // (re-enabled by the gate, or never disabled when the gate first ran after the road), while the copy without
+            // a road behind is gated (fewer parking spawn locations).
+            var with = AutoTestLanes.Count(EntityManager, m_RearBuilding);
+            var withAttached = AutoTestRearDiag.AttachedNodes(EntityManager, m_RearBuilding);
+            var others = m_Rows.SelectMany(r => r.Items).Where(i => i.Ours && i.Building != Entity.Null && i.Building != m_RearBuilding).Select(i => i.Building).ToList();
+            var otherSpawns = others.Count > 0 ? others.Max(o => AutoTestLanes.Count(EntityManager, o).ParkingSpawnLocations) : -1;
+            m_Result.Step("rearRoad", withAttached > 0 && with.ParkingSpawnLocations > otherSpawns && otherSpawns >= 0,
+                $"rear copy: {withAttached} driveway node(s) attached to a road, parking spawn locations {with.ParkingSpawnLocations} (copies without a road behind: {otherSpawns}); " +
+                $"gate re-enabled after the road {enabled}; session totals disabled {SiteNetSystem.GateDisabledLanes} (before the road {m_RearDisabledBefore}), re-enabled {SiteNetSystem.GateEnabledLanes}");
             m_RearDone = true;
             AfterVerify();
         }
