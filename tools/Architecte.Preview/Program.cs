@@ -87,6 +87,41 @@ if (args.Length >= 2 && args[0] == "--layout-maps")
     Console.WriteLine($"wrote {lines.Count} layouts to {Path.GetFullPath(dir)}");
     return;
 }
+// Floor ranges: Architecte.Preview --floors <outDir>
+//   one design per line-up rendered at several floor ranges (auto first): <outDir>/<design>_<min>-<max>.png (L1/L3/L5).
+if (args.Length >= 2 && args[0] == "--floors")
+{
+    var dir = args[1];
+    Directory.CreateDirectory(dir);
+    var gen = new BuildingGenerator();
+    var gopts = new GenerationOptions { AtlasTileSize = 128 };
+    var themes3 = new ProceduralTextureThemes();
+    var tex3 = new Dictionary<string, TextureSet>();
+    var designs = new (string name, string style, ZoneKind zone, Density den, int w, int d, ulong seed, (int, int)[] ranges)[]
+    {
+        ("res_med_vanilla_6x4", "vanilla", ZoneKind.Residential, Density.Medium, 6, 4, 21, new[] { (0, 0), (2, 4), (4, 10), (8, 15) }),
+        ("mixed_high_podium_8x6", "metro-podium", ZoneKind.MixedUse, Density.High, 8, 6, 7, new[] { (0, 0), (4, 8), (6, 20), (12, 40) }),
+        ("office_high_terrace_6x5", "metro-terrace", ZoneKind.Office, Density.High, 6, 5, 3, new[] { (0, 0), (3, 6), (8, 24) }),
+        ("res_high_courtyard_16x12", "vanilla", ZoneKind.Residential, Density.High, 16, 12, 5, new[] { (0, 0), (4, 6), (6, 14) }),
+        ("res_low_houses_4x3", "vanilla", ZoneKind.Residential, Density.Low, 4, 3, 9, new[] { (0, 0), (1, 1), (2, 5) }),
+    };
+    foreach (var (name, style, zone, den, w, d, seed, ranges) in designs)
+        foreach (var (mn, mx) in ranges)
+        {
+            var cfg = new BuildingConfig { Id = "floors", Width = w, Depth = d, Zone = zone, Density = den, StyleId = style, Seed = seed, MinFloors = mn, MaxFloors = mx };
+            Architecte.Core.Layout.ParkingModes.Set(cfg, Architecte.Core.Layout.ParkingModes.DefaultFor(zone, den));
+            var b = gen.Generate(cfg, gopts);
+            if (!tex3.TryGetValue(b.TextureThemeId, out var ts)) { ts = themes3.Generate(b.TextureThemeId, 128); tex3[b.TextureThemeId] = ts; }
+            var label = mn == 0 ? "auto" : $"{mn}-{mx}";
+            var geoms = b.Geometries.Values.ToList();
+            RenderRow(Path.Combine(dir, $"{name}_{label}.png"), geoms.Select(g => g.Lod0!).ToList(), ts.Albedo, w * 8f, d * 8f, 6f);
+            var per = string.Join(" · ", Enumerable.Range(1, 5).Select(l => $"L{l} {b.ForLevel(l).Floors}"));
+            var tris = string.Join("/", geoms.Select(g => g.Lod0!.TriangleCount));
+            Console.WriteLine($"{name,-26} {label,-6} {per}   height L5 {b.ForLevel(5).HeightMeters:0.0} m, hh/jobs L5 {b.Stats[4].Households}/{b.Stats[4].Jobs}, tris {tris}");
+        }
+    Console.WriteLine($"Output: {Path.GetFullPath(dir)}");
+    return;
+}
 var outDir = "preview-out";
 var writeObj = false;
 var closeup = false;

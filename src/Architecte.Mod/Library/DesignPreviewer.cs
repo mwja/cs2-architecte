@@ -34,6 +34,9 @@ namespace Architecte.Mod.Library
                 var gen = DesignRegistrar.Generator.Generate(cfg, DesignRegistrar.Options(cfg, zone, meshes: true, lods: false));
                 p.Cells = gen.Layout.ToArray().Select(c => (byte)c).ToArray();
                 p.ParkingSpots = gen.ParkingSpots;
+                p.FloorsMin = gen.TargetFloors[0];
+                p.FloorsMax = gen.TargetFloors[4];
+                p.FloorsCap = Architecte.Core.Generation.FloorRange.Cap(cfg.Zone, cfg.Density);
                 var per = new int[5];
                 for (var i = 0; i < 5; i++) per[i] = Architecte.Core.Layout.BasementParking.PerMarker(BasementParkingBuilder.SpaceMultiplierFor(zone, gen.Stats[i]));
                 var basement = Architecte.Core.Layout.BasementParking.Plan(cfg, gen.Layout, SiteLaneBuilder.Enabled ? gen.Site : Architecte.Core.Layout.SitePlan.Empty, gen.Stats, per);

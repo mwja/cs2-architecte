@@ -28,6 +28,7 @@ namespace Architecte.Core.Config
     ///   "cells": "1111/1441/1111",      // omitted when null
     ///   "geometryLevels": [1, 3, 5],
     ///   "styleOptions": { "podium": "true" },  // keys written sorted (ordinal) for stable output
+    ///   "minFloors": 3, "maxFloors": 8, // growables: floor range L1..L5; omitted when automatic (0/0)
     ///   "kind": "Service", "service": "Power", "serviceVariant": "solar", "template": "SolarPowerStation01"
     ///                                   // service designs only; growables omit all four (old files unchanged)
     /// }
@@ -77,6 +78,12 @@ namespace Architecte.Core.Config
                 foreach (var k in keys) so.Set(k, JsonValue.Of(c.StyleOptions[k] ?? ""));
             }
             o.Set("styleOptions", so);
+            // Floor range only when set: automatic designs keep the exact JSON (and share codes) older versions wrote.
+            if (c.MinFloors != 0 || c.MaxFloors != 0)
+            {
+                o.Set("minFloors", JsonValue.Of(c.MinFloors));
+                o.Set("maxFloors", JsonValue.Of(c.MaxFloors));
+            }
             // Service designs only: growable JSON stays byte-for-byte what older versions wrote.
             if (c.Kind == BuildingKind.Service)
             {
@@ -150,6 +157,8 @@ namespace Architecte.Core.Config
             c.Service = GetEnum(root, "service", c.Service);
             c.ServiceVariant = GetString(root, "serviceVariant", c.ServiceVariant);
             c.Template = GetString(root, "template", c.Template);
+            c.MinFloors = GetInt(root, "minFloors", 0);
+            c.MaxFloors = GetInt(root, "maxFloors", 0);
 
             var cells = root["cells"];
             if (cells != null && !cells.IsNull)
@@ -272,6 +281,8 @@ namespace Architecte.Core.Config
                     e.Add($"Unknown service type {c.Service}/{(string.IsNullOrEmpty(c.ServiceVariant) ? "default" : c.ServiceVariant)}");
                 if (c.Template != null && c.Template.Length > MaxNameLength) e.Add($"Template name must be at most {MaxNameLength} characters");
             }
+            var floors = Generation.FloorRange.Validate(c);
+            if (floors != null) e.Add(floors);
             if (c.LayoutMode == LayoutMode.Manual && c.Cells == null) e.Add("Manual layout requires cells");
             if (c.Cells != null && sizeOk)
             {

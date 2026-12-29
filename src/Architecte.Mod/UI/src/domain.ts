@@ -97,6 +97,9 @@ export interface DraftDto {
   Kind?: number;
   /** Service designs: core ServiceType id ("police", "fire", "clinic", "power-solar", "power-gas"), "" otherwise. */
   ServiceType?: string;
+  /** Growables: floors at L1 / L5 (core BuildingConfig.MinFloors / MaxFloors); 0 / 0 or absent = automatic. */
+  MinFloors?: number;
+  MaxFloors?: number;
 }
 
 export enum BuildingKind {
@@ -155,6 +158,10 @@ export interface PreviewDto {
   ServiceStats?: ServiceStatDto[];
   ServiceTemplate?: string;
   ServiceRatio?: number;
+  /** Floors at L1 / L5 the design gets (its range, or the automatic pick) and the editor's maximum (core FloorRange). */
+  FloorsMin?: number;
+  FloorsMax?: number;
+  FloorsCap?: number;
 }
 
 export interface DesignSummaryDto {

@@ -75,6 +75,10 @@ namespace Architecte.Core.Generation
         /// <summary>Solar panel rows added to LOD0 (solar service designs).</summary>
         public int SolarRows { get; internal set; }
 
+        /// <summary>Floors the style aimed for at levels 1..5 (index = level - 1): the design's floor range when set,
+        /// otherwise the automatic pick. [0] / [4] are what the editor shows as the automatic min / max.</summary>
+        public int[] TargetFloors { get; internal set; } = new int[5];
+
         /// <summary>The geometry used by a CS2 level 1..5.</summary>
         public GeneratedGeometry ForLevel(int level) => Geometries[Envelopes[level - 1].GeometryLevel];
     }
@@ -115,6 +119,7 @@ namespace Architecte.Core.Generation
             var layout = _layout.Generate(config, root.Fork(SaltLayout));
             var style = _styles.GetOrDefault(config.StyleId);
             var envelopes = LevelProgression.GetAllEnvelopes(config.Zone, config.Density, config.GeometryLevels);
+            if (service == null && FloorRange.IsSet(config)) FloorRange.Apply(envelopes, config.MinFloors, config.MaxFloors);
             var atlas = new StandardAtlasLayout(opts.AtlasTileSize);
 
             var geometries = new SortedDictionary<int, GeneratedGeometry>();
@@ -161,6 +166,7 @@ namespace Architecte.Core.Generation
                 Service = service,
                 FloorArea = UsableFloorArea(geometries[envelopes[0].GeometryLevel].Massing),
                 SolarRows = solarRows,
+                TargetFloors = TargetFloorsFor(config, envelopes, root.Fork(SaltMassing)),
             };
         }
 
@@ -179,6 +185,21 @@ namespace Architecte.Core.Generation
             var ignored = ParkingModes.IgnoredParkingIssue(config);
             if (ignored != null) issues.Add(ignored);
             return issues;
+        }
+
+        /// <summary>The floor count the built-in styles aim for at each level: the floor range when set, otherwise the
+        /// envelope pick with the styles' level-independent fraction (massing stream, Fork(2)).</summary>
+        private static int[] TargetFloorsFor(BuildingConfig config, LevelEnvelope[] envelopes, DeterministicRandom massingRng)
+        {
+            var frac = massingRng.Fork(2).NextFloat();
+            var r = new int[5];
+            for (var i = 0; i < 5; i++)
+            {
+                var f = StyleBase.ChooseFloors(envelopes[i], frac);
+                if (config.Zone == ZoneKind.Industrial && f > 3) f = 3;
+                r[i] = f;
+            }
+            return r;
         }
 
         private static float UsableFloorArea(BuildingMassing m)

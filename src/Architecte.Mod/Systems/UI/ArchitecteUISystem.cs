@@ -668,6 +668,8 @@ namespace Architecte.Mod.Systems.UI
                 BasementParking = Architecte.Core.Layout.ParkingModes.LevelsSetting(c, parking),
                 Kind = (int)c.Kind,
                 ServiceType = Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(c)?.Id ?? "",
+                MinFloors = c.MinFloors,
+                MaxFloors = c.MaxFloors,
             };
         }
 
@@ -748,6 +750,11 @@ namespace Architecte.Mod.Systems.UI
                 Architecte.Core.Generation.BuildingProfile.SetServiceType(c, null);
                 c.Zone = Enum.IsDefined(typeof(ZoneKind), (byte)Clamp(dto.Zone, 0, 255)) ? (ZoneKind)dto.Zone : ZoneKind.Residential;
             }
+
+            // Floor range (growables; 0 / 0 = automatic), fitted to the final zone/density (a density change can lower the cap).
+            c.MinFloors = c.IsService ? 0 : System.Math.Max(0, dto.MinFloors);
+            c.MaxFloors = c.IsService ? 0 : System.Math.Max(0, dto.MaxFloors);
+            Architecte.Core.Generation.FloorRange.Clamp(c);
             return c;
         }
 
@@ -778,6 +785,9 @@ namespace Architecte.Mod.Systems.UI
                 ServiceStats = (p.ServiceStats ?? new List<KeyValuePair<string, string>>()).Select(kv => new ServiceStatDto { Key = kv.Key, Text = kv.Value }).ToArray(),
                 ServiceTemplate = p.ServiceTemplate ?? "",
                 ServiceRatio = p.ServiceRatio,
+                FloorsMin = p.FloorsMin,
+                FloorsMax = p.FloorsMax,
+                FloorsCap = p.FloorsCap,
             };
         }
 

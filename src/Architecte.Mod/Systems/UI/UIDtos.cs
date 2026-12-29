@@ -32,6 +32,9 @@ namespace Architecte.Mod.Systems.UI
         public int Kind { get; set; } = -1;
         /// <summary>Service designs: core ServiceType id ("police", "fire", "clinic", "power-solar", "power-gas"); "" otherwise.</summary>
         public string ServiceType { get; set; } = "";
+        /// <summary>Growables: floors at L1 / L5 (core BuildingConfig.MinFloors/MaxFloors); 0 / 0 = automatic.</summary>
+        public int MinFloors { get; set; }
+        public int MaxFloors { get; set; }
     }
 
     /// <summary>One line of a service design's stats (Key = localization suffix "Service.Stat.{Key}").</summary>
@@ -82,6 +85,10 @@ namespace Architecte.Mod.Systems.UI
         /// <summary>Service designs: vanilla template name and the scale ratio applied to it.</summary>
         public string ServiceTemplate { get; set; } = "";
         public float ServiceRatio { get; set; }
+        /// <summary>Floors the design gets at L1 / L5 (its range, or the automatic pick) and the editor's maximum.</summary>
+        public int FloorsMin { get; set; }
+        public int FloorsMax { get; set; }
+        public int FloorsCap { get; set; }
     }
 
     public sealed class DesignSummaryDto

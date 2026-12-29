@@ -21,6 +21,9 @@ namespace Architecte.Core.Generation
         public float Coverage { get; set; } = 1f;
         public bool AllowTower { get; set; }
         public bool AllowPodium { get; set; }
+        /// <summary>The floors come from the design's own floor range (<see cref="FloorRange"/>): MinFloors == MaxFloors
+        /// and styles should build exactly that many (e.g. no stub cap above a podium).</summary>
+        public bool FloorsPinned { get; set; }
     }
 
     /// <summary>Fills Empty cells of a lot (auto layout). Must be deterministic for a given rng state.</summary>
