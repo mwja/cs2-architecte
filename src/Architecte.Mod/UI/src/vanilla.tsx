@@ -53,6 +53,9 @@ const registryIndex = {
   mouseToolOptionsTheme: ["game-ui/game/components/tool-options/mouse-tool-options/mouse-tool-options.module.scss", "classes"],
   toolOptionsPanelTheme: ["game-ui/game/components/tool-options/tool-options-panel.module.scss", "classes"],
   FOCUS_DISABLED: ["game-ui/common/focus/focus-key.ts", "FOCUS_DISABLED"],
+  // The dropdown theme of the in-game panels (selected-info-panel vehicle selector uses it). Without a theme the
+  // cs2/ui Dropdown falls back to common/input/dropdown/themes/default.module.scss, which looks out of place.
+  gameDropdownTheme: ["game-ui/game/themes/game-dropdown.module.scss", "classes"],
 } as const;
 
 type Key = keyof typeof registryIndex;
@@ -98,6 +101,9 @@ export const Vanilla = {
   },
   get toolOptionsPanelTheme(): Record<string, string> | undefined {
     return resolve("toolOptionsPanelTheme");
+  },
+  get gameDropdownTheme(): Record<string, string> | undefined {
+    return resolve("gameDropdownTheme");
   },
   get FOCUS_DISABLED(): unknown {
     return resolve("FOCUS_DISABLED");
