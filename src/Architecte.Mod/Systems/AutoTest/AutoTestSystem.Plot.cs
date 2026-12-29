@@ -388,9 +388,8 @@ namespace Architecte.Mod.Systems.AutoTest
                     NextPlotStage(2);
                     return;
                 }
-                case 2: // registration → (test-only) protection tag → spawn on the plot
+                case 2: // registration → spawn on the plot
                 {
-                    TagPlotDesignForTest(m_PlotOrder.ConfigId);
                     if (m_PlotOrder.Problem != null) { m_Result.Step("plot.built", false, "order failed: " + m_PlotOrder.Problem); PlotFinish(); return; }
                     if (m_PlotBuilding == Entity.Null) m_PlotBuilding = FindDesignBuilding(m_PlotOrder.ConfigId, m_PlotPlaced.m_Position, 0.5f);
                     if (m_PlotBuilding == Entity.Null)
@@ -405,7 +404,8 @@ namespace Architecte.Mod.Systems.AutoTest
                     var plotsLeft = LivePlots().Count;
                     var prefab = EntityManager.GetComponentData<PrefabRef>(m_PlotBuilding).m_Prefab;
                     var tag = EntityManager.HasComponent<PlaceableZonedBuildingData>(prefab);
-                    m_Result.Step("plot.built", dist < 0.01f && rotDot > 0.99999f && plotGone && plotsLeft == 0,
+                    // The protected-design tag (P0) keeps a building that stands on no zone cells of its zone from being condemned.
+                    m_Result.Step("plot.built", dist < 0.01f && rotDot > 0.99999f && plotGone && plotsLeft == 0 && tag,
                         $"'{PrefabName(m_PlotBuilding)}' {m_PlotBuilding.Index}:{m_PlotBuilding.Version} {dist:0.0000} m from the plot, rotation dot {rotDot:0.000000}; plot entity gone={plotGone}; plots left {plotsLeft}; " +
                         $"PlaceableZonedBuildingData={tag}; underConstruction={EntityManager.HasComponent<UnderConstruction>(m_PlotBuilding)} after {m_PlotStageFrames} frames");
                     if (EntityManager.HasComponent<UnderConstruction>(m_PlotBuilding))
@@ -481,21 +481,6 @@ namespace Architecte.Mod.Systems.AutoTest
             var renters = EntityManager.HasBuffer<Renter>(m_PlotBuilding) ? EntityManager.GetBuffer<Renter>(m_PlotBuilding, true).Length : 0;
             return $"'{PrefabName(m_PlotBuilding)}' renters={renters} roadEdge={(b.m_RoadEdge != Entity.Null)} condemned={EntityManager.HasComponent<Condemned>(m_PlotBuilding)} " +
                    $"underConstruction={EntityManager.HasComponent<UnderConstruction>(m_PlotBuilding)} abandoned={EntityManager.HasComponent<Abandoned>(m_PlotBuilding)}";
-        }
-
-        /// <summary>TEST ONLY, until the "protected design" branch (P0: ArchitecteProtectedGrowable on every level
-        /// prefab) is merged: give the design's registered prefabs the vanilla plopped-growable tag at runtime, so
-        /// ZoneCheckSystem doesn't condemn a building that doesn't stand on zone cells of its zone.</summary>
-        private void TagPlotDesignForTest(string configId)
-        {
-            foreach (var v in PrefabRegistry.ForConfig(configId))
-                for (var level = 1; level <= 5; level++)
-                {
-                    var e = PrefabRegistry.GetLevelEntity(m_PrefabSystem, v, level);
-                    if (e == Entity.Null || !EntityManager.HasComponent<BuildingData>(e) || EntityManager.HasComponent<PlaceableZonedBuildingData>(e)) continue;
-                    EntityManager.AddComponent<PlaceableZonedBuildingData>(e);
-                    AutoTestResult.Info($"plot: TEST-ONLY PlaceableZonedBuildingData added to '{m_PrefabSystem.GetPrefabName(e)}' (P0 not merged here)");
-                }
         }
 
         private Entity FindDesignBuilding(string configId, float3 pos, float radius)
