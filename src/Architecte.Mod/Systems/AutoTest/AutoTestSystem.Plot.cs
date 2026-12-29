@@ -194,8 +194,18 @@ namespace Architecte.Mod.Systems.AutoTest
                     var depthOff = math.dot(delta, fwd);
                     var sideOff = math.dot(delta, right);
                     var facing = math.dot(math.rotate(tt.m_Rotation, new float3(0, 0, 1)), fwd);
-                    m_Result.Step("plot.snap", math.abs(depthOff) < 1.0f && facing > 0.999f && !error,
-                        $"{w}x{d} plot; cursor 3.0 m deeper / 1.5 m sideways of the lot centre (full depth); preview at depth offset {depthOff:0.00} m, side offset {sideOff:0.00} m, facing the road dot={facing:0.0000}, Error={error}");
+                    // Snapped to the road side: the preview's front edge runs along the nearest road (parallel to its
+                    // tangent, within the road's half width + a margin), whatever the zone block under the cursor did.
+                    var pf = math.rotate(tt.m_Rotation, new float3(0, 0, 1));
+                    var pr = math.rotate(tt.m_Rotation, new float3(1, 0, 0));
+                    var front = tt.m_Position + pf * (d * 4f);
+                    var bestI = -1; var bestD = float.MaxValue;
+                    for (var i = 0; i < m_RoadPoints.Count; i++) { var dd = math.distance(m_RoadPoints[i].xz, front.xz); if (dd < bestD) { bestD = dd; bestI = i; } }
+                    var along = bestI >= 0 ? math.abs(math.dot(pr.xz, math.normalizesafe(m_RoadTangents[bestI].xz))) : 0f;
+                    var cursorMove = math.distance(tt.m_Position.xz, m_PlotAim.xz);
+                    m_Result.Step("plot.snap", bestD < 14f && along > 0.995f && !error && cursorMove > 0.5f,
+                        $"{w}x{d} plot; cursor 3.0 m deeper / 1.5 m sideways of the zone-lot centre; preview front centre {bestD:0.00} m from the nearest road centreline, parallel to it dot={along:0.0000}, moved {cursorMove:0.00} m from the cursor point by snapping; " +
+                        $"vs the zone lot: depth offset {depthOff:0.00} m, side offset {sideOff:0.00} m, facing dot={facing:0.0000}; Error={error}");
                     NextPlotStage(8);
                     return;
                 }
@@ -585,19 +595,25 @@ namespace Architecte.Mod.Systems.AutoTest
         }
 
         private List<float3> m_RoadPoints;
+        private List<float3> m_RoadTangents;
         private List<(float3 pos, int2 lot, string name)> m_Solid;
 
         /// <summary>Sample points of every road (not building sub-nets) and every non-growable top-level building.</summary>
         private void BuildObstacles()
         {
             m_RoadPoints = new List<float3>();
+            m_RoadTangents = new List<float3>();
             m_Solid = new List<(float3, int2, string)>();
             using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<Curve>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
             using (var curves = q.ToComponentDataArray<Curve>(Allocator.Temp))
                 foreach (var c in curves)
                 {
                     var n = math.clamp((int)(c.m_Length / 4f), 2, 64);
-                    for (var i = 0; i <= n; i++) m_RoadPoints.Add(MathUtils.Position(c.m_Bezier, i / (float)n));
+                    for (var i = 0; i <= n; i++)
+                    {
+                        m_RoadPoints.Add(MathUtils.Position(c.m_Bezier, i / (float)n));
+                        m_RoadTangents.Add(math.normalizesafe(MathUtils.Tangent(c.m_Bezier, i / (float)n)));
+                    }
                 }
             using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() } }))
             using (var refs = q.ToComponentDataArray<PrefabRef>(Allocator.Temp))

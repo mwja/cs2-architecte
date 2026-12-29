@@ -162,7 +162,13 @@ namespace Architecte.Mod.Systems.Plots
         {
             _request = default;
             _suppressReturn = true;
-            if (_toolSystem.activeTool == _picker || IsPlacingPlots(out _)) _toolSystem.activeTool = _defaultTool;
+            if (_toolSystem.activeTool == _picker || IsPlacingPlots(out _))
+            {
+                // As Escape in a vanilla menu: clear the toolbar selection (closes the Zones menu) and the tool.
+                var toolbar = World.GetExistingSystemManaged<Game.UI.InGame.ToolbarUISystem>();
+                if (toolbar != null) toolbar.ClearAssetSelection();
+                if (_toolSystem.activeTool != _defaultTool) _toolSystem.activeTool = _defaultTool;
+            }
             Publish();
         }
 
