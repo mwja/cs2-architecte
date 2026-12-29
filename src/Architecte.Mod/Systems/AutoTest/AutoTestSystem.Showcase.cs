@@ -210,8 +210,9 @@ namespace Architecte.Mod.Systems.AutoTest
                     {
                         var ts = World.GetOrCreateSystemManaged<ToolSystem>();
                         ts.selected = Entity.Null;
-                        var cfg = DesignLibrary.Instance?.Get(it.ConfigId);
-                        if (cfg != null) World.GetOrCreateSystemManaged<ArchitecteUISystem>().OpenDraftEditor(cfg);
+                        // What the info panel's "Edit design" does: Library → Edit on the saved design.
+                        var opened = World.GetOrCreateSystemManaged<ArchitecteUISystem>().OpenDesignEditor(it.ConfigId);
+                        AutoTestResult.Info($"showcase: editor opened on {it.ConfigId} via the Edit design path: {opened}");
                         return;
                     }
                     var t = EntityManager.GetComponentData<Transform>(it.Building);
@@ -241,6 +242,7 @@ namespace Architecte.Mod.Systems.AutoTest
         /// shots. Report which entities carry it, then clear it for the pictures.</summary>
         private void ReportHighlights()
         {
+            // BatchInstanceSystem outlines objects with Error / Warning / Override (ValidationSystem) or Highlighted.
             var parts = new List<string>();
             var total = 0;
             foreach (var it in m_Show)
@@ -248,20 +250,28 @@ namespace Architecte.Mod.Systems.AutoTest
                 var list = new List<Entity> { it.Building };
                 if (EntityManager.HasBuffer<Game.Objects.SubObject>(it.Building))
                     foreach (var so in EntityManager.GetBuffer<Game.Objects.SubObject>(it.Building, true)) list.Add(so.m_SubObject);
-                var n = 0; var onBuilding = EntityManager.HasComponent<Highlighted>(it.Building);
+                var found = new Dictionary<string, int>();
                 foreach (var e in list)
-                    if (EntityManager.Exists(e) && EntityManager.HasComponent<Highlighted>(e))
+                {
+                    if (!EntityManager.Exists(e)) continue;
+                    var hit = false;
+                    void Check<T>(string n) where T : unmanaged, IComponentData
                     {
-                        n++;
-                        EntityManager.RemoveComponent<Highlighted>(e);
-                        if (!EntityManager.HasComponent<BatchesUpdated>(e)) EntityManager.AddComponent<BatchesUpdated>(e);
+                        if (!EntityManager.HasComponent<T>(e)) return;
+                        var key = (e == it.Building ? "building:" : "sub:") + n;
+                        found[key] = found.TryGetValue(key, out var c) ? c + 1 : 1;
+                        EntityManager.RemoveComponent<T>(e);
+                        hit = true;
                     }
-                total += n;
-                parts.Add($"{it.Spec}: building={onBuilding} entities={n}/{list.Count}");
+                    Check<Highlighted>("Highlighted"); Check<Error>("Error"); Check<Warning>("Warning"); Check<Override>("Override");
+                    if (hit) { total++; if (!EntityManager.HasComponent<BatchesUpdated>(e)) EntityManager.AddComponent<BatchesUpdated>(e); }
+                }
+                parts.Add($"{it.Spec}: " + (found.Count == 0 ? "none" : string.Join(", ", found.Select(kv => $"{kv.Key} x{kv.Value}"))));
             }
-            var all = 0;
-            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Highlighted>())) all = q.CalculateEntityCount();
-            m_Result.Step("show.highlighted", true, $"Game.Tools.Highlighted removed from {total} entit(ies) of the showcase buildings; {all} other highlighted entit(ies) in the city: " + string.Join("; ", parts));
+            int err, warn;
+            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Error>())) err = q.CalculateEntityCount();
+            using (var q = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Warning>())) warn = q.CalculateEntityCount();
+            m_Result.Step("show.outlineMarkers", true, $"outline markers (Highlighted/Error/Warning/Override) removed from {total} entit(ies) of the showcase buildings for the shots; left in the city: Error {err}, Warning {warn}. " + string.Join("; ", parts));
         }
 
         private int m_PopupsCleared;
@@ -412,6 +422,8 @@ namespace Architecte.Mod.Systems.AutoTest
             // Best chain: start lots on block fronts; extend along the road with the following items, right then left.
             List<Transform> best = null;
             var tried = 0;
+            var chainWhy = new Dictionary<string, int>();
+            void Why(string w) { var k = w.StartsWith("non-growable") ? "non-growable" : w.StartsWith("front not on a road") ? "front not on a road" : w; chainWhy[k] = chainWhy.TryGetValue(k, out var c) ? c + 1 : 1; }
             var first = m_Show[0];
             foreach (var (e, _) in blocks)
             {
@@ -436,13 +448,14 @@ namespace Architecte.Mod.Systems.AutoTest
                         if (rightOpen)
                         {
                             var t = NextAlong(rightEnd, rw, rd, it.W, it.D, 1, gap);
-                            if (ShowSiteOk(t, it.W, it.D, taken, out _)) { chain.Add(t); taken.Add((t, it.W, it.D)); rightEnd = t; rw = it.W; rd = it.D; placed = true; }
-                            else rightOpen = false;
+                            if (ShowSiteOk(t, it.W, it.D, taken, out var wr)) { chain.Add(t); taken.Add((t, it.W, it.D)); rightEnd = t; rw = it.W; rd = it.D; placed = true; }
+                            else { rightOpen = false; Why(wr); }
                         }
                         if (!placed)
                         {
                             var t = NextAlong(leftEnd, lw, ld, it.W, it.D, -1, gap);
-                            if (ShowSiteOk(t, it.W, it.D, taken, out _)) { chain.Add(t); taken.Add((t, it.W, it.D)); leftEnd = t; lw = it.W; ld = it.D; placed = true; }
+                            if (ShowSiteOk(t, it.W, it.D, taken, out var wl)) { chain.Add(t); taken.Add((t, it.W, it.D)); leftEnd = t; lw = it.W; ld = it.D; placed = true; }
+                            else Why(wl);
                         }
                         if (!placed) break;
                     }
@@ -474,7 +487,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 if (!found) AutoTestResult.Info($"showcase: no site for {it.Spec}; dropped");
             }
             m_Show.RemoveAll(i => i.Site.m_Rotation.value.Equals(float4.zero));
-            m_Result.Step("show.sites", m_Show.Count > 0, $"{best.Count} lot(s) side by side along one road, {m_Show.Count - best.Count} elsewhere: " + string.Join("; ", m_Show.Select(i => $"{i.Spec} {i.W}x{i.D} at ({i.Site.m_Position.x:0},{i.Site.m_Position.z:0}){(i.Chained ? " [street]" : "")}")));
+            m_Result.Step("show.sites", m_Show.Count > 0, $"{best.Count} lot(s) side by side along one road, {m_Show.Count - best.Count} elsewhere: " + string.Join("; ", m_Show.Select(i => $"{i.Spec} {i.W}x{i.D} at ({i.Site.m_Position.x:0},{i.Site.m_Position.z:0}){(i.Chained ? " [street]" : "")}")) + $" | chain stops: {string.Join(", ", chainWhy.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} x{kv.Value}"))}");
             return m_Show.Count > 0;
         }
 
@@ -484,6 +497,7 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "showShots";
             var street = m_Show.Where(i => i.Chained).ToList();
+            if (street.Count < 2 && m_Show.Count >= 2) QueueClusterShots();
             if (street.Count >= 2)
             {
                 // The line-up from across the road: centre of the fronts, the long side in view.
@@ -527,6 +541,35 @@ namespace Architecte.Mod.Systems.AutoTest
                 StillShot(label + "_courtyard", t.m_Position, 0f, yaw - 20f, 58f, dist * 1.05f);    // the court from above
             }
             AutoTestResult.Info($"showcase: queued {m_Shots.Count} shot(s)");
+        }
+
+        /// <summary>No street line-up: the closest group of three (or two) showcase buildings framed together.</summary>
+        private void QueueClusterShots()
+        {
+            var n = Math.Min(3, m_Show.Count);
+            List<ShowItem> bestSet = null; var bestR = float.MaxValue;
+            foreach (var a in m_Show)
+            {
+                var set = m_Show.OrderBy(o => math.distance(o.Site.m_Position.xz, a.Site.m_Position.xz)).Take(n).ToList();
+                var c = set.Aggregate(float3.zero, (acc, o) => acc + o.Site.m_Position) / set.Count;
+                var r = set.Max(o => math.distance(o.Site.m_Position.xz, c.xz));
+                if (r < bestR) { bestR = r; bestSet = set; }
+            }
+            var centre = bestSet.Aggregate(float3.zero, (acc, o) => acc + o.Site.m_Position) / bestSet.Count;
+            var maxH = bestSet.Max(o => Height(o.Building));
+            var fwd = math.rotate(bestSet[0].Site.m_Rotation, new float3(0, 0, 1));
+            var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z));
+            var dist = bestR * 1.6f + 140f;
+            foreach (var (tag, hour) in new (string, float?)[] { ("day", m_Options.TimeOfDay), ("dusk", m_Options.ShowcaseDuskHour), ("night", m_Options.NightHour) })
+            {
+                if (tag != "day" && !hour.HasValue) continue;
+                var k = m_Shots.Count;
+                StillShot($"show_cluster_{tag}", centre, maxH * 0.3f, yaw - 30f, 24f, dist);
+                foreach (var s in m_Shots.Skip(k)) s.Hour = hour;
+            }
+            StillShot("show_cluster_aerial", centre, 0f, yaw + 35f, 48f, dist * 1.1f);
+            StillShot("show_cluster_low", centre, maxH * 0.4f, yaw + 150f, 12f, dist * 0.8f);
+            AutoTestResult.Info($"showcase: cluster of {bestSet.Count}: {string.Join(", ", bestSet.Select(o => o.Spec))}, radius {bestR:0} m");
         }
 
         private float Height(Entity building)
