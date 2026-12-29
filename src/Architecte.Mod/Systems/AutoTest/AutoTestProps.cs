@@ -22,7 +22,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 if (prefabs.TryGetPrefab<BuildingPrefab>(prefabEntity, out var bp) && bp != null && bp.TryGet<ObjectSubObjects>(out var so) && so.m_SubObjects != null)
                     expected = so.m_SubObjects.Length;
                 var byKind = new Dictionary<string, int>();
-                var live = 0;
+                int live = 0, deco = 0, spawn = 0, spawnConnected = 0;
                 if (em.HasBuffer<Game.Objects.SubObject>(building))
                 {
                     var subs = em.GetBuffer<Game.Objects.SubObject>(building, true);
@@ -35,6 +35,12 @@ namespace Architecte.Mod.Systems.AutoTest
                         var key = PropCatalog.TryKindOf(name, out var kind) ? kind.ToString() : name;
                         byKind.TryGetValue(key, out var n);
                         byKind[key] = n + 1;
+                        if (name.StartsWith(PropCatalog.DecoPrefix, System.StringComparison.Ordinal)) deco++;
+                        if (em.HasComponent<Game.Objects.SpawnLocation>(e))
+                        {
+                            spawn++;
+                            if (em.GetComponentData<Game.Objects.SpawnLocation>(e).m_ConnectedLane1 != Entity.Null) spawnConnected++;
+                        }
                     }
                 }
                 var uc = em.HasComponent<Game.Objects.UnderConstruction>(building) ? " (under construction: props and hedges appear when it completes)" : "";
@@ -55,10 +61,30 @@ namespace Architecte.Mod.Systems.AutoTest
                         lanesByPrefab[name] = n + 1;
                     }
                 }
-                return $"props: live={live} expected={expected}{uc}" + (byKind.Count > 0 ? " [" + string.Join(", ", byKind.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + "]" : "")
+                return $"props: live={live} expected={expected} deco={deco} pedSpawn={spawn} (connected {spawnConnected}) pedAccessIcons={PedestrianAccessIcons(em, building)}{uc}" + (byKind.Count > 0 ? " [" + string.Join(", ", byKind.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + "]" : "")
                     + $" | subLanes: live={liveLanes} prefabLanes={expectedLanes}" + (lanesByPrefab.Count > 0 ? " [" + string.Join(", ", lanesByPrefab.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + "]" : "");
             }
             catch (System.Exception e) { return "props: error " + e.Message; }
+        }
+
+        /// <summary>The building's vanilla "no pedestrian access" icons (ConnectionWarningSystem puts them on the
+        /// building, targeting the unconnected sub-object). Expected 0. -1 = config not found.</summary>
+        public static int PedestrianAccessIcons(EntityManager em, Entity building)
+        {
+            using (var q = em.CreateEntityQuery(ComponentType.ReadOnly<TrafficConfigurationData>()))
+            {
+                if (q.CalculateEntityCount() == 0) return -1;
+                var icon = q.GetSingleton<TrafficConfigurationData>().m_PedestrianConnectionNotification;
+                if (!em.HasBuffer<Game.Notifications.IconElement>(building)) return 0;
+                var icons = em.GetBuffer<Game.Notifications.IconElement>(building, true);
+                var n = 0;
+                for (var i = 0; i < icons.Length; i++)
+                {
+                    var e = icons[i].m_Icon;
+                    if (em.Exists(e) && !em.HasComponent<Deleted>(e) && em.HasComponent<PrefabRef>(e) && em.GetComponentData<PrefabRef>(e).m_Prefab == icon) n++;
+                }
+                return n;
+            }
         }
     }
 }

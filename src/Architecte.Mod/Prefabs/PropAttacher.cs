@@ -24,7 +24,10 @@ namespace Architecte.Mod.Prefabs
     ///
     /// Space: core lot space -> building-local via <see cref="BuildingSpace"/> (180° about Y), so yaw + 180°.
     /// Ground props: parent mesh -1 (follow the terrain, y = 0). Roof / facade props: parent mesh 0 (our single
-    /// building mesh) at their height.</summary>
+    /// building mesh) at their height.
+    ///
+    /// Activity props (benches, swings, playground sets, picnic tables) are pedestrian spawn locations; those
+    /// out of the sidewalk's reach use their decorative copy (<see cref="PropAccess"/>, <see cref="PropCatalog.Decorative"/>).</summary>
     public static class PropAttacher
     {
         /// <summary>The design's plan, or null when props are off (setting, catalog not read, or the design's
@@ -51,6 +54,9 @@ namespace Architecte.Mod.Prefabs
                     if (skipped != null) { skipped.TryGetValue(p.Kind, out var n); skipped[p.Kind] = n + 1; }
                     continue;
                 }
+                // Benches, swings ... deep in the lot can't reach a sidewalk: decorative copy, else the game shows
+                // its "no pedestrian access" icon on them (PropAccess / PropCatalog.Decorative).
+                if (!PropAccess.ReachableFromStreet(p)) prefab = PropCatalog.Decorative(prefab);
                 var g = space.Point(p.Position);
                 var ground = p.Anchor == PropAnchor.Ground;
                 list.Add(new ObjectSubObjectInfo

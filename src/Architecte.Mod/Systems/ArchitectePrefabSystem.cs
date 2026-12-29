@@ -156,7 +156,9 @@ namespace Architecte.Mod.Systems
             try { ParkingMarkerCatalog.Read(EntityManager, m_PrefabSystem); }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading parking marker prefabs failed; no basement parking"); }
             PropCatalog.Enabled = Mod.Settings == null || Mod.Settings.GenerateProps;
-            try { if (PropCatalog.Enabled) PropCatalog.Read(EntityManager, m_PrefabSystem); else Mod.Log.Info("[Architecte] Props off in settings"); }
+            // Read even with props off: it also registers the decorative prop copies (Architecte_Deco_*), which
+            // saves made with props on reference from their buildings' sub-objects. Plan() still checks Enabled.
+            try { PropCatalog.Read(EntityManager, m_PrefabSystem); if (!PropCatalog.Enabled) Mod.Log.Info("[Architecte] Props off in settings (catalog read only for the decorative prop prefabs)"); }
             catch (Exception e) { PropCatalog.Enabled = false; Mod.Log.Warn(e, "[Architecte] Reading prop prefabs failed; props disabled"); }
             try { if (PropCatalog.Enabled) BoundaryCatalog.Read(EntityManager, m_PrefabSystem); }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading hedge/fence lane prefabs failed; no boundary lanes"); }
