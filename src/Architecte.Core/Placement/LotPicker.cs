@@ -129,10 +129,6 @@ namespace Architecte.Core.Placement
             return (a - w + 1, w);
         }
 
-        /// <summary>Cell index for an offset in metres measured from the centre of cell 0 along one block axis
-        /// (8 m cells; negative = before cell 0, e.g. over the road for the depth axis).</summary>
-        public static int CellFromOffset(float metres) => (int)System.Math.Floor(metres / 8f + 0.5f);
-
         /// <summary>Drag depth: the anchor row is where the press landed, <paramref name="currentRow"/> the cursor's
         /// row (from the road, may be negative over the road or past the block). Depth only follows the cursor once
         /// it has left the press row (<paramref name="engaged"/> latches), so a drag straight along the road keeps

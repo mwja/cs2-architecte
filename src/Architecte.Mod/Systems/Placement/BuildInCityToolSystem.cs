@@ -339,16 +339,9 @@ namespace Architecte.Mod.Systems.Placement
         }
 
         /// <summary>The cell of <paramref name="block"/> a world position falls in, unclamped (may be outside the
-        /// block: negative y = over the road). Axes come from the block's own cell centres (ZoneUtils), so they match
-        /// the raycast's cell indices and LotGrid.</summary>
-        public static int2 CellAt(Block block, float3 position)
-        {
-            var c00 = ZoneUtils.GetCellPosition(block, new int2(0, 0)).xz;
-            var ax = math.normalizesafe(ZoneUtils.GetCellPosition(block, new int2(1, 0)).xz - c00);
-            var ay = math.normalizesafe(ZoneUtils.GetCellPosition(block, new int2(0, 1)).xz - c00);
-            var d = position.xz - c00;
-            return new int2(LotPicker.CellFromOffset(math.dot(d, ax)), LotPicker.CellFromOffset(math.dot(d, ay)));
-        }
+        /// block: negative y = over the road, y ≥ depth = behind it). Vanilla's own ZoneUtils.GetCellIndex, the one the
+        /// zone raycast (FindZoneBlockJob) uses on the terrain hit, so it matches the raycast's cell indices and LotGrid.</summary>
+        public static int2 CellAt(Block block, float3 position) => ZoneUtils.GetCellIndex(block, position.xz);
 
         /// <summary>The drag's lot on the anchor block for a cursor position: <see cref="LotPicker.DragRect"/> on the
         /// projected cell (public for the AutoTest harness, which checks the projection on real blocks).</summary>

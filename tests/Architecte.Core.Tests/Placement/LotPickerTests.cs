@@ -39,17 +39,6 @@ namespace Architecte.Core.Tests.Placement
         }
 
         [Fact]
-        public void CellFromOffset_RoundsToNearestCellCentre()
-        {
-            Assert.Equal(0, LotPicker.CellFromOffset(0f));
-            Assert.Equal(0, LotPicker.CellFromOffset(3.9f));
-            Assert.Equal(1, LotPicker.CellFromOffset(4.1f));
-            Assert.Equal(2, LotPicker.CellFromOffset(16f));
-            Assert.Equal(-1, LotPicker.CellFromOffset(-4.1f)); // over the road
-            Assert.Equal(0, LotPicker.CellFromOffset(-3.9f));
-        }
-
-        [Fact]
         public void DragDepth_FollowsCursorOnlyAfterLeavingThePressRow()
         {
             var engaged = false;

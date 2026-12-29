@@ -15,9 +15,9 @@ zoning, condemnation, level-up and the level panel behave exactly as they do tod
 
 ## 1. Depth drag
 
-**Done (depth drag only; painting below is still a study).** `LotPicker.CellFromOffset` / `DragDepth` / `DragRect`
-(core, tested) and `BuildInCityToolSystem.DragLot` / `CellAt`: the cursor's ray hit is projected into the anchor
-block's cell frame (axes from `ZoneUtils.GetCellPosition`), width along the road as before, depth = row + 1 once the
+**Done (depth drag only; painting below is still a study).** `LotPicker.DragDepth` / `DragRect` (core, tested) and
+`BuildInCityToolSystem.DragLot` / `CellAt`: the cursor's ray hit is turned into an unclamped cell of the anchor block
+with vanilla `ZoneUtils.GetCellIndex` (what the zone raycast itself uses on the terrain hit), width along the road as before, depth = row + 1 once the
 cursor has left the press row, clamped to 1..min(block depth, 6). Past the usable cells the lot turns red
 (TooShallow) as with the stepper. The stepper / tool-options arrows follow the drag live; right-click during the
 drag restores the depth from before it. AutoTest `buildNew` checks the projection on the real block
