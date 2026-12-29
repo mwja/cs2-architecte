@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 
@@ -34,8 +33,8 @@ namespace Architecte.Core.Placement
     ///   base-game zone of that theme (EU or NA). Office and industrial base zones have no theme: the one base zone.
     /// - Grow-naturally designs: every base-game zone of the design's type and density (the zone spawner needs the
     ///   zone), never a region pack's, a DLC's or another mod's zone.
-    /// - Always: the variants placed buildings use (<see cref="VariantIndex"/>), so saves keep loading, and while a
-    ///   design is "legacy" (it existed before this rule, the index can't know every city yet) every base variant.
+    /// - Always: the variants placed buildings use (<see cref="VariantIndex"/>), so saves keep loading. A save using a
+    ///   variant the index doesn't know yet is caught on load (DesignMigrationSystem: register, record, reload dialog).
     /// The candidates are the zones that already match the design's kind/density (same type only).</summary>
     public static class VariantPlan
     {
@@ -90,13 +89,13 @@ namespace Architecte.Core.Placement
         /// no longer matches the design is a retired one, see DesignMigration). <paramref name="themes"/>: city themes
         /// to cover for place-only designs; null/empty = both base themes.</summary>
         public static List<string> Select(IReadOnlyList<ZoneCandidate>? candidates, bool natural, IEnumerable<string>? themes,
-            IEnumerable<string>? usedZones = null, bool legacy = false)
+            IEnumerable<string>? usedZones = null)
         {
             var result = new List<string>();
             if (candidates == null || candidates.Count == 0) return result;
             var sorted = Sorted(candidates);
             var want = new HashSet<string>(StringComparer.Ordinal);
-            if (natural || legacy)
+            if (natural)
                 foreach (var c in sorted)
                     if (c.IsBase) want.Add(c.Name);
             if (!natural)
@@ -129,25 +128,17 @@ namespace Architecte.Core.Placement
     /// <summary>ModsData/Architecte/variants.txt: what the game layer must keep registering across restarts.
     /// - variants used by placed buildings ("{configId}_{zoneSlug}"), recorded when a building of a variant is spawned,
     ///   when a city is saved and when one is loaded; never pruned (a deleted design's entries are simply ignored);
-    /// - the city themes seen (which place-only variant(s) to register at boot, before a city is loaded);
-    /// - legacy designs: designs that existed before the one-variant rule. Cities saved before it may use any of
-    ///   their base variants, and the index can only learn them city by city, so while the file's legacy generation
-    ///   equals <see cref="CurrentLegacyGeneration"/> these designs keep all base variants. Bumping the constant in a
-    ///   later version ends that window (anything still missing then is caught on load: see DesignMigrationSystem).
-    /// Text format, one entry per line: "theme=…", "legacy=…", "legacy-generation=N", anything else = a variant id;
-    /// '#' starts a comment.</summary>
+    /// - the city themes seen (which place-only variant(s) to register at boot, before a city is loaded).
+    /// Text format, one entry per line: "theme=…", anything else without '=' = a variant id; '#' starts a comment.
+    /// Unknown "key=value" lines (e.g. the "legacy=" lines of pre-release builds) are ignored; the parsed index is then
+    /// <see cref="Dirty"/> so the game layer rewrites the file without them.</summary>
     public sealed class VariantIndex
     {
-        public const int CurrentLegacyGeneration = 1;
-
         private readonly SortedSet<string> m_Variants = new SortedSet<string>(StringComparer.Ordinal);
         private readonly SortedSet<string> m_Themes = new SortedSet<string>(StringComparer.Ordinal);
-        private readonly SortedSet<string> m_Legacy = new SortedSet<string>(StringComparer.Ordinal);
 
         public IReadOnlyCollection<string> Variants => m_Variants;
         public IReadOnlyCollection<string> Themes => m_Themes;
-        public IReadOnlyCollection<string> Legacy => m_Legacy;
-        public int LegacyGeneration { get; private set; } = CurrentLegacyGeneration;
         /// <summary>Changed since it was parsed / last marked saved.</summary>
         public bool Dirty { get; private set; }
 
@@ -174,18 +165,7 @@ namespace Architecte.Core.Placement
             return added;
         }
 
-        public bool AddLegacy(string? configId)
-        {
-            if (string.IsNullOrWhiteSpace(configId)) return false;
-            var added = m_Legacy.Add(configId!.Trim());
-            Dirty |= added;
-            return added;
-        }
-
         public bool Contains(string variantId) => m_Variants.Contains(variantId);
-
-        /// <summary>True while the design keeps every base variant (listed as legacy, window still open).</summary>
-        public bool IsLegacy(string? configId) => configId != null && LegacyGeneration == CurrentLegacyGeneration && m_Legacy.Contains(configId);
 
         /// <summary>Zone slugs of the recorded variants of a config ("{configId}_{slug}").</summary>
         public List<string> UsedZoneSlugs(string configId)
@@ -199,18 +179,10 @@ namespace Architecte.Core.Placement
 
         public void MarkSaved() => Dirty = false;
 
-        /// <summary>First run of the one-variant rule (no index file yet): every design already in the library is legacy.</summary>
-        public static VariantIndex Seed(IEnumerable<string>? existingConfigIds)
-        {
-            var i = new VariantIndex();
-            if (existingConfigIds != null) foreach (var id in existingConfigIds) i.AddLegacy(id);
-            i.Dirty = true;
-            return i;
-        }
-
         public static VariantIndex Parse(string? text)
         {
-            var i = new VariantIndex { LegacyGeneration = 0 };
+            var i = new VariantIndex();
+            var stale = false;
             if (text != null)
                 foreach (var raw in text.Split('\n'))
                 {
@@ -218,12 +190,10 @@ namespace Architecte.Core.Placement
                     var line = (hash >= 0 ? raw.Substring(0, hash) : raw).Trim();
                     if (line.Length == 0) continue;
                     if (line.StartsWith("theme=", StringComparison.Ordinal)) i.m_Themes.Add(line.Substring(6).Trim());
-                    else if (line.StartsWith("legacy=", StringComparison.Ordinal)) i.m_Legacy.Add(line.Substring(7).Trim());
-                    else if (line.StartsWith("legacy-generation=", StringComparison.Ordinal))
-                        i.LegacyGeneration = int.TryParse(line.Substring(18).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var g) ? g : 0;
                     else if (line.IndexOf('=') < 0) i.m_Variants.Add(line);
+                    else stale = true;
                 }
-            i.Dirty = false;
+            i.Dirty = stale;
             return i;
         }
 
@@ -231,10 +201,8 @@ namespace Architecte.Core.Placement
         {
             var sb = new StringBuilder();
             sb.Append("# Architecte zone variants. Variants listed here stay registered so the cities that use them load.\n");
-            sb.Append("# Don't edit while the game runs. Deleting this file makes every current design legacy again.\n");
-            sb.Append("legacy-generation=").Append(LegacyGeneration.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            sb.Append("# Don't edit while the game runs. A save using a variant missing here asks to be loaded again once.\n");
             foreach (var t in m_Themes) sb.Append("theme=").Append(t).Append('\n');
-            foreach (var l in m_Legacy) sb.Append("legacy=").Append(l).Append('\n');
             foreach (var v in m_Variants) sb.Append(v).Append('\n');
             return sb.ToString();
         }

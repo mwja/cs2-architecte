@@ -58,10 +58,11 @@ namespace Architecte.Core.Tests.Placement
         }
 
         [Fact]
-        public void Legacy_KeepsAllBaseVariants()
+        public void PlaceOnly_ExistingDesign_GetsOnlyTheRule_PlusUsed()
         {
-            var r = VariantPlan.Select(CommercialHigh, natural: false, themes: new[] { VariantPlan.European }, legacy: true);
-            Assert.Equal(new[] { "EU Commercial High", "NA Commercial High" }, r);
+            // No first-run window: an existing design gets the rule's variant and what the index recorded, nothing else.
+            var r = VariantPlan.Select(CommercialHigh, natural: false, themes: new[] { VariantPlan.European });
+            Assert.Equal(new[] { "EU Commercial High" }, r);
         }
 
         [Fact]
@@ -84,33 +85,35 @@ namespace Architecte.Core.Tests.Placement
         [Fact]
         public void Index_RoundTripsAndTracksChanges()
         {
-            var i = VariantIndex.Seed(new[] { "arch_a", "arch_b" });
-            Assert.True(i.Dirty);
-            Assert.True(i.IsLegacy("arch_a"));
-            Assert.False(i.IsLegacy("arch_c"));
+            var i = new VariantIndex();
+            Assert.False(i.Dirty);
             i.AddTheme(VariantPlan.NorthAmerican);
+            Assert.True(i.Dirty);
             Assert.True(i.Add("arch_a_NA_Commercial_High"));
             Assert.False(i.Add("arch_a_NA_Commercial_High"));
             i.Add("arch_ab_EU_Commercial_Low");
             var back = VariantIndex.Parse(i.ToText());
             Assert.False(back.Dirty);
             Assert.Equal(new[] { VariantPlan.NorthAmerican }, back.Themes.ToArray());
-            Assert.Equal(new[] { "arch_a", "arch_b" }, back.Legacy.ToArray());
-            Assert.True(back.IsLegacy("arch_b"));
             Assert.Equal(new[] { "NA_Commercial_High" }, back.UsedZoneSlugs("arch_a"));
             Assert.Equal(new[] { "EU_Commercial_Low" }, back.UsedZoneSlugs("arch_ab"));
+            Assert.Empty(back.UsedZoneSlugs("arch_b"));
             Assert.False(back.Add("arch_a_NA_Commercial_High"));
             Assert.False(back.Dirty);
         }
 
         [Fact]
-        public void Index_LegacyWindowEndsWithAnotherGeneration()
+        public void Index_OlderBuildLines_AreIgnoredAndRewritten()
         {
-            var i = VariantIndex.Parse("legacy-generation=0\nlegacy=arch_a\n# comment\narch_a_EU_Office_High # trailing\n");
-            Assert.False(i.IsLegacy("arch_a"));
+            // Pre-release builds wrote "legacy-generation=" / "legacy=" lines: ignored, and the index asks to be rewritten.
+            var i = VariantIndex.Parse("legacy-generation=1\nlegacy=arch_a\ntheme=European\n# comment\narch_a_EU_Office_High # trailing\n");
+            Assert.True(i.Dirty);
             Assert.True(i.Contains("arch_a_EU_Office_High"));
-            // A file without a generation line is treated as an old generation too.
-            Assert.False(VariantIndex.Parse("legacy=arch_a").IsLegacy("arch_a"));
+            Assert.Equal(new[] { "arch_a_EU_Office_High" }, i.Variants.ToArray());
+            Assert.Equal(new[] { VariantPlan.European }, i.Themes.ToArray());
+            var text = i.ToText();
+            Assert.DoesNotContain("legacy", text);
+            Assert.False(VariantIndex.Parse(text).Dirty);
         }
     }
 }

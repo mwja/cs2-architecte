@@ -11,21 +11,18 @@ namespace Architecte.Mod.Prefabs
     ///
     /// Recorded: the variant of every building our LotSpawnSystem spawns, every variant used by a building when a city
     /// is saved (ArchitecteSerializeSystem) and loaded (DesignMigrationSystem), and the city theme of every loaded city.
-    /// First run (no file): every design already in the library becomes legacy (keeps all base variants for this
-    /// legacy generation), so cities saved before the one-variant rule keep loading while the index learns them.</summary>
+    /// No file yet = empty index: designs get only the variants of the rule; a save that uses another one is caught on
+    /// load (DesignMigrationSystem registers and records it and asks for one reload).</summary>
     public static class VariantStore
     {
         private static VariantIndex s_Index;
 
         public static string FilePath => Path.Combine(ArchitecteDatabase.ModsDataPath, "variants.txt");
 
-        /// <summary>True when this boot created the index (first run of the one-variant rule).</summary>
-        public static bool Seeded { get; private set; }
-
         public static VariantIndex Index => s_Index ?? (s_Index = new VariantIndex());
 
-        /// <summary>Boot: read the file, or seed it from the library's current designs.</summary>
-        public static void Load(IEnumerable<string> libraryIds)
+        /// <summary>Boot: read the file (missing or unreadable = empty index).</summary>
+        public static void Load()
         {
             if (s_Index != null) return;
             try
@@ -33,21 +30,18 @@ namespace Architecte.Mod.Prefabs
                 if (File.Exists(FilePath))
                 {
                     s_Index = VariantIndex.Parse(File.ReadAllText(FilePath));
-                    Mod.Log.Info($"[Architecte] Variant index: {s_Index.Variants.Count} variant(s) used by placed buildings, themes [{string.Join(", ", s_Index.Themes)}], {s_Index.Legacy.Count} legacy design(s) (generation {s_Index.LegacyGeneration}, current {VariantIndex.CurrentLegacyGeneration})");
+                    Mod.Log.Info($"[Architecte] Variant index: {s_Index.Variants.Count} variant(s) used by placed buildings, city themes [{string.Join(", ", s_Index.Themes)}]");
+                    if (s_Index.Dirty) Save(); // drops lines of older builds (legacy=…)
                     return;
                 }
-                s_Index = VariantIndex.Seed(libraryIds);
-                Seeded = true;
-                Mod.Log.Info($"[Architecte] Variant index: first run, {s_Index.Legacy.Count} existing design(s) keep all base-game zone variants for now (legacy)");
-                Save();
+                Mod.Log.Info("[Architecte] Variant index: no file yet; designs get the variants of the rule only");
             }
             catch (Exception e)
             {
-                // Unreadable index: behave as on the first run (keeps more variants, never fewer).
-                Mod.Log.Error(e, $"[Architecte] Variant index {FilePath} unreadable; every design is treated as legacy this session");
-                s_Index = VariantIndex.Seed(libraryIds);
-                Seeded = true;
+                // Unreadable index: start empty. Saves that use other variants get them on load (reload dialog).
+                Mod.Log.Error(e, $"[Architecte] Variant index {FilePath} unreadable; starting empty");
             }
+            s_Index = new VariantIndex();
         }
 
         /// <summary>Adds variants (and the city theme); writes the file when anything is new. Returns the number of new variants.</summary>

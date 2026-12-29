@@ -53,7 +53,7 @@ namespace Architecte.Mod.Prefabs
         public sealed class Result
         {
             public int Created, Updated, Zones;
-            /// <summary>Variants registered only because placed buildings use them / the design is legacy.</summary>
+            /// <summary>Variants registered only because placed buildings use them (variant index).</summary>
             public int KeptForSaves;
             public bool RestartRequired;
             public string Skipped; // reason, when nothing was registered
@@ -237,8 +237,7 @@ namespace Architecte.Mod.Prefabs
 
         /// <summary>The zones a growable design registers (Core <see cref="VariantPlan.Select"/>) among the zones that
         /// match its kind and density: one base-game variant per city theme for place-only designs, every base-game zone
-        /// for grow-naturally ones, plus the variants placed buildings use (variant index), every base variant while the
-        /// design is legacy, and whatever this session already registered live (a variant never disappears mid-session).</summary>
+        /// for grow-naturally ones, plus the variants placed buildings use (variant index) and whatever this session already registered live (a variant never disappears mid-session).</summary>
         private static List<ZoneInfo> SelectVariants(BuildingConfig cfg, List<ZoneInfo> matching, Result r)
         {
             var index = VariantStore.Index;
@@ -251,13 +250,12 @@ namespace Architecte.Mod.Prefabs
             }
             foreach (var d in PrefabRegistry.ForConfig(cfg.Id))
                 if (!d.IsService && matching.Exists(x => x.Name == d.ZoneName)) used.Add(d.ZoneName);
-            var legacy = index.IsLegacy(cfg.Id);
-            var names = VariantPlan.Select(ZoneCatalog.Candidates(matching), natural, index.Themes, used, legacy);
+            var names = VariantPlan.Select(ZoneCatalog.Candidates(matching), natural, index.Themes, used);
             var plain = VariantPlan.Select(ZoneCatalog.Candidates(matching), natural, index.Themes);
             r.KeptForSaves = names.Count(n => !plain.Contains(n));
             var selected = new List<ZoneInfo>();
             foreach (var n in names) { var z = matching.Find(x => x.Name == n); if (z != null) selected.Add(z); }
-            Mod.LogVerbose($"[Architecte] Design '{cfg.Id}': {(natural ? "grow-naturally" : "place-only")}{(legacy ? ", legacy" : "")}; zones [{string.Join(", ", selected.Select(z => z.Name))}] of {matching.Count} matching; {r.KeptForSaves} kept for saves");
+            Mod.LogVerbose($"[Architecte] Design '{cfg.Id}': {(natural ? "grow-naturally" : "place-only")}; zones [{string.Join(", ", selected.Select(z => z.Name))}] of {matching.Count} matching; {r.KeptForSaves} kept for saves");
             return selected;
         }
 

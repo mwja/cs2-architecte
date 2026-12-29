@@ -185,7 +185,7 @@ namespace Architecte.Mod.Systems
             var parts = new List<string>();
 
             var lib = Library.DesignLibrary.Instance;
-            VariantStore.Load(lib != null ? lib.StoredConfigs.Select(c => c.Id) : Enumerable.Empty<string>());
+            VariantStore.Load();
             int ok = 0, skipped = 0, failed = 0, variants = 0, kept = 0, matching = 0;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (lib != null)
@@ -209,7 +209,7 @@ namespace Architecte.Mod.Systems
                     }
                 }
             PrefabLocale.Refresh();
-            Mod.Log.Info($"[Architecte] Zone variants: {ok} design(s), {variants} growable variant(s) registered ({variants * 5} level prefabs; {kept} kept for saves / legacy; the old one-per-matching-zone rule would have made {matching}); city themes [{string.Join(", ", VariantStore.Index.Themes)}]");
+            Mod.Log.Info($"[Architecte] Zone variants: {ok} design(s), {variants} growable variant(s) registered ({variants * 5} level prefabs; {kept} kept because saved cities use them; the old one-per-matching-zone rule would have made {matching}); city themes [{string.Join(", ", VariantStore.Index.Themes)}]");
             Mod.Log.Info($"[Architecte] Library registration: {ok} registered, {skipped} skipped (no zone), {failed} failed in {sw.ElapsedMilliseconds} ms; {ThemeAssets.Count} theme(s)");
             parts.Add($"{ok} design(s) registered" + (skipped > 0 ? $", {skipped} without a matching zone" : "") + (failed > 0 ? $", {failed} FAILED (see log)" : ""));
             parts.Add($"database {ArchitecteDatabase.DiskBytes() / 1024} KiB");
