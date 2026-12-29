@@ -111,7 +111,9 @@ namespace Architecte.Core.Styles
                     var x0 = left ? r.MinX : r.MaxX - c;
                     var cfp = new RectXZ(x0, tierFps[0].MinZ, x0 + c, tierFps[1].MinZ);
                     var kind = config.Zone == ZoneKind.Office || config.Zone == ZoneKind.Commercial ? FacadeKind.Curtain : FacadeKind.Residential;
-                    var corner = Volume(cfp, tiers[0].TopY, tierCounts[1] + 1, zp.FloorHeight, zp.FloorHeight, VolumeRole.Setback, zp.Use,
+                    // A pinned floor range is a ceiling: the bay then stays level with the top tier instead of topping it.
+                    var cornerFloors = envelope.FloorsPinned && tiers.Count == 2 ? tierCounts[1] : tierCounts[1] + 1;
+                    var corner = Volume(cfp, tiers[0].TopY, cornerFloors, zp.FloorHeight, zp.FloorHeight, VolumeRole.Setback, zp.Use,
                         new FacadeSpec(kind, FacadePattern.AltAll).ToId(), RoofIds.Parapet);
                     m.Volumes.Add(corner);
                 }

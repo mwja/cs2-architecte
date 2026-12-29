@@ -60,7 +60,8 @@ namespace Architecte.Core.Styles
             {
                 podiumFloors = System.Math.Min(floors, podiumPref);
                 upperFloors = floors - podiumFloors;
-                if (!envelope.AllowTower && upperFloors > StubFloorsWithoutTower) upperFloors = StubFloorsWithoutTower;
+                // A pinned floor range (the player's choice) is built as asked, even before towers are allowed.
+                if (!envelope.AllowTower && !envelope.FloorsPinned && upperFloors > StubFloorsWithoutTower) upperFloors = StubFloorsWithoutTower;
             }
             if (config.Zone == ZoneKind.Industrial) { podiumFloors = System.Math.Min(podiumFloors, 3); upperFloors = 0; }
 

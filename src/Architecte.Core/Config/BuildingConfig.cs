@@ -70,6 +70,12 @@ namespace Architecte.Core.Config
 
         public bool IsService => Kind == BuildingKind.Service;
 
+        /// <summary>Growables: floors at level 1 (see Generation/FloorRange). 0 together with <see cref="MaxFloors"/> 0 =
+        /// automatic (zone/density table + seed, the behaviour of designs saved before the setting existed).</summary>
+        public int MinFloors { get; set; }
+        /// <summary>Growables: floors at level 5; levels 2-4 are interpolated. 0 = automatic (see <see cref="MinFloors"/>).</summary>
+        public int MaxFloors { get; set; }
+
         /// <summary>Free-form style parameters (e.g. "podium" = "true", "maxFloors" = "24"). Style-defined.</summary>
         public Dictionary<string, string> StyleOptions { get; set; } = new Dictionary<string, string>();
 
@@ -94,6 +100,8 @@ namespace Architecte.Core.Config
             Service = Service,
             ServiceVariant = ServiceVariant ?? "",
             Template = Template ?? "",
+            MinFloors = MinFloors,
+            MaxFloors = MaxFloors,
         };
     }
 }
