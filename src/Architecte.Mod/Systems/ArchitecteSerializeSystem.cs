@@ -66,7 +66,18 @@ namespace Architecte.Mod.Systems
             });
         }
 
+        /// <summary>The JSON of each embedded design, made on the main thread in <see cref="OnUpdate"/> right before
+        /// the save. The serializer may call <see cref="ArchitecteDesignRecord.Serialize"/> on another thread, so it
+        /// only reads this snapshot (never the library, never the disk) and can't block or race the main thread.</summary>
+        private static volatile Dictionary<string, string> s_JsonForSave = new Dictionary<string, string>(StringComparer.Ordinal);
+
         internal static string JsonFor(string id)
+        {
+            var snapshot = s_JsonForSave;
+            return id != null && snapshot.TryGetValue(id, out var json) ? json : "";
+        }
+
+        private static string ToJson(string id)
         {
             try
             {
@@ -91,6 +102,9 @@ namespace Architecte.Mod.Systems
                 // The variants this save references stay registered at the next boot (one variant per design otherwise).
                 try { var n = VariantStore.Record(variants); if (n > 0) Mod.Log.Info($"[Architecte] Save: {n} new zone variant(s) recorded in the variant index"); }
                 catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Save: recording zone variants failed"); }
+                var snapshot = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var id in used) snapshot[id] = ToJson(id);
+                s_JsonForSave = snapshot;
                 foreach (var id in used)
                 {
                     var e = EntityManager.CreateEntity();

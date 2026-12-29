@@ -57,11 +57,7 @@ namespace Architecte.Mod.Prefabs
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-                var tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, Index.ToText());
-                if (File.Exists(FilePath)) File.Delete(FilePath);
-                File.Move(tmp, FilePath);
+                Library.SafeFile.WriteAllText(FilePath, Index.ToText());
                 Index.MarkSaved();
             }
             catch (Exception e) { Mod.Log.Warn(e, $"[Architecte] Could not write the variant index {FilePath}"); }

@@ -86,12 +86,8 @@ namespace Architecte.Mod.Library
             var errors = BuildingConfigSerializer.Validate(c);
             if (errors.Count > 0) throw new ArgumentException("Invalid design: " + string.Join("; ", errors));
 
-            Directory.CreateDirectory(Folder);
             var path = Path.Combine(Folder, c.Id + ".json");
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, BuildingConfigSerializer.ToJson(c, pretty: true), new UTF8Encoding(false));
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            SafeFile.WriteAllText(path, BuildingConfigSerializer.ToJson(c, pretty: true));
 
             m_ById[c.Id] = c;
             m_View = null;

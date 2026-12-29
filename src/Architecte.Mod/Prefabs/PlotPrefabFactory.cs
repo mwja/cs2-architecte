@@ -191,8 +191,7 @@ namespace Architecte.Mod.Prefabs
                 var sizes = ReadSizes();
                 if (sizes.Contains(new int2(w, d))) return;
                 sizes.Add(new int2(w, d));
-                Directory.CreateDirectory(Path.GetDirectoryName(SizesFile));
-                File.WriteAllLines(SizesFile, sizes.OrderBy(s => s.x).ThenBy(s => s.y).Select(s => $"{s.x}x{s.y}"));
+                Architecte.Mod.Library.SafeFile.WriteAllText(SizesFile, string.Join(System.Environment.NewLine, sizes.OrderBy(s => s.x).ThenBy(s => s.y).Select(s => $"{s.x}x{s.y}")) + System.Environment.NewLine);
             }
             catch (Exception e) { Mod.Log.Warn(e, $"[Architecte] Could not write {SizesFile}; plot {w}x{d} may load as a placeholder after a restart"); }
         }
