@@ -53,13 +53,14 @@ namespace Architecte.Mod.Systems.AutoTest
         private void StartShowcase()
         {
             ApplyEnvironment(m_Options.TimeOfDay);
-            NextShow(0);
+            NextShow(string.IsNullOrEmpty(m_Options.ShowcaseStory) ? 0 : StoryStart); // the one-plot UI story (Story.cs)
             Enter(Phase.Showcase);
         }
 
         private void TickShowcase()
         {
             m_ShowFrames++;
+            if (m_ShowStage >= StoryStart) { TickStory(); return; }
             switch (m_ShowStage)
             {
                 case 0: // resolve the items (designs registered at boot)

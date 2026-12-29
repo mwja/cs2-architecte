@@ -193,6 +193,10 @@ namespace Architecte.Mod.Systems.AutoTest
         public float? ShowcaseDuskHour = 19.2f;
         /// <summary>Metres between neighbouring showcase lots.</summary>
         public float ShowcaseGap = 8f;
+        /// <summary>Showcase: the UI flow as one story on one plot (AutoTestSystem.Story.cs), for this design id.</summary>
+        public string ShowcaseStory = "";
+        public int StoryMinFloors, StoryMaxFloors;
+        public float StoryPitch = 42f;
         /// <summary>Plot run: the big plot's draft edit (stage 14) also sets these (screenshots of the editor; the
         /// build after the reload then exercises them). Empty / 0 = unchanged.</summary>
         public string PlotEditStyle = "", PlotEditZone = "";
@@ -303,6 +307,10 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ShowcaseMinutes = Math.Max(0f, Num(root, "showcaseMinutes", o.ShowcaseMinutes) ?? o.ShowcaseMinutes);
                 o.ShowcaseDuskHour = Num(root, "showcaseDuskHour", o.ShowcaseDuskHour);
                 o.ShowcaseGap = Math.Max(0f, Num(root, "showcaseGap", o.ShowcaseGap) ?? o.ShowcaseGap);
+                o.ShowcaseStory = Str(root, "showcaseStory") ?? o.ShowcaseStory;
+                o.StoryMinFloors = (int)(Num(root, "storyMinFloors", o.StoryMinFloors) ?? o.StoryMinFloors);
+                o.StoryMaxFloors = (int)(Num(root, "storyMaxFloors", o.StoryMaxFloors) ?? o.StoryMaxFloors);
+                o.StoryPitch = Num(root, "storyPitch", o.StoryPitch) ?? o.StoryPitch;
                 o.PlotEditStyle = Str(root, "plotEditStyle") ?? "";
                 o.PlotEditZone = Str(root, "plotEditZone") ?? "";
                 o.PlotEditMinFloors = (int)(Num(root, "plotEditMinFloors", 0) ?? 0);

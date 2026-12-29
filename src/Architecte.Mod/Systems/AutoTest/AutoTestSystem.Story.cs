@@ -1,0 +1,319 @@
+using System;
+using System.IO;
+using System.Linq;
+using Architecte.Core.Config;
+using Architecte.Core.Layout;
+using Architecte.Mod.Library;
+using Architecte.Mod.Prefabs;
+using Architecte.Mod.Systems.Placement;
+using Architecte.Mod.Systems.Plots;
+using Architecte.Mod.Systems.UI;
+using Game.Common;
+using Game.Input;
+using Game.Objects;
+using Game.Prefabs;
+using Game.Tools;
+using Unity.Entities;
+using Unity.Mathematics;
+using Transform = Game.Objects.Transform;
+
+namespace Architecte.Mod.Systems.AutoTest
+{
+    /// <summary>autotest.json "showcase" + "showcaseStory": "configId" (with "showcaseItems" empty): the UI flow as
+    /// one story on one plot, for the docs: size picker (the design's size) → placing the plot on its site → the plot
+    /// editor opened by itself, the draft set to the design's settings (zone, density, style, seed, layout) plus
+    /// "storyMinFloors"–"storyMaxFloors" → the editor's settings → Build → under construction → finished (same camera
+    /// as the editor shots) → info panel → Library editor on the design it saved, next to the building → a dropdown
+    /// open. Every UI shot keeps the camera, so the grid and the building can be compared. Nothing is saved.</summary>
+    public partial class AutoTestSystem
+    {
+        private ShowItem m_Story;
+        private BuildingConfig m_StorySrc;
+        private Entity m_StoryPlotPrefab, m_StoryPlot, m_StoryBuilding;
+        private Transform m_StoryPreview;
+        private LotOrder m_StoryOrder;
+        private int m_StoryShot, m_StoryWait;
+        private bool m_StoryEdited;
+
+        private const int StoryStart = 100;
+
+        private void StoryCapture(string name, bool keepUI = true)
+        {
+            m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_story{++m_StoryShot:00}_{name}.png"), keepUI);
+        }
+
+        /// <summary>Camera for the UI shots: the plot right of the panel (which covers the left third), seen from the road.</summary>
+        private void StoryCamera()
+        {
+            var cam = GetCamera();
+            if (cam == null || m_Story == null) return;
+            var t = m_StoryPlot != Entity.Null && EntityManager.Exists(m_StoryPlot) ? EntityManager.GetComponentData<Transform>(m_StoryPlot) : m_Story.Site;
+            if (m_StoryBuilding != Entity.Null && EntityManager.Exists(m_StoryBuilding)) t = EntityManager.GetComponentData<Transform>(m_StoryBuilding);
+            var fwd = math.rotate(t.m_Rotation, new float3(0, 0, 1));
+            var right = math.rotate(t.m_Rotation, new float3(1, 0, 0));
+            var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z)) - 15f;
+            var yawRad = math.radians(yaw);
+            // Screen-left in the world for this yaw: shift the pivot that way so the lot sits right of the centre.
+            var camRight = new float3(math.cos(yawRad), 0f, -math.sin(yawRad));
+            var size = math.max(m_Story.W, m_Story.D) * 8f;
+            var p = t.m_Position - camRight * (size * 0.42f) + fwd * 4f;
+            cam.pivot = new UnityEngine.Vector3(p.x, p.y, p.z);
+            cam.zoom = math.clamp(size * 1.75f + 30f, 80f, 420f);
+            cam.rotation = new UnityEngine.Vector3(m_Options.StoryPitch, yaw, 0f);
+            _ = right;
+        }
+
+        private static void UiMouse(float fx, float fy)
+        {
+            ParkMouse(fx, fy);
+            if (InputManager.instance != null) InputManager.instance.mouseOverUI = true; // no world hover tooltip
+        }
+
+        private void StoryFinish()
+        {
+            try { World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false); } catch { }
+            try { PlotUi.Close(); } catch { }
+            PlotEndTool();
+            ShowFinish();
+        }
+
+        private void TickStory()
+        {
+            var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+            if (m_ShowStage > StoryStart + 1) StoryCamera();
+            switch (m_ShowStage)
+            {
+                case StoryStart: // the design
+                {
+                    m_StorySrc = DesignLibrary.Instance?.Get(m_Options.ShowcaseStory)?.Clone();
+                    if (m_StorySrc == null) { if (m_ShowFrames < 1200) return; m_Result.Step("story.design", false, $"'{m_Options.ShowcaseStory}' not in the library"); ShowFinish(); return; }
+                    m_Story = new ShowItem { Spec = m_Options.ShowcaseStory, ConfigId = m_Options.ShowcaseStory, W = m_StorySrc.Width, D = m_StorySrc.Depth };
+                    m_Show.Clear(); m_Show.Add(m_Story);
+                    PlotPrefabFactory.Request(m_Story.W, m_Story.D);
+                    m_Result.Step("story.design", true, $"'{m_StorySrc.Name}' {m_StorySrc.Width}x{m_StorySrc.Depth} {m_StorySrc.Zone}/{m_StorySrc.Density} style {m_StorySrc.StyleId} seed {m_StorySrc.Seed} layout {m_StorySrc.LayoutMode}; floors {m_Options.StoryMinFloors}-{m_Options.StoryMaxFloors}");
+                    NextShow(StoryStart + 1);
+                    return;
+                }
+                case StoryStart + 1: // the site (a free road front), cleared of growables and trees
+                {
+                    var pn = PlotPrefabFactory.Request(m_Story.W, m_Story.D);
+                    if (pn == null || !m_PrefabSystem.TryGetEntity(pn, out m_StoryPlotPrefab) || !EntityManager.HasComponent<BuildingData>(m_StoryPlotPrefab)) { if (m_ShowFrames > 600) { m_Result.Step("story.plotPrefab", false, "no plot prefab"); ShowFinish(); } return; }
+                    if (!FindShowSites()) { ShowFinish(); return; }
+                    int growables = 0, trees = 0;
+                    foreach (var g in GrowablesIn(m_Story.Site, m_Story.W + 3, m_Story.D + 2)) { EntityManager.AddComponent<Deleted>(g); growables++; }
+                    trees += DeleteTreesIn(m_Story.Site, m_Story.W + 2, m_Story.D + 2);
+                    AutoTestResult.Info($"story: site at ({m_Story.Site.m_Position.x:0},{m_Story.Site.m_Position.z:0}); removed {growables} growable(s), {trees} tree(s)");
+                    NextShow(StoryStart + 2);
+                    return;
+                }
+                case StoryStart + 2: // the Zones menu's Architecte tab → the picker (last size = the design's)
+                {
+                    if (m_ShowFrames < 120) return;
+                    PlotUISystem.SetLastSizeForTest(new int2(m_Story.W, m_Story.D));
+                    m_PrefabSystem.TryGetEntity(PlotTiles.Category, out var cat);
+                    World.GetOrCreateSystemManaged<Game.UI.InGame.ToolbarUISystem>().SelectUIObject(cat);
+                    AutoTestCapture.SetUIVisible(true);
+                    m_RenderingSystem.hideOverlay = false;
+                    NextShow(StoryStart + 3);
+                    return;
+                }
+                case StoryStart + 3: // shot: the picker
+                {
+                    DismissUnlockPopups();
+                    UiMouse(0.12f, 0.885f); // the picker's title
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null) { StoryCapture("picker"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.pickerShot");
+                    if (!PlotUi.Pick(m_Story.W, m_Story.D)) { m_Result.Step("story.pick", false, "Pick refused"); StoryFinish(); return; }
+                    NextShow(StoryStart + 4);
+                    return;
+                }
+                case StoryStart + 4: // the object tool's preview on the site; shot
+                {
+                    if (!PlotUi.IsPlacingPlots(out var size) || size.x != m_Story.W || size.y != m_Story.D)
+                    {
+                        if (++m_StoryWait > PlotUISystem.PrepareTimeoutFrames + 60) { m_Result.Step("story.place", false, "no object tool"); StoryFinish(); }
+                        m_ShowFrames = 0;
+                        return;
+                    }
+                    InjectCursor(m_Story.Site.m_Position, false);
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null)
+                    {
+                        var temp = FindPlotTemp(m_StoryPlotPrefab, out m_StoryPreview, out var error);
+                        AutoTestResult.Info($"story: preview {(temp == Entity.Null ? "MISSING" : $"at ({m_StoryPreview.m_Position.x:0.0},{m_StoryPreview.m_Position.z:0.0}) Error={error}")}");
+                        if (temp == Entity.Null) { if (m_ShowFrames < 400) return; m_Result.Step("story.preview", false, "no preview"); StoryFinish(); return; }
+                        StoryCapture("placing");
+                        return;
+                    }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.placingShot");
+                    NextShow(StoryStart + 5);
+                    return;
+                }
+                case StoryStart + 5: // the click
+                {
+                    if (m_ShowFrames < 5) { InjectCursor(m_Story.Site.m_Position, false); return; }
+                    if (m_ShowFrames == 20 || m_ShowFrames == 90) { InjectMouse(m_PlotCursor, true); return; }
+                    if (m_ShowFrames == 21 || m_ShowFrames == 91) { InjectMouse(m_PlotCursor, false); return; }
+                    if (m_ShowFrames < 22) return;
+                    m_StoryPlot = FindLivePlot(m_StoryPreview.m_Position, 2f);
+                    if (m_StoryPlot == Entity.Null) { if (m_ShowFrames < 200) return; m_Result.Step("story.click", false, "no plot after the clicks"); StoryFinish(); return; }
+                    m_Result.Step("story.click", true, PlotSystem.Describe(EntityManager, m_StoryPlot));
+                    NextShow(StoryStart + 6);
+                    return;
+                }
+                case StoryStart + 6: // the editor opened by itself: the draft gets the design's settings (what the player picks / paints)
+                {
+                    if ((PlotUi.AutoOpened != m_StoryPlot || !ui.IsPanelOpen) && m_ShowFrames < 300) return;
+                    if (m_ShowFrames < 30) return;
+                    if (!m_StoryEdited)
+                    {
+                        m_StoryEdited = true;
+                        m_ShowFrames = 30;
+                        var cur = ui.CurrentDraft;
+                        cur.Name = m_StorySrc.Name;
+                        cur.Zone = m_StorySrc.Zone; cur.Density = m_StorySrc.Density; cur.StyleId = m_StorySrc.StyleId;
+                        cur.Seed = m_StorySrc.Seed; cur.LayoutMode = m_StorySrc.LayoutMode;
+                        cur.Cells = m_StorySrc.Cells == null ? null : (CellFunction[])m_StorySrc.Cells.Clone();
+                        cur.StyleOptions = new System.Collections.Generic.Dictionary<string, string>(m_StorySrc.StyleOptions);
+                        if (m_Options.StoryMinFloors > 0 && m_Options.StoryMaxFloors >= m_Options.StoryMinFloors) { cur.MinFloors = m_Options.StoryMinFloors; cur.MaxFloors = m_Options.StoryMaxFloors; }
+                        ui.ApplyUiEditForTest(cur);
+                        m_Result.Step("story.editorOpened", PlotUi.AutoOpened == m_StoryPlot && ui.IsPanelOpen, $"auto-opened={PlotUi.AutoOpened == m_StoryPlot}, panel {ui.IsPanelOpen}; draft set to '{cur.Name}' {cur.Zone}/{cur.Density} {cur.StyleId} floors {cur.MinFloors}-{cur.MaxFloors}");
+                        return;
+                    }
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames < 240) return;
+                    if (m_ShowCapture == null) { StoryCapture("editor_grid"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.editorGridShot");
+                    NextShow(StoryStart + 7);
+                    return;
+                }
+                case StoryStart + 7: // the editor's settings
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames < 85) { AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs); return; }
+                    if (m_ShowFrames < 130) return;
+                    if (m_ShowCapture == null) { StoryCapture("editor_settings"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.editorSettingsShot");
+                    NextShow(StoryStart + 8);
+                    return;
+                }
+                case StoryStart + 8: // Build
+                {
+                    if (m_ShowFrames == 1)
+                    {
+                        var ok = PlotUi.BuildEditing();
+                        m_StoryOrder = PlotUi.LastOrder;
+                        m_Result.Step("story.build", ok && m_StoryOrder != null, m_StoryOrder == null ? $"Build refused ('{PlotUi.MessageKey}')" : $"design {m_StoryOrder.ConfigId} '{m_StoryOrder.Name}' ordered");
+                        if (!ok || m_StoryOrder == null) StoryFinish();
+                        return;
+                    }
+                    if (m_StoryOrder.Problem != null) { m_Result.Step("story.built", false, m_StoryOrder.Problem); StoryFinish(); return; }
+                    var at = m_StoryPlot != Entity.Null && EntityManager.Exists(m_StoryPlot) ? EntityManager.GetComponentData<Transform>(m_StoryPlot).m_Position : m_StoryPreview.m_Position;
+                    if (m_StoryBuilding == Entity.Null) m_StoryBuilding = FindDesignBuilding(m_StoryOrder.ConfigId, at, 1f);
+                    if (m_StoryBuilding == Entity.Null) { if (m_ShowFrames > LotSpawnSystem.RegistrationTimeoutFrames + 300) { m_Result.Step("story.built", false, "no building"); StoryFinish(); } return; }
+                    m_Story.Building = m_StoryBuilding;
+                    m_Story.Site = EntityManager.GetComponentData<Transform>(m_StoryBuilding);
+                    m_Result.Step("story.built", true, $"{PrefabName(m_StoryBuilding)} L{Level(m_StoryBuilding)} under construction={EntityManager.HasComponent<UnderConstruction>(m_StoryBuilding)}");
+                    World.GetOrCreateSystemManaged<ToolSystem>().selected = Entity.Null;
+                    NextShow(StoryStart + 9);
+                    return;
+                }
+                case StoryStart + 9: // shot: under construction (a few seconds of simulation for the cranes)
+                {
+                    if (m_ShowFrames == 1) { ui.SetPanelOpenForTest(false); m_SimSpeed = 1f; SimWindow(true); }
+                    UiMouse(0.5f, 0.97f);
+                    if (m_ShowFrames < 200) return;
+                    if (m_ShowFrames == 200) SimWindow(false);
+                    if (m_ShowFrames < 260) return;
+                    if (!EntityManager.HasComponent<UnderConstruction>(m_StoryBuilding)) { AutoTestResult.Info("story: no construction stage"); NextShow(StoryStart + 10); return; }
+                    if (m_ShowCapture == null) { StoryCapture("under_construction"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.constructionShot");
+                    NextShow(StoryStart + 10);
+                    return;
+                }
+                case StoryStart + 10: // finished; the simulation runs (residents, traffic)
+                {
+                    if (m_ShowFrames == 1)
+                    {
+                        FinishConstruction(m_StoryBuilding);
+                        m_SimSpeed = math.pow(2f, math.clamp(m_Options.PlotSpeed, 1, 3) - 1);
+                        SimWindow(true);
+                        m_ShowRunStart = Now;
+                        return;
+                    }
+                    UiMouse(0.5f, 0.97f);
+                    if (Now - m_ShowRunStart < math.max(0.3f, m_Options.ShowcaseMinutes) * 60f) return;
+                    SimWindow(false);
+                    m_SimSpeed = 1f;
+                    ApplyEnvironment(m_Options.TimeOfDay);
+                    AutoTestCapture.SetUIVisible(true);
+                    m_RenderingSystem.hideOverlay = false;
+                    m_Result.Step("story.finished", !EntityManager.HasComponent<UnderConstruction>(m_StoryBuilding), Describe(m_StoryBuilding));
+                    ReportHighlights();
+                    NextShow(StoryStart + 11);
+                    return;
+                }
+                case StoryStart + 11: // shot: the building, same camera as the editor shots (UI on, then hidden)
+                {
+                    DismissUnlockPopups();
+                    UiMouse(0.5f, 0.97f);
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null) { StoryCapture("built", keepUI: m_ShowFrames < 1000); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.builtShot");
+                    if (m_StoryShot < 20) { m_StoryShot = 20; m_ShowFrames = 1000; return; } // second capture: UI hidden
+                    NextShow(StoryStart + 12);
+                    return;
+                }
+                case StoryStart + 12: // shot: the info panel
+                {
+                    DismissUnlockPopups();
+                    if (m_ShowFrames == 1) { ProtectedUiOn(m_StoryBuilding); return; }
+                    HoldCamera(m_StoryBuilding);
+                    UiMouse(0.17f, 0.93f);
+                    if (m_ShowFrames < 240) return;
+                    if (m_ShowCapture == null) { StoryCapture("infopanel"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.infoPanelShot");
+                    NextShow(StoryStart + 13);
+                    return;
+                }
+                case StoryStart + 13: // the Library editor on the saved design (the info panel's Edit design), the building next to it
+                {
+                    DismissUnlockPopups();
+                    if (m_ShowFrames == 1)
+                    {
+                        World.GetOrCreateSystemManaged<ToolSystem>().selected = Entity.Null;
+                        AutoTestResult.Info($"story: editor on {m_StoryOrder.ConfigId}: {ui.OpenDesignEditor(m_StoryOrder.ConfigId)}");
+                        return;
+                    }
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames < 300) return;
+                    if (m_ShowCapture == null) { StoryCapture("library_editor"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.libraryEditorShot");
+                    NextShow(StoryStart + 14);
+                    return;
+                }
+                case StoryStart + 14: // scrolled to the settings, the Style dropdown open
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames < 85) { AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs); return; }
+                    if (m_ShowFrames == 90) AutoTestResult.Info("story: open the Style dropdown: " + AutoTestCapture.RunScript(OpenDropdownJs));
+                    if (m_ShowFrames < 160) return;
+                    if (m_ShowCapture == null) { StoryCapture("library_dropdown"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("story.dropdownShot");
+                    StoryFinish();
+                    return;
+                }
+            }
+        }
+    }
+}
