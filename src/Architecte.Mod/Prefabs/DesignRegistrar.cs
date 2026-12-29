@@ -324,6 +324,7 @@ namespace Architecte.Mod.Prefabs
         {
             if (!prefab.TryGet<UIObject>(out var ui)) ui = prefab.AddComponent<UIObject>();
             ui.m_Icon = DesignThumbnails.IconUrl(id);
+            AssetBrowserVisibility.Hide(prefab); // every level of every zone variant, retired ones included: placed via our panel only
         }
 
         private static void ApplyProperties(BuildingPrefab prefab, ZoneInfo zone, BuildingStats st)

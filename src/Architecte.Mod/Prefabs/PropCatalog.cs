@@ -236,6 +236,7 @@ namespace Architecte.Mod.Prefabs
                     copy.Remove<Game.Prefabs.SpawnLocation>();
                     copy.Remove<ObsoleteIdentifiers>(); // they belong to the vanilla prefab (duplicate IDs otherwise)
                     copy.Remove<UIObject>();            // never offered in any menu
+                    AssetBrowserVisibility.Hide(copy);  // nor in Find It (it lists props without a UIObject)
                     if (copy.TryGet<ObjectSubLanes>(out var sl) && sl.m_SubLanes != null && sl.m_SubLanes.Any(IsPedestrianLane))
                     {
                         var rest = sl.m_SubLanes.Where(l => !IsPedestrianLane(l)).ToArray();

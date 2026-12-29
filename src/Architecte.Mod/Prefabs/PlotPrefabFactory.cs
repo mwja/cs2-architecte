@@ -146,6 +146,7 @@ namespace Architecte.Mod.Prefabs
             var marker = b.AddComponent<ArchitectePlotMarker>();
             marker.m_Width = w;
             marker.m_Depth = d;
+            AssetBrowserVisibility.Hide(b); // placed from the Zones menu's Architecte tab only
             if (!prefabSystem.AddPrefab(b)) throw new InvalidOperationException($"AddPrefab rejected {b.name}");
             s_Prefabs[key] = b;
             PrefabLocale.Set(PrefabLocale.NameKey(name), $"Architecte plot {w}×{d}");
