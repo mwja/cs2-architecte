@@ -1,6 +1,6 @@
 # Plopped Architecte lots (Platter-style route) vs in-zone Route A
 
-P0 and P1 are implemented (see "Status" at the end); the rest is still a plan. Decompile refs are relative to the decompiled `Game` assembly. Route A details: `docs/ROUTE_A_WORLDPAINT.md`.
+P0, P1, P3 and the lot-first plot flow (P2/P4 done the vanilla way) are implemented (see the "Status" sections at the end). Decompile refs are relative to the decompiled `Game` assembly. Route A details: `docs/ROUTE_A_WORLDPAINT.md`.
 
 ## Summary
 - Plopped lots are feasible without Harmony patches. Every level prefab (L1–L5) of the design gets only the empty `PlaceableZonedBuildingData` tag, added by our own ComponentBase. Not the vanilla `PlaceableZonedBuilding` component: that forces level 5 and gives signature behaviour.
@@ -198,3 +198,51 @@ overridden back to its zone) while the vanilla 2×2 control next to it was conde
 LevelupJob (5×3 has no vanilla candidate, so only the gate's spawn group made it possible) and the remap; inspector
 JSON with the vanilla LevelSection hidden; all of it again after save + reload. Inspector: the vanilla level bar
 (zone, 3/5) above the Architecte section, design name as the building's title.
+
+## Status: lot-first plot flow
+
+Both routes are lot-first (Jacob's decision). The plot route uses the vanilla object tool instead of an own Plop mode,
+so snapping, rotation (right-click), the red overlap check and replacing growables are the game's.
+
+**Flow.** Zones menu → **Architecte** tab (`Prefabs/PlotTiles.cs`: a `UIAssetCategoryPrefab` whose `m_Menu` is the Zones
+menu found through a ZonePrefab's `UIObject.m_Group`; icon = the mod icon) → its only tile **Architecte plot**
+(`ArchitectePlotTile`, a shortcut-tile variant). Opening the tab auto-selects the tile, whose tool
+(`Systems/Plots/PlotPickerToolSystem`, a no-op tool that returns the tile from `GetPrefab` so the menu stays open) shows
+the size picker (`UI/src/components/PlotPicker.tsx`): a 16 × 12 grid, hover grows W × D from the front-left corner, the
+road strip marks the front, the label reads "W × D cells (W·8 m × D·8 m)", the last size is remembered (session).
+A click → `PlotUISystem.Pick` → `PlotPrefabFactory.Request` → once the prefab entity is initialised,
+`ToolSystem.ActivatePrefabTool(plot)`: the vanilla object tool places as many plots as the player clicks, a small
+card shows the size, the count, "Change size" and "Done". Escape in the object tool (object tool → default tool)
+returns to the picker; Escape / right-click / X in the picker closes it (and clears the toolbar selection).
+`ToolbarCleanup.ForgetPlotSelection` forgets the tile / tab so reopening the Zones menu neither reopens the picker nor
+lands on our tab.
+
+**Designing.** Inspector → "Design this plot" → the panel in plot mode: "Design plot" tab = the editor with the size
+locked to the plot (edits of another size are not written back); "Place existing" = library designs of exactly that
+size, a card builds it on the plot (`PlotSystem.BuildExisting`, no new design). Edits reach C# through the usual
+debounced `SetDraft`; `PlotUISystem` writes them to the plot's draft after 20 quiet frames, and at once on Build,
+on close and when another draft is loaded, so closing and reopening keeps them, and they are saved with the city
+(`ArchitectePlot` serialises the draft). Build → `PlotSystem.Build` (saves a new design, orders it on the plot); the
+panel closes when the building is spawned. A new plot's draft starts from the player's last zone / density / style /
+massing / levels (`Systems/UI/DraftChoices`, session), auto layout with the current generator (v3), a random seed.
+
+**Saves.** `PlotSaveSystem` writes one `ArchitectePlotSizesRecord` ("3x2,12x10") per save. On load every size the save
+mentions (the record and each plot's own `ArchitectePlot` data) whose plot prefab doesn't exist is requested at once
+(and so remembered in plot-sizes.txt). Plots read before their prefab existed are placeholders until the save is
+loaded again, so the player gets a "load this save again" dialog, like for embedded designs.
+
+**Failed builds.** A plot's Build must save the design first (registration creates the prefabs from the library
+entry; the order waits for them), so "save only once built" isn't possible. Instead the order carries
+`DeleteDesignOnFail`: when it fails (plot bulldozed meanwhile, registration problem, timeout), `LotSpawnSystem` deletes
+the just-saved design and its thumbnails again unless a building uses it. The plot keeps its draft (it is written
+back before the build), so nothing the player designed is lost while the plot exists.
+
+The temporary "Dev: place a 4×4 plot" setting is gone.
+
+**AutoTest** `"plot": true` with `"loadSave": "Benchmark"` (`Systems/AutoTest/AutoTestSystem.Plot.cs`, see the class
+summary): tab → picker → Pick 12 × 10 → vanilla placement (red check, road-side snap, click) → default draft from
+the last choices → Escape back to the picker → Pick 3 × 2 → Done → bulldoze guard (the failed order's design is
+deleted) → editor write-back, size lock, close + reopen → save (sizes record) → reload → inspector "Design this plot"
+→ the editor's Build on both plots → Place existing on a third → 4 min simulation: road edge, not condemned, renters.
+UI states for an external capture: `autotest/plot_ui_ready.txt` / `plot_ui_ack.txt`. `"plotCheckOnly"` after a restart
+with plot-sizes.txt moved away checks the sizes-from-save path and the reload.
