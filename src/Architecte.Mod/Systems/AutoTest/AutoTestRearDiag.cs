@@ -57,6 +57,9 @@ namespace Architecte.Mod.Systems.AutoTest
                 own.Add(n);
                 if (em.HasComponent<Edge>(n)) { var e = em.GetComponentData<Edge>(n); nodes.Add(e.m_Start); nodes.Add(e.m_End); }
             }
+            var ownIdx = new HashSet<int>();
+            foreach (var o in own) ownIdx.Add(o.Index);
+            foreach (var o in nodes) ownIdx.Add(o.Index);
             var roads = new List<Entity>();
             using (var q = em.CreateEntityQuery(ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<Curve>(), ComponentType.ReadOnly<ConnectedNode>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Owner>()))
             using (var es = q.ToEntityArray(Allocator.Temp))
@@ -79,7 +82,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var listed = false;
                     var cn = em.GetBuffer<ConnectedNode>(r, true);
                     for (var k = 0; k < cn.Length; k++) listed |= cn[k].m_Node == node;
-                    var lanes = 0;
+                    int lanes = 0, toOwnEdges = 0, laneTotal = 0;
                     if (listed && em.HasBuffer<Game.Net.SubLane>(r))
                     {
                         var rl = em.GetBuffer<Game.Net.SubLane>(r, true);
@@ -89,9 +92,11 @@ namespace Architecte.Mod.Systems.AutoTest
                             if (!em.HasComponent<Lane>(l) || em.HasComponent<Deleted>(l)) continue;
                             var lane = em.GetComponentData<Lane>(l);
                             if (lane.m_StartNode.GetOwnerIndex() == node.Index || lane.m_EndNode.GetOwnerIndex() == node.Index) lanes++;
+                            else if (ownIdx.Contains(lane.m_StartNode.GetOwnerIndex()) || ownIdx.Contains(lane.m_EndNode.GetOwnerIndex())) toOwnEdges++;
                         }
+                        laneTotal = rl.Length;
                     }
-                    sb.Append($" | road {r.Index} edgeDist={d - hw:0.0} dy={dy:0.0} listed={listed}{(listed ? $" connectionLanes={lanes}" : "")} (its ConnectedNodes={cn.Length})");
+                    sb.Append($" | road {r.Index} edgeDist={d - hw:0.0} dy={dy:0.0} listed={listed}{(listed ? $" connectionLanes={lanes} (to our edges {toOwnEdges}, road sub-lanes {laneTotal})" : "")} (its ConnectedNodes={cn.Length})");
                 }
             }
             return sb.ToString();
