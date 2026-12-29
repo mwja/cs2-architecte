@@ -223,6 +223,19 @@ namespace Architecte.Mod.Systems.Placement
         private static readonly Queue<LotOrder> s_Queue = new Queue<LotOrder>();
         private readonly List<LotOrder> m_Resolving = new List<LotOrder>();
         private readonly List<(LotOrder order, int wait)> m_Waiting = new List<(LotOrder, int)>();
+        /// <summary>Plot builds whose batches get refreshed: seen in game, a building created on a plot's spot kept
+        /// the blue selection outline (a stale MeshLayer.Outline; no Error / Warning / Override / Highlighted / Temp
+        /// on it) until its batches were updated. Refreshed ~30 frames after the spawn and once more when its
+        /// construction ends.</summary>
+        private readonly List<PlotRefresh> m_Refresh = new List<PlotRefresh>();
+
+        private sealed class PlotRefresh
+        {
+            public Entity Prefab, Building;
+            public float3 Position;
+            public int Frames;
+            public bool First, Construction;
+        }
         private TerrainSystem m_TerrainSystem;
         private PrefabSystem m_PrefabSystem;
         private CitySystem m_CitySystem;
@@ -263,6 +276,45 @@ namespace Architecte.Mod.Systems.Placement
                 m_Waiting.RemoveAt(i--);
                 Spawn(o);
             }
+            for (var i = 0; i < m_Refresh.Count; i++)
+                if (TickRefresh(m_Refresh[i])) m_Refresh.RemoveAt(i--);
+        }
+
+        /// <summary>True when done with this entry.</summary>
+        private bool TickRefresh(PlotRefresh r)
+        {
+            r.Frames++;
+            if (r.Frames > 60 * 60 * 20) return true; // give up after ~20 min of frames
+            if (!r.First)
+            {
+                if (r.Frames < 30) return false;
+                if (r.Building == Entity.Null)
+                {
+                    using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() } }))
+                    using (var es = q.ToEntityArray(Unity.Collections.Allocator.Temp))
+                        foreach (var e in es)
+                            if (EntityManager.GetComponentData<PrefabRef>(e).m_Prefab == r.Prefab && math.distance(EntityManager.GetComponentData<Transform>(e).m_Position.xz, r.Position.xz) < 2f) { r.Building = e; break; }
+                    if (r.Building == Entity.Null) return r.Frames > 600;
+                }
+                RefreshBatches(r.Building);
+                r.First = true;
+                return !r.Construction;
+            }
+            if (!EntityManager.Exists(r.Building) || EntityManager.HasComponent<Deleted>(r.Building)) return true;
+            if (EntityManager.HasComponent<UnderConstruction>(r.Building)) return false;
+            RefreshBatches(r.Building);
+            return true;
+        }
+
+        private void RefreshBatches(Entity building)
+        {
+            if (!EntityManager.Exists(building)) return;
+            var list = new List<Entity> { building };
+            if (EntityManager.HasBuffer<Game.Objects.SubObject>(building))
+                foreach (var so in EntityManager.GetBuffer<Game.Objects.SubObject>(building, true)) list.Add(so.m_SubObject);
+            foreach (var e in list)
+                if (EntityManager.Exists(e) && !EntityManager.HasComponent<Deleted>(e) && !EntityManager.HasComponent<BatchesUpdated>(e))
+                    EntityManager.AddComponent<BatchesUpdated>(e);
         }
 
         /// <summary>Design order: true when resolved (Prefab set) or failed (Prefab stays Null).</summary>
@@ -515,6 +567,7 @@ namespace Architecte.Mod.Systems.Placement
             if (!EntityManager.Exists(o.Prefab)) { Fail(o, "prefab vanished"); return; }
             LotSpawner.CreateDefinition(EntityManager, o.Prefab, o.Position, o.Rotation, o.Seed, o.Construction);
             if (o.IsService) Charge(o);
+            m_Refresh.Add(new PlotRefresh { Prefab = o.Prefab, Position = o.Position, Construction = o.Construction });
             Mod.Log.Info($"[Architecte] Build in city ({o.Source}): spawned '{o.PrefabName}' on plot {o.Plot.Index}:{o.Plot.Version} ({o.Width}x{o.Depth}) at ({o.Position.x:0.00},{o.Position.y:0.00},{o.Position.z:0.00}) construction={o.Construction}");
             o.OnSpawned?.Invoke(o);
         }
