@@ -122,6 +122,71 @@ if (args.Length >= 2 && args[0] == "--floors")
     Console.WriteLine($"Output: {Path.GetFullPath(dir)}");
     return;
 }
+// All-round facade check: Architecte.Preview --around <outDir> [name-substring ...]
+//   renders level 3 and 5 of Samples.All + Samples.Big from the four aerial corners (front-left, front-right,
+//   back-right, back-left) into <outDir>/<name>_around.png (one row per level + a row of street-height corner
+//   close-ups of level 5), to check side / rear / courtyard walls.
+if (args.Length >= 2 && args[0] == "--around")
+{
+    var dir = args[1];
+    Directory.CreateDirectory(dir);
+    var filters = args.Skip(2).ToArray();
+    var gen = new BuildingGenerator();
+    var gopts = new GenerationOptions { AtlasTileSize = 256 };
+    var themes3 = new ProceduralTextureThemes();
+    var tex3 = new Dictionary<string, TextureSet>();
+    foreach (var (n, c) in Samples.All().Concat(Samples.Big()))
+    {
+        if (filters.Length > 0 && !filters.Any(f => n.Contains(f, StringComparison.OrdinalIgnoreCase))) continue;
+        var b = gen.Generate(c, gopts);
+        if (!tex3.TryGetValue(b.TextureThemeId, out var ts)) { ts = themes3.Generate(b.TextureThemeId, 256); tex3[b.TextureThemeId] = ts; }
+        const int cw = 720, ch = 540;
+        var levels = new[] { 3, 5 };
+        var sheet = new TextureImage(cw * 4, ch * (levels.Length + 1));
+        for (var li = 0; li < levels.Length; li++)
+        {
+            var mesh = b.ForLevel(levels[li]).Lod0!;
+            var (mn, mx) = mesh.Bounds();
+            var lotW = c.Width * 8f; var lotD = c.Depth * 8f;
+            var target = new Vec3(lotW * 0.5f, System.Math.Max(mx.Y, 8f) * 0.35f, lotD * 0.5f);
+            var radius = new Vec3(lotW, System.Math.Max(mx.Y, 8f), lotD).Length * 0.5f + 1f;
+            var dist = radius / (float)System.Math.Sin(40f * System.Math.PI / 360.0) * 1.02f;
+            var dirs = new[] { new Vec3(-0.75f, 0.6f, -1f), new Vec3(0.75f, 0.6f, -1f), new Vec3(0.75f, 0.6f, 1f), new Vec3(-0.75f, 0.6f, 1f) };
+            for (var k = 0; k < 4; k++)
+            {
+                var r = new SoftwareRenderer(cw, ch, 2);
+                r.LookAt(target + dirs[k].Normalized * dist, target, 40f);
+                r.DrawGround(-12, -12, lotW + 12, lotD + 12, ThumbnailRenderer.GroundColour);
+                r.Draw(mesh, ts.Albedo, Vec3.Zero);
+                var img = r.Resolve();
+                for (var y = 0; y < ch; y++)
+                    for (var x = 0; x < cw; x++)
+                        sheet.Set(k * cw + x, li * ch + y, img.Get(x, y));
+            }
+        }
+        {
+            // Last row: close-ups of the top level's four corners at street height (ground floors, side / rear walls).
+            var mesh = b.ForLevel(levels[^1]).Lod0!;
+            var (mn, mx) = mesh.Bounds();
+            var dirs = new[] { new Vec3(-0.9f, 0.35f, -1f), new Vec3(0.9f, 0.35f, -1f), new Vec3(0.9f, 0.35f, 1f), new Vec3(-0.9f, 0.35f, 1f) };
+            for (var k = 0; k < 4; k++)
+            {
+                var corner = new Vec3(k == 0 || k == 3 ? mn.X : mx.X, System.Math.Min(mx.Y, 12f) * 0.4f, k < 2 ? mn.Z : mx.Z);
+                var r = new SoftwareRenderer(cw, ch, 2);
+                r.LookAt(corner + dirs[k].Normalized * 30f, corner, 50f);
+                r.DrawGround(mn.X - 12, mn.Z - 12, mx.X + 12, mx.Z + 12, ThumbnailRenderer.GroundColour);
+                r.Draw(mesh, ts.Albedo, Vec3.Zero);
+                var img = r.Resolve();
+                for (var y = 0; y < ch; y++)
+                    for (var x = 0; x < cw; x++)
+                        sheet.Set(k * cw + x, levels.Length * ch + y, img.Get(x, y));
+            }
+        }
+        PngWriter.WriteFile(sheet, Path.Combine(dir, $"{n}_around.png"));
+        Console.WriteLine($"{n}: L3 {b.ForLevel(3).Lod0!.TriangleCount} tris, L5 {b.ForLevel(5).Lod0!.TriangleCount} tris");
+    }
+    return;
+}
 var outDir = "preview-out";
 var writeObj = false;
 var closeup = false;

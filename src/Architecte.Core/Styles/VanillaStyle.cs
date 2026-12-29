@@ -65,7 +65,7 @@ namespace Architecte.Core.Styles
                     // one eaves height for the whole group of houses: gable ends then never stand inside a taller
                     // neighbour (the per-rectangle storey step of the single-roof path is not used here)
                     var f = System.Math.Max(1, floors);
-                    var facade = new FacadeSpec(zp.Facade, FacadePattern.Windowed, false, true);
+                    var facade = new FacadeSpec(zp.Facade, FacadePattern.Windowed);
                     var top = AddGroundBlock(m, u.Rect, f, zp, VolumeRole.Base, facade, u.Roof ?? HouseRoof(u.Rect, roofPick[u.Parent]));
                     if (k == 0) mainTop = top;
                 }
@@ -78,7 +78,7 @@ namespace Architecte.Core.Styles
                 string roof;
                 if (lowHouse) roof = HouseRoof(r, roofPick[i]);
                 else roof = config.Zone == ZoneKind.Industrial ? RoofIds.Flat : RoofIds.Parapet;
-                var facade = new FacadeSpec(zp.Facade, lowHouse ? FacadePattern.Windowed : pattern, false, lowHouse);
+                var facade = new FacadeSpec(zp.Facade, lowHouse ? FacadePattern.Windowed : pattern);
                 var top = AddGroundBlock(m, r, f, zp, VolumeRole.Base, facade, roof);
                 if (i == 0) mainTop = top;
             }

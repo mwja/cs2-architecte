@@ -68,6 +68,7 @@ namespace Architecte.Preview
             yield return ("big_vanilla_office_high_12x10", C("vanilla", ZoneKind.Office, Density.High, 12, 10, 8));
             yield return ("big_vanilla_com_high_16x1", C("vanilla", ZoneKind.Commercial, Density.High, 16, 1, 4));
             yield return ("big_vanilla_res_med_1x12", C("vanilla", ZoneKind.Residential, Density.Medium, 1, 12, 4));
+            yield return ("big_vanilla_mixed_med_16x12", C("vanilla", ZoneKind.MixedUse, Density.Medium, 16, 12, 21));
         }
 
         private static BuildingConfig C(string style, ZoneKind zone, Density density, int w, int d, ulong seed) => new BuildingConfig

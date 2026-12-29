@@ -28,19 +28,21 @@ namespace Architecte.Core.Styles
     }
 
     /// <summary>Parsed form of <see cref="Massing.MassVolume.Facade"/>. Id grammar:
-    /// <c>kind[:pattern][+wrap][+partywin]</c>, e.g. "shop:altcols2+wrap", "res:altfloors", "curtain", "mech".
-    /// +wrap: ground-floor shopfronts wrap around onto the side faces (corner emphasis).
-    /// +partywin: walls on the lot sides get windows too (default: blank party walls).</summary>
+    /// <c>kind[:pattern][+wrap][+blankparty]</c>, e.g. "shop:altcols2+wrap", "res:altfloors", "curtain", "mech".
+    /// Every exterior wall gets windows by default: front, sides, back and courtyard faces (a lot side may face a
+    /// side street on a corner, the back a rear street).
+    /// +wrap: ground-floor shopfronts on every face, courtyard / inner faces too (default: front and lot-edge faces).
+    /// +blankparty: opt-in blank walls on the lot sides / back (old default; "+partywin" is accepted and ignored).</summary>
     public sealed class FacadeSpec
     {
         public FacadeKind Kind { get; set; }
         public FacadePattern Pattern { get; set; }
         public bool Wrap { get; set; }
-        public bool PartyWindows { get; set; }
+        public bool BlankParty { get; set; }
 
         public FacadeSpec() { }
-        public FacadeSpec(FacadeKind kind, FacadePattern pattern = FacadePattern.Windowed, bool wrap = false, bool partyWindows = false)
-        { Kind = kind; Pattern = pattern; Wrap = wrap; PartyWindows = partyWindows; }
+        public FacadeSpec(FacadeKind kind, FacadePattern pattern = FacadePattern.Windowed, bool wrap = false, bool blankParty = false)
+        { Kind = kind; Pattern = pattern; Wrap = wrap; BlankParty = blankParty; }
 
         private static readonly string[] KindIds = { "res", "shop", "office", "curtain", "ind", "plain", "mech" };
         private static readonly string[] PatternIds = { "win", "altcols2", "altcols3", "altfloors", "altends", "altall" };
@@ -50,7 +52,7 @@ namespace Architecte.Core.Styles
             var sb = new StringBuilder(KindIds[(int)Kind]);
             if (Pattern != FacadePattern.Windowed) sb.Append(':').Append(PatternIds[(int)Pattern]);
             if (Wrap) sb.Append("+wrap");
-            if (PartyWindows) sb.Append("+partywin");
+            if (BlankParty) sb.Append("+blankparty");
             return sb.ToString();
         }
 
@@ -73,7 +75,8 @@ namespace Architecte.Core.Styles
             for (var i = 1; i < parts.Length; i++)
             {
                 if (parts[i] == "wrap") spec.Wrap = true;
-                else if (parts[i] == "partywin") spec.PartyWindows = true;
+                else if (parts[i] == "blankparty") spec.BlankParty = true;
+                // "partywin": windows on party walls, the default now
             }
             return spec;
         }
@@ -93,23 +96,27 @@ namespace Architecte.Core.Styles
         }
 
         /// <summary>Tile for one bay. groundStorey: storey 0 of a volume standing on the ground.
-        /// front: the face looks at the road side (-Z). party: the face lies on a lot side shared with neighbours.</summary>
+        /// front: the face looks at the road side (-Z). party: the face lies on a lot side or the lot back (a neighbour,
+        /// or a side / rear street when the lot sits on a corner or runs through the block).
+        /// Ground floor: entrances in the middle of the front, and for shops / offices also of lot-edge faces;
+        /// shopfronts on the front and lot-edge faces (all faces with +wrap); windows elsewhere.</summary>
         public SurfaceKind Tile(int storey, int bay, int bayCount, bool groundStorey, bool front, bool party)
         {
             if (Kind == FacadeKind.Mechanical) return SurfaceKind.Mechanical;
-            if (party && !PartyWindows) return SurfaceKind.WallPlain;
+            if (party && BlankParty) return SurfaceKind.WallPlain;
             if (Kind == FacadeKind.Plain) return SurfaceKind.WallPlain;
             var entrance = bay == bayCount / 2;
             if (groundStorey)
             {
-                var shopFace = front || (Wrap && !party);
+                var street = front || party;
+                var shopFace = street || Wrap;
                 switch (Kind)
                 {
                     case FacadeKind.Shop:
-                        if (front && entrance) return SurfaceKind.Entrance;
+                        if (street && entrance) return SurfaceKind.Entrance;
                         return shopFace ? SurfaceKind.Shopfront : SurfaceKind.WallWindowed;
                     case FacadeKind.Office:
-                        if (front && entrance) return SurfaceKind.Entrance;
+                        if (street && entrance) return SurfaceKind.Entrance;
                         return shopFace ? SurfaceKind.Shopfront : SurfaceKind.CurtainWall;
                     case FacadeKind.Curtain:
                         return front && entrance ? SurfaceKind.Entrance : SurfaceKind.CurtainWall;
