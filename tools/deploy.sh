@@ -7,7 +7,6 @@
 #                               Refuses while Cities: Skylines II is running. Ask the player first.
 #   tools/deploy.sh --uninstall remove Mods/Architecte again (designs in ModsData/Architecte are kept).
 #                               Refuses while the game is running.
-# The mod is also dormant outside the "Mod Test" playset (see src/Architecte.Mod/PlaysetGate.cs).
 #
 # Local mod layout (same as RemoveStartingRoads): <Mods>/Architecte/{Architecte.dll, Architecte.Core.dll, 0Harmony.dll,
 # [Architecte.mjs, Architecte.css, images/]}. The game loads every DLL in the folder (the core and Harmony as

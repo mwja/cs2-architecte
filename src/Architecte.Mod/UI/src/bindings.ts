@@ -7,7 +7,7 @@ const G = mod.id;
 
 /** False until the integration layer has registered IDesignLibrary + IDesignPreviewer. */
 export const ready$ = bindValue<boolean>(G, "Ready", false);
-/** Only bound by C# when the mod is active in this playset; default false hides the button entirely. */
+/** Bound by C# (ArchitecteUISystem) once the mod has loaded; the default false hides the button if it never did. */
 export const active$ = bindValue<boolean>(G, "Active", false);
 export const panelOpen$ = bindValue<boolean>(G, "PanelOpen", false);
 export const draft$ = bindValue<DraftDto | null>(G, "Draft", null);

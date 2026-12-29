@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Architecte.Core.Styles;
 using Architecte.Mod.Library;
@@ -34,20 +35,31 @@ namespace Architecte.Mod
             Log.Info("[Architecte] Status: " + status);
         }
 
-        /// <summary>False when the active playset isn't an allowed one: the mod then registers nothing at all.</summary>
-        public static bool Active { get; private set; }
+        /// <summary>Developer mode: true only when ModsData/Architecte/autotest.json (the in-game test harness) or
+        /// the hidden flag file ModsData/Architecte/dev.flag exists at startup. It registers the test and diagnostic
+        /// systems and turns on verbose logging (<see cref="LogVerbose"/>). Players never have either file.</summary>
+        public static bool DevMode { get; private set; }
+
+        /// <summary>Detailed diagnostic log line, written only in <see cref="DevMode"/>.</summary>
+        public static void LogVerbose(string message)
+        {
+            if (DevMode) Log.Info(message);
+        }
+
+        private static bool DetectDevMode()
+        {
+            try
+            {
+                var dir = Assets.ArchitecteDatabase.ModsDataPath;
+                return File.Exists(Path.Combine(dir, "autotest.json")) || File.Exists(Path.Combine(dir, "dev.flag"));
+            }
+            catch { return false; }
+        }
 
         public void OnLoad(UpdateSystem updateSystem)
         {
-            Log.Info($"[Architecte] Loading {typeof(Mod).Assembly.GetName().Version} (core {typeof(Architecte.Core.Config.BuildingConfig).Assembly.GetName().Version})");
-            Active = PlaysetGate.IsAllowed(out var gateReason);
-            if (!Active)
-            {
-                // Dormant: no systems, no prefabs, no settings page, no UI button (the UI hides itself without the C# bindings).
-                Log.Info("[Architecte] Dormant in this playset: " + gateReason);
-                return;
-            }
-            Log.Info("[Architecte] Active: " + gateReason);
+            DevMode = DetectDevMode();
+            Log.Info($"[Architecte] Loading {typeof(Mod).Assembly.GetName().Version} (core {typeof(Architecte.Core.Config.BuildingConfig).Assembly.GetName().Version}){(DevMode ? " in developer mode" : "")}");
             try
             {
                 Settings = new Setting(this);
@@ -55,7 +67,7 @@ namespace Architecte.Mod
                 GameManager.instance.localizationManager.AddSource("en-US", new LocaleEN(Settings));
                 GameManager.instance.localizationManager.AddSource("en-US", new Architecte.Mod.Prefabs.PrefabLocale());
                 AssetDatabase.global.LoadSettings(Id, Settings, new Setting(this));
-                Log.Info($"[Architecte] Settings: RegisterTestBuilding={Settings.RegisterTestBuilding}");
+                Log.Info($"[Architecte] Settings: SiteLanes={Settings.SiteLanes} GenerateProps={Settings.GenerateProps}");
             }
             catch (Exception e)
             {
@@ -83,9 +95,6 @@ namespace Architecte.Mod
             updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.BuildInCityUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateBefore<Architecte.Mod.Systems.Placement.LotSpawnSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
-            // Lot test harness: inert unless ModsData/Architecte/lottest.json exists.
-            updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.LotTestSystem>(SystemUpdatePhase.MainLoop);
-            updateSystem.UpdateAt<ArchitecteDiagnosticsSystem>(SystemUpdatePhase.MainLoop);
             updateSystem.UpdateBefore<ArchitecteSerializeSystem>(SystemUpdatePhase.Serialize);
             // Architecte plots (lot-first Platter route): size + draft on placement, draft dropped on bulldoze.
             updateSystem.UpdateAt<Architecte.Mod.Systems.Plots.PlotSystem>(SystemUpdatePhase.ModificationEnd);
@@ -98,10 +107,18 @@ namespace Architecte.Mod
             // "Architecte" section of the selected-info panel; SelectedInfoUISystem updates it (not in the loop).
             updateSystem.World.GetOrCreateSystemManaged<Architecte.Mod.Systems.UI.ArchitecteInfoSection>();
             updateSystem.World.GetOrCreateSystemManaged<Architecte.Mod.Systems.Plots.ArchitectePlotInfoSection>();
-            // In-game visual test harness: inert (disables itself) unless ModsData/Architecte/autotest.json exists.
-            // Before ModificationSystem so the object definitions it creates are generated in the same frame.
-            updateSystem.UpdateBefore<Architecte.Mod.Systems.AutoTest.AutoTestSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
-            updateSystem.UpdateAt<Architecte.Mod.Systems.AutoTest.AutoTestUiPhaseSystem>(SystemUpdatePhase.UIUpdate);
+            if (DevMode)
+            {
+                // Developer-only systems; never registered in normal play.
+                // In-game visual test harness (still inert unless ModsData/Architecte/autotest.json exists). Before
+                // ModificationSystem so the object definitions it creates are generated in the same frame.
+                updateSystem.UpdateBefore<Architecte.Mod.Systems.AutoTest.AutoTestSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
+                updateSystem.UpdateAt<Architecte.Mod.Systems.AutoTest.AutoTestUiPhaseSystem>(SystemUpdatePhase.UIUpdate);
+                // Lot test harness: inert unless ModsData/Architecte/lottest.json exists.
+                updateSystem.UpdateAt<Architecte.Mod.Systems.Placement.LotTestSystem>(SystemUpdatePhase.MainLoop);
+                // Detailed state dump after each city load plus a building count every few minutes.
+                updateSystem.UpdateAt<ArchitecteDiagnosticsSystem>(SystemUpdatePhase.MainLoop);
+            }
             // Site sub-nets (Road cells) for placed Architecte buildings; inert unless site lanes are on.
             updateSystem.UpdateBefore<SiteNetSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
             // Street addresses for our zoned buildings (the plopped-growable tag would name them after the prefab).
