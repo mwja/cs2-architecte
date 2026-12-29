@@ -7,6 +7,7 @@ import { preview$, serviceTypes$, styles$ } from "bindings";
 import { BuildingKind, CellFunction, Density, DraftDto, ParkingMode, PreviewDto, SERVICE_ZONE, ZoneKind, convertForUnderground, defaultParkingMode, isService, randomSeed, resizeCells } from "domain";
 import { hasEnglish, useT } from "l10n";
 import { parseTour, revealInScroll, uiTour$ } from "tour";
+import { FloorsPicker } from "./FloorsPicker";
 import { Select, SelectOption } from "./Select";
 import { useDraft } from "./useDraft";
 import styles from "../Architecte.module.scss";
@@ -99,6 +100,7 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
   if (!styleOptions.some((o) => o.value === draft.StyleId)) styleOptions.push({ value: draft.StyleId, label: styleName(draft.StyleId) });
   const massing = styleList.find((st) => st.Id === draft.StyleId)?.MassingToggle;
   return (
+    <>
     <div className={styles.pickers}>
       <div className={styles.pickerCol}>
         <Select<number> label={t("Zone")} value={service ? SERVICE_ZONE : draft.Zone} options={zoneOptions} onChange={onZone} />
@@ -125,6 +127,8 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
         )}
       </div>
     </div>
+    <FloorsPicker m={m} />
+    </>
   );
 };
 

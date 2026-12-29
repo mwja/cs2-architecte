@@ -49,6 +49,11 @@ namespace Architecte.Mod.Services
         public List<KeyValuePair<string, string>> ServiceStats { get; set; } = new List<KeyValuePair<string, string>>();
         public string ServiceTemplate { get; set; } = "";
         public float ServiceRatio { get; set; }
+        /// <summary>Growables: floors the generator aims for at L1 / L5 (the design's range, or the automatic pick when
+        /// it has none) and the highest maximum the editor allows for its zone/density (core FloorRange).</summary>
+        public int FloorsMin { get; set; }
+        public int FloorsMax { get; set; }
+        public int FloorsCap { get; set; }
     }
 
     public sealed class LevelPreview

@@ -1,0 +1,16 @@
+// Floor range: "Floors  [− 3 +] to [− 8 +]  Auto" on one line, the per-level read-out below.
+.floors { margin-top: 6rem; margin-bottom: 4rem; }
+.line {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.line > div { margin-right: 10rem; }
+.auto { color: rgba(255, 255, 255, 0.55); font-size: 12rem; margin-left: 4rem; }
+.readout {
+  margin-top: 3rem;
+  font-size: 12rem;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+}
