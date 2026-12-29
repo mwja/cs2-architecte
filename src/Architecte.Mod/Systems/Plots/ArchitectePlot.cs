@@ -70,17 +70,30 @@ namespace Architecte.Mod.Systems.Plots
 
         public static bool Has(string id) { lock (s_Lock) return !string.IsNullOrEmpty(id) && s_Json.ContainsKey(id); }
 
+        /// <summary>The draft (validated; Id "" = an unsaved design), or null when missing or invalid.</summary>
         public static BuildingConfig Get(string id)
         {
             var json = JsonFor(id);
             if (string.IsNullOrEmpty(json)) return null;
-            return BuildingConfigSerializer.TryFromJson(json, out var cfg, out _) ? cfg : null;
+            if (!BuildingConfigSerializer.TryFromJson(json, out var cfg, out var error) || cfg == null)
+            {
+                Mod.Log.Warn($"[Architecte] Plot draft '{id}' is invalid: {error}");
+                return null;
+            }
+            cfg.Id = "";
+            return cfg;
         }
 
+        /// <summary>Stores a copy of the draft. The stored JSON carries the draft id as its Id (the serializer's
+        /// validation wants a safe id); <see cref="Get"/> hands it back without.</summary>
         public static void Set(string id, BuildingConfig cfg)
         {
             if (string.IsNullOrEmpty(id) || cfg == null) return;
-            var json = BuildingConfigSerializer.ToJson(cfg, pretty: false);
+            var keep = cfg.Id;
+            cfg.Id = id;
+            string json;
+            try { json = BuildingConfigSerializer.ToJson(cfg, pretty: false); }
+            finally { cfg.Id = keep; }
             lock (s_Lock) s_Json[id] = json;
         }
 

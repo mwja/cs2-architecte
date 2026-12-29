@@ -195,9 +195,8 @@ namespace Architecte.Mod.Systems.Plots
             }
             var library = Library.DesignLibrary.Instance;
             if (library == null) return null;
-            var cfg = BuildingConfigSerializer.TryFromJson(BuildingConfigSerializer.ToJson(draft, pretty: false), out var copy, out _) ? copy : draft;
-            cfg.Id = "";
-            var stored = library.Save(cfg); // queues the runtime registration
+            draft.Id = ""; // always a NEW design: the plot's building never changes another design's prefabs
+            var stored = library.Save(draft); // stores a copy, queues the runtime registration
             var order = new LotOrder
             {
                 ConfigId = stored.Id,

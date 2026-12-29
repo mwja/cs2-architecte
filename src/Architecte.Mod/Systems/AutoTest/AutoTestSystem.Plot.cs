@@ -234,6 +234,7 @@ namespace Architecte.Mod.Systems.AutoTest
                         if (string.IsNullOrEmpty(PlotSystem.DraftIdOf(EntityManager, m_Plot2))) { m_Plot2 = Entity.Null; return; } // PlotSystem sees it at ModificationEnd
                         m_PlotBulldozedBefore = PlotSystem.BulldozedCount;
                         var d2 = PlotSystem.DraftOf(EntityManager, m_Plot2);
+                        if (d2 == null) { m_Result.Step("plot.bulldozeGuard", false, "second plot has no draft"); NextPlotStage(9); return; }
                         d2.Name = "AutoTest bulldozed plot " + DateTime.Now.ToString("HHmmss");
                         m_Plot2Order = PlotSystem.Build(EntityManager, m_Plot2, d2, "autotest-plot2", construction: false);
                         if (m_Plot2Order != null) { m_Plot2Order.OnFailed = (o, why) => m_Plot2Failed = true; m_Plot2Order.OnSpawned = o => m_Plot2Spawned = true; }
