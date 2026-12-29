@@ -37,22 +37,15 @@ remove all Architecte buildings in the options in the settings menu (Options →
 	<!--Thumbnail and screenshots: paths relative to src/Architecte.Mod (the directory ModPublisher runs in)-->
 	<Thumbnail Value="Properties/Thumbnail.png" />
 	<Screenshot Value="../../docs/screenshots/10_hero_courtyard_blocks_day.jpg" />
-	<Screenshot Value="../../docs/screenshots/12_hero_courtyard_blocks_dusk.jpg" />
-	<Screenshot Value="../../docs/screenshots/11_hero_courtyard_blocks_aerial.jpg" />
-	<Screenshot Value="../../docs/screenshots/40_city_office_block_with_parking.png" />
 	<Screenshot Value="../../docs/screenshots/41_city_mixed_use_corner_block_tram.png" />
-	<Screenshot Value="../../docs/screenshots/42_city_commercial_strip_car_park_tram.png" />
-	<Screenshot Value="../../docs/screenshots/43_city_big_box_store_car_park.png" />
 	<Screenshot Value="../../docs/screenshots/01_zones_tab_size_picker_16x12.jpg" />
 	<Screenshot Value="../../docs/screenshots/03_editor_preview_drawing_rear_parking.png" />
 	<Screenshot Value="../../docs/screenshots/44_city_rear_access_car_park_oak_alley.png" />
-	<Screenshot Value="../../docs/screenshots/05_plot_built_terrace_building.jpg" />
-	<Screenshot Value="../../docs/screenshots/08_info_panel_custom_building.jpg" />
+	<Screenshot Value="../../docs/screenshots/12_hero_courtyard_blocks_dusk.jpg" />
 	<Screenshot Value="../../docs/screenshots/16_podium_towers_L5.jpg" />
 	<Screenshot Value="../../docs/screenshots/18_terrace_court_mixed_use_EU.jpg" />
-	<Screenshot Value="../../docs/screenshots/20_garden_court_NA.jpg" />
-	<Screenshot Value="../../docs/screenshots/21_quad_courtyard_NA_L5_top.jpg" />
-	<Screenshot Value="../../docs/screenshots/13_hero_courtyard_blocks_night.jpg" />
+	<Screenshot Value="../../docs/screenshots/40_city_office_block_with_parking.png" />
+	<Screenshot Value="../../docs/screenshots/08_info_panel_custom_building.jpg" />
 	<Tag Value="Code Mod" />
 	<Disclosure>AI was used in the development of this mod. I am a senior software developer and this is a personal project.</Disclosure>
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/architecte.1958965/" />

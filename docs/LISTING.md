@@ -120,26 +120,19 @@ Code Mod
 
 One path per line, relative to the repository root (the script turns them into paths ModPublisher can
 read). Lines starting with `#` are skipped. The script stops if a file is missing: the 01–08 UI-flow shots
-may be renamed or retaken, so check this list after a screenshot update. Paradox Mods shows them in this order.
+may be renamed or retaken, so check this list after a screenshot update. Paradox Mods shows them in this order, and accepts at most 10.
 
 <!-- BEGIN:Screenshots -->
 docs/screenshots/10_hero_courtyard_blocks_day.jpg
-docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
-docs/screenshots/11_hero_courtyard_blocks_aerial.jpg
-docs/screenshots/40_city_office_block_with_parking.png
 docs/screenshots/41_city_mixed_use_corner_block_tram.png
-docs/screenshots/42_city_commercial_strip_car_park_tram.png
-docs/screenshots/43_city_big_box_store_car_park.png
 docs/screenshots/01_zones_tab_size_picker_16x12.jpg
 docs/screenshots/03_editor_preview_drawing_rear_parking.png
 docs/screenshots/44_city_rear_access_car_park_oak_alley.png
-docs/screenshots/05_plot_built_terrace_building.jpg
-docs/screenshots/08_info_panel_custom_building.jpg
+docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
 docs/screenshots/16_podium_towers_L5.jpg
 docs/screenshots/18_terrace_court_mixed_use_EU.jpg
-docs/screenshots/20_garden_court_NA.jpg
-docs/screenshots/21_quad_courtyard_NA_L5_top.jpg
-docs/screenshots/13_hero_courtyard_blocks_night.jpg
+docs/screenshots/40_city_office_block_with_parking.png
+docs/screenshots/08_info_panel_custom_building.jpg
 <!-- END:Screenshots -->
 
 ## Forum link
