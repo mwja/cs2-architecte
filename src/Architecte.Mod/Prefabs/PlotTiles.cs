@@ -57,7 +57,7 @@ namespace Architecte.Mod.Prefabs
 
                 PrefabLocale.Set($"SubServices.NAME[{CategoryName}]", "Architecte");
                 PrefabLocale.Set(PrefabLocale.NameKey(TileName), "Architecte plot");
-                PrefabLocale.Set(PrefabLocale.DescriptionKey(TileName), "Reserve a lot of any size up to 16 × 12 cells along a road. Pick the size (drag across the grid), place the plot along a road, then design its building in the editor that opens.");
+                PrefabLocale.Set(PrefabLocale.DescriptionKey(TileName), "Reserve a lot of any size up to 16 × 12 cells along a road. Pick the size, place the plot along a road, then design its building in the editor that opens.");
                 Mod.Log.Info($"[Architecte] Plot tile: category '{CategoryName}' in menu '{ZonesMenu.name}', tile '{TileName}'");
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Plot tile registration failed; no Architecte tab in the Zones menu"); }

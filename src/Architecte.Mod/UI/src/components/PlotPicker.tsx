@@ -1,12 +1,12 @@
-// Plot size picker (Zones menu → Architecte → "Architecte plot"), Platter-like: the W × D rectangle grows from the
-// front-left corner (the road is at the bottom) to the cell under the cursor. Press and drag across the grid to size
-// width and depth together, release to pick (a plain hover + click works too); the vanilla placement tool then places
-// a plot of that size and the editor opens for it. While placing, a small card with the size and how to go back.
+// Plot size picker (Zones menu → Architecte → "Architecte plot"), Platter-like: hover a W × D rectangle growing from
+// the front-left corner (the road is at the bottom), click to pick; the last picked size stays outlined (and named
+// under the size) while hovering. The vanilla placement tool then places a plot of that size and the editor opens
+// for it. While placing, a small card with the size and how to go back.
 // C# side: src/Architecte.Mod/Systems/Plots/PlotUISystem.cs and PlotPickerToolSystem.cs.
 import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Panel } from "cs2/ui";
-import { Component, MouseEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { Component, MouseEvent, ReactNode, useEffect, useState } from "react";
 import { useT } from "l10n";
 import { PlotFlow, PlotToolDto, plotChangeSize, plotClosePicker, plotPick, plotTool$ } from "plotTool";
 import styles from "./PlotPicker.module.scss";
@@ -44,42 +44,17 @@ const useRecentMessage = (s: PlotToolDto) => {
 
 const SizePicker = ({ s }: { s: PlotToolDto }) => {
   const t = useT();
-  const [hover, setHoverState] = useState<[number, number] | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const hoverRef = useRef<[number, number] | null>(null);
-  const draggingRef = useRef(false);
+  const [hover, setHover] = useState<[number, number] | null>(null);
   const preparing = s.Flow === PlotFlow.Preparing;
   const message = useRecentMessage(s);
   const maxW = Math.max(1, s.MaxWidth);
   const maxD = Math.max(1, s.MaxDepth);
   const [w, d] = preparing ? [s.Width, s.Depth] : hover ?? [s.LastWidth, s.LastDepth];
   const hot = preparing || hover !== null;
-
-  const setHover = (v: [number, number] | null) => {
-    const cur = hoverRef.current;
-    if (cur === v || (cur && v && cur[0] === v[0] && cur[1] === v[1])) return;
-    hoverRef.current = v;
-    setHoverState(v);
-  };
-  const endDrag = () => {
-    draggingRef.current = false;
-    setDragging(false);
-  };
-  const pick = (size: [number, number] | null) => {
-    endDrag();
-    if (size && !preparing) plotPick(size[0], size[1]);
-  };
-
-  // Released outside the grid while dragging: pick the last size the drag reached (clamped to the grid).
-  useEffect(() => {
-    if (!dragging) return;
-    const up = (e: globalThis.MouseEvent) => {
-      if (e.button !== 0 || !draggingRef.current) return;
-      pick(hoverRef.current);
-    };
-    window.addEventListener("mouseup", up);
-    return () => window.removeEventListener("mouseup", up);
-  }, [dragging]);
+  // The last picked size stays outlined under the hover, so a quick re-adjust starts from what was used before.
+  const lastW = Math.max(0, s.LastWidth);
+  const lastD = Math.max(0, s.LastDepth);
+  const showLast = hot && lastW > 0 && lastD > 0 && (lastW !== w || lastD !== d);
 
   // Right-click anywhere on the picker closes it (in the world the tool's cancel does the same).
   const onContext = (e: MouseEvent) => {
@@ -90,7 +65,6 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
     if (e.button === 2) {
       e.preventDefault();
       e.stopPropagation();
-      endDrag();
       plotClosePicker();
     }
   };
@@ -100,26 +74,22 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
     const cells = [];
     for (let x = 0; x < maxW; x++) {
       const inside = x < w && z < d;
-      const size: [number, number] = [x + 1, z + 1];
+      const inLast = x < lastW && z < lastD;
       cells.push(
         <div
           key={x}
-          className={classNames(styles.cell, inside && (hot ? styles.hot : styles.last), x === 0 && z === 0 && styles.anchor)}
-          onMouseEnter={() => !preparing && setHover(size)}
-          onMouseMove={() => !preparing && setHover(size)}
+          className={classNames(
+            styles.cell,
+            inside ? (hot ? styles.hot : styles.last) : hot && inLast && styles.lastGhost,
+            inside && showLast && inLast && styles.hotLast,
+            x === 0 && z === 0 && styles.anchor
+          )}
+          onMouseEnter={() => !preparing && setHover([x + 1, z + 1])}
           onMouseDown={(e) => {
             if (e.button !== 0 || preparing) return;
             e.preventDefault();
             e.stopPropagation();
-            setHover(size);
-            draggingRef.current = true;
-            setDragging(true);
-          }}
-          onMouseUp={(e) => {
-            if (e.button !== 0 || preparing || !draggingRef.current) return;
-            e.preventDefault();
-            e.stopPropagation();
-            pick(size);
+            plotPick(x + 1, z + 1);
           }}
         />
       );
@@ -137,7 +107,7 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
         <div className={styles.body}>
           <div className={styles.intro}>{t("Plot.PickerIntro")}</div>
           <div className={styles.edgeLabel}>{t("Plot.Back")}</div>
-          <div className={styles.grid} onMouseLeave={() => !draggingRef.current && setHover(null)}>
+          <div className={styles.grid} onMouseLeave={() => setHover(null)}>
             {rows}
           </div>
           <div className={styles.road} style={{ width: `${maxW * 24 + 4}rem` }}>
@@ -149,7 +119,8 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
             <div className={styles.roadLabel}>{t("Plot.RoadSide")}</div>
           </div>
           <div className={hot ? styles.size : styles.sizeDim}>{t("Plot.SizeLabel", w, d, w * 8, d * 8)}</div>
-          <div className={styles.hint}>{preparing ? t("Plot.Preparing") : hover || dragging ? t("Plot.ClickToPick") : t("Plot.LastSize")}</div>
+          {showLast ? <div className={styles.lastLine}>{t("Plot.LastSizeLabel", lastW, lastD)}</div> : null}
+          <div className={styles.hint}>{preparing ? t("Plot.Preparing") : hover ? t("Plot.ClickToPick") : t("Plot.LastSize")}</div>
           {message && <div className={styles.error}>{t(message, s.MessageDetail)}</div>}
         </div>
       </Panel>
