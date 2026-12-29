@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="${1:-$ROOT/docs/screenshots/12_hero_courtyard_blocks_dusk.jpg}"
 CROP="${2:-820x820+560+250}"
 OUT="$ROOT/src/Architecte.Mod/Properties/Thumbnail.png"
-TAGLINE="${TAGLINE:-DESIGN YOUR OWN BUILDINGS}"
+TAGLINE="${TAGLINE:-DESIGN YOUR CITY}"
 
 command -v magick >/dev/null || { echo "ImageMagick (magick) not found" >&2; exit 1; }
 command -v rsvg-convert >/dev/null || { echo "rsvg-convert not found" >&2; exit 1; }
