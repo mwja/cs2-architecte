@@ -244,6 +244,17 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_editor_settings.png"), keepUI: true); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("show.editorSettingsShot");
+                    NextShow(8);
+                    return;
+                }
+                case 8: // one dropdown open (Style): a click on its toggle through the Gameface view
+                {
+                    ParkMouse(0.1f, 0.88f);
+                    if (m_ShowFrames == 5) AutoTestResult.Info("showcase: open the Style dropdown: " + AutoTestCapture.RunScript(OpenDropdownJs));
+                    if (m_ShowFrames < 70) return;
+                    if (m_ShowCapture == null) { m_ShowCapture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, $"{m_Result.RunId}_show_editor_dropdown.png"), keepUI: true); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("show.editorDropdownShot");
                     World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
                     ShowFinish();
                     return;
@@ -343,6 +354,12 @@ namespace Architecte.Mod.Systems.AutoTest
             if (mouse == null) return;
             UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState { position = new UnityEngine.Vector2(UnityEngine.Screen.width * fx, UnityEngine.Screen.height * fy) });
         }
+
+        /// <summary>Clicks the third Architecte dropdown toggle (Zone, Density, Style, ...) with synthetic mouse events.</summary>
+        private const string OpenDropdownJs =
+            "(function(){var t=document.querySelectorAll('[class*=\"arch_dropdownToggle_\"]');var e=t.length>2?t[2]:t[0];if(!e)return;" +
+            "var r=e.getBoundingClientRect();var o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};" +
+            "['mouseover','mouseenter','mousedown','mouseup','click'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,o));});})();";
 
         private void ShowCaptured(string step)
         {
