@@ -504,6 +504,25 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Shots.Enqueue(new Shot { Name = label + "_street", Pivot = t.m_Position + fwd * 10f, Yaw = yaw - 60f, Pitch = 25f, Zoom = math.max(zoom * 2.2f, 160f) });
         }
 
+        /// <summary>Stills: two 3/4 views of one building (front-left low, front-right higher), framed from ~1.6x its
+        /// size with the pivot raised to mid-height so the whole building sits in the frame.</summary>
+        private void AddStillShots(string name, Entity building)
+        {
+            if (building == Entity.Null || !EntityManager.Exists(building) || !EntityManager.HasComponent<Transform>(building)) return;
+            var t = EntityManager.GetComponentData<Transform>(building);
+            var prefab = EntityManager.GetComponentData<PrefabRef>(building).m_Prefab;
+            var h = EntityManager.HasComponent<ObjectGeometryData>(prefab) ? math.max(4f, EntityManager.GetComponentData<ObjectGeometryData>(prefab).m_Size.y) : 20f;
+            var lot = EntityManager.HasComponent<BuildingData>(prefab) ? EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize : new int2(2, 2);
+            var size = math.max(h * 1.05f, math.length(new float2(lot.x, lot.y) * 8f) * 0.75f);
+            var zoom = math.clamp(size * 1.6f + 12f, 30f, 600f) * m_Options.StillsZoom;
+            var fwd = math.rotate(t.m_Rotation, new float3(0, 0, 1));
+            var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z)); // looking at the front
+            var pivot = t.m_Position + new float3(0f, h * 0.4f, 0f);
+            var label = $"{name}_{PrefabName(building)}";
+            m_Shots.Enqueue(new Shot { Name = label + "_34l", Pivot = pivot, Yaw = yaw - 35f, Pitch = 14f, Zoom = zoom });
+            m_Shots.Enqueue(new Shot { Name = label + "_34r", Pivot = pivot, Yaw = yaw + 40f, Pitch = 26f, Zoom = zoom * 1.1f });
+        }
+
         // ------------------------------------------------------------------ helpers
 
         private Entity FindBuilding(Entity prefab, float3 pos, float radius)

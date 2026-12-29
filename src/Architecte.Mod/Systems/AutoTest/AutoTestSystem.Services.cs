@@ -71,7 +71,7 @@ namespace Architecte.Mod.Systems.AutoTest
         private ServiceRun CurrentService => m_ServiceIndex >= 0 && m_ServiceIndex < m_Services.Count ? m_Services[m_ServiceIndex] : null;
 
         /// <summary>Road cells the services run needs (PlanRoads).</summary>
-        private int ServiceRoadCells() => m_Options.ServiceTypes.Sum(id => LotFor(id).x + 2) + 8 + (ControlsWanted() ? 3 * (ControlLotWidth() + 2) : 0);
+        private int ServiceRoadCells() => m_Options.ServiceTypes.Sum(id => LotFor(id).x + 2 * m_Options.ServicesGapCells) + 8 + (ControlsWanted() ? 3 * (ControlLotWidth() + 2) : 0);
 
         private bool ControlsWanted() => m_Options.ServicesControls && m_Options.ServiceTypes.Any(id => id.StartsWith("power", StringComparison.Ordinal));
 
@@ -167,7 +167,7 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 if (s.Block == Entity.Null) { NextService(); return; } // no lot found (step already recorded)
             }
-            else if (!AutoTestRoads.TryAllocateUnzoned(EntityManager, m_ServiceRoad, s.W, s.D, out s.Block, out s.X0))
+            else if (!AutoTestRoads.TryAllocateUnzoned(EntityManager, m_ServiceRoad, s.W, s.D, out s.Block, out s.X0, m_Options.ServicesGapCells))
             {
                 m_Result.Step($"services.{s.Type.Id}.lot", false, $"no free unzoned {s.W}x{s.D} lot on road#{m_ServiceRoad.Index}");
                 NextService();
@@ -549,7 +549,9 @@ namespace Architecte.Mod.Systems.AutoTest
         private void QueueServiceShots()
         {
             if (m_ServicesInCity) { QueueCityServiceShots(); return; }
-            foreach (var s in m_Services) AddBuildingShots("service_" + s.Type.Id, s.Building);
+            foreach (var s in m_Services)
+                if (m_Options.Stills) AddStillShots("service_" + s.Type.Id, s.Building);
+                else AddBuildingShots("service_" + s.Type.Id, s.Building);
         }
     }
 }

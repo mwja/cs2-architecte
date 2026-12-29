@@ -554,6 +554,16 @@ namespace Architecte.Mod.Systems.AutoTest
             m_ShotFailures = 0;
             m_ShotSetName = reload ? "shotsAfterReload" : "shots";
             var prefix = reload ? "reload_" : "";
+            if (m_Options.Stills)
+            {
+                // Presentation stills: each building alone, two 3/4 views, no overview / night / road shots.
+                foreach (var row in m_Rows)
+                    foreach (var p in row.Items.Where(i => i.Ours))
+                        AddStillShots(prefix + "still", p.Building);
+                if (!reload && RoadsWanted) QueueServiceShots();
+                AutoTestResult.Info($"queued {m_Shots.Count} still shot(s)");
+                return;
+            }
             foreach (var row in m_Rows)
                 m_Shots.Enqueue(new Shot { Name = prefix + row.DesignId, Pivot = row.Center, Yaw = 180f, Pitch = 22f, Zoom = AutoTestWorld.OverviewZoom(row.Width, row.MaxHeight) });
             if (!reload && m_Options.CloseUps && m_Rows.Count > 0)

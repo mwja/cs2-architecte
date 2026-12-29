@@ -94,12 +94,27 @@ namespace Architecte.Mod.Systems.AutoTest
                     else notes.Add($"{d.DesignId}: no vanilla growable found for zone entity {zone.Index}");
                 }
                 if (row.Items.Count == 0) continue;
+                if (o.Stills)
+                {
+                    // Each building alone in its own row: nothing else in its 3/4 frames.
+                    foreach (var it in row.Items) rows.Add(MakeRow(d, new List<Placement> { it }));
+                    continue;
+                }
                 row.Width = row.Items.Sum(i => i.LotWidth * 8f) + Gap * (row.Items.Count - 1);
                 row.Depth = row.Items.Max(i => i.LotDepth * 8f);
                 row.MaxHeight = row.Items.Max(i => i.Height);
                 rows.Add(row);
             }
             return rows;
+        }
+
+        private static Row MakeRow(RegisteredDesign d, List<Placement> items)
+        {
+            var row = new Row { DesignId = d.DesignId, ConfigId = d.ConfigId, Items = items };
+            row.Width = items.Sum(i => i.LotWidth * 8f) + Gap * (items.Count - 1);
+            row.Depth = items.Max(i => i.LotDepth * 8f);
+            row.MaxHeight = items.Max(i => i.Height);
+            return row;
         }
 
         private static Placement MakePlacement(EntityManager em, Entity e, string name, string label, string designId, bool ours, int level, int w, int d)

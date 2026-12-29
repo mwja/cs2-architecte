@@ -143,6 +143,16 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>servicesWidth/servicesDepth were given: in the city, use them instead of the template's lot.</summary>
         public bool ServicesLotExplicit;
 
+        // ---- stills (presentation pictures)
+        /// <summary>One placement per row (each level isolated on open land, no neighbours in the frame) and, instead of
+        /// the overview/close-up/night shots, two still 3/4 shots per building (and per service building): front-left at
+        /// a low angle and front-right a bit higher, framed from ~1.6x the building's size, camera held still.</summary>
+        public bool Stills;
+        /// <summary>Distance multiplier for the stills framing (1.0 = default ~1.6x the building's size).</summary>
+        public float StillsZoom = 1f;
+        /// <summary>Free unzoned cells kept on each side of a service lot (default 1; stills: room for 3/4 views).</summary>
+        public int ServicesGapCells = 1;
+
         public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
@@ -234,6 +244,9 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ServicesSampleSeconds = Math.Max(5f, Num(root, "servicesSampleSeconds", o.ServicesSampleSeconds) ?? o.ServicesSampleSeconds);
                 o.ServicesCityControls = Bool(root, "servicesCityControls", o.ServicesCityControls);
                 o.ServicesIgnite = Bool(root, "servicesIgnite", o.ServicesIgnite);
+                o.Stills = Bool(root, "stills", o.Stills);
+                o.StillsZoom = Math.Max(0.3f, Math.Min(4f, Num(root, "stillsZoom", o.StillsZoom) ?? o.StillsZoom));
+                o.ServicesGapCells = Math.Max(1, Math.Min(12, (int)(Num(root, "servicesGapCells", o.ServicesGapCells) ?? o.ServicesGapCells)));
                 o.UiTour = Bool(root, "uiTour", o.UiTour);
                 o.UiTourServices = Bool(root, "uiTourServices", o.UiTourServices);
                 o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
@@ -261,7 +274,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
             $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
-            $"uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
+            $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 
