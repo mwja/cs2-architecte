@@ -1,0 +1,144 @@
+# Paradox Mods listing: Architecte
+
+The Paradox Mods page text lives here. `tools/sync-listing.sh` copies every block between a
+`<!-- BEGIN:Name -->` and `<!-- END:Name -->` marker into `src/Architecte.Mod/Properties/PublishConfiguration.xml`
+and escapes it for XML. Edit only between the markers; the notes outside them are not copied.
+
+- The script refuses to run while a block still contains `TODO` (use `--allow-todo` for a test run).
+- `ModVersion` is not set here: it is read from `<Version>` in `Directory.Build.props` (currently 1.0.0).
+- The thumbnail is fixed: `src/Architecte.Mod/Properties/Thumbnail.png` (rebuild it with `tools/make-thumbnail.sh`).
+- Publishing steps: [PUBLISHING.md](PUBLISHING.md).
+
+---
+
+## Mod ID
+
+Leave this empty for the first upload ("Publish"). ModPublisher prints `Mod published with Id=NNNNN`:
+put that number here before running "NewVersion" or "Update".
+
+<!-- BEGIN:ModId -->
+<!-- END:ModId -->
+
+## Display name
+
+The name shown on Paradox Mods and in the in-game mod browser.
+
+<!-- BEGIN:DisplayName -->
+Architecte
+<!-- END:DisplayName -->
+
+## Short description
+
+One line, plain text (line breaks become spaces). It shows under the name in the mod lists.
+Required by ModPublisher. Limit: ModPublisher doesn't check one, and I couldn't confirm the site's limit,
+so check it. Other mods use one to three sentences (about 100–250 characters).
+
+<!-- BEGIN:ShortDescription -->
+TODO: short description
+<!-- END:ShortDescription -->
+
+## Long description
+
+Required. The mod page body. The template calls the format "a minimal markdown subset". Published
+CS2 mods use `#`/`##` headings, `**bold**`, `*italic*`, `-` bullet lists, links and blank-line
+paragraphs. Tables, images and HTML have not been checked: avoid them. The text is copied as is,
+so keep lines unindented (four leading spaces could turn into a code block).
+
+Facts you may want to cover (all true for 1.0.0):
+- Zones menu → Architecte tab: pick a plot size (up to 16 × 12 cells, 128 m × 96 m), place the plot along a
+  road, and the plot editor opens.
+- Paint cells (building, courtyard, garden, plaza, walkway, parking, road) or let auto layout do it.
+- Zone (residential, commercial, office, industrial, mixed use), density, style (Vanilla, Metro podium, Metro
+  terrace), massing, floors min/max (levels 1–5 interpolated), surface or underground parking.
+- Built buildings level up L1 → L5 with their own geometry, never get abandoned/condemned (plopped-growable
+  protection), windows on every facade, props from the game (trees, benches, lamps, rooftop units).
+- Design library, share codes (`ARCH1:` …), "Edit design" from the building's info panel; designs are embedded
+  in the save, so a save opens on another PC with the mod.
+- Options: driveways/parking lanes and props can be switched off (restart needed).
+- Uses Harmony (bundled, MIT). No other mod required. The game must have the mod enabled in a playset.
+- Removing the mod: the save loses the Architecte buildings (check how they appear without the mod before
+  promising anything).
+
+<!-- BEGIN:LongDescription -->
+TODO: long description (markdown)
+<!-- END:LongDescription -->
+
+## Changelog (1.0.0)
+
+Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
+
+<!-- BEGIN:ChangeLog -->
+TODO: changelog
+<!-- END:ChangeLog -->
+
+## Game version
+
+The "recommended game version". `1.7.*` matches any 1.7 patch (the format other CS2 mods use).
+
+<!-- BEGIN:GameVersion -->
+1.7.*
+<!-- END:GameVersion -->
+
+## Tags
+
+One per line. ModPublisher always adds `Code Mod` itself, and you need at least one tag. Other tags must match
+the tags Paradox Mods offers for Cities: Skylines II (the filter list on the site). I couldn't read that list
+from here and the toolchain doesn't include it, so check the site before adding more.
+
+<!-- BEGIN:Tags -->
+Code Mod
+<!-- END:Tags -->
+
+## Screenshots
+
+One path per line, relative to the repository root (the script turns them into paths ModPublisher can
+read). Lines starting with `#` are skipped. The script stops if a file is missing: the 01–08 UI-flow shots
+may be renamed or retaken, so check this list after a screenshot update. Paradox Mods shows them in this order.
+
+<!-- BEGIN:Screenshots -->
+docs/screenshots/10_hero_courtyard_blocks_day.jpg
+docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
+docs/screenshots/11_hero_courtyard_blocks_aerial.jpg
+docs/screenshots/01_zones_tab_size_picker_16x12.jpg
+docs/screenshots/03_plot_editor_auto_opened_grid.jpg
+docs/screenshots/04_plot_editor_settings_floors_4_to_9.jpg
+docs/screenshots/05_plot_built_terrace_building.jpg
+docs/screenshots/08_info_panel_custom_building.jpg
+docs/screenshots/16_podium_towers_L5.jpg
+docs/screenshots/18_terrace_court_mixed_use_EU.jpg
+docs/screenshots/20_garden_court_NA.jpg
+docs/screenshots/21_quad_courtyard_NA_L5_top.jpg
+docs/screenshots/13_hero_courtyard_blocks_night.jpg
+<!-- END:Screenshots -->
+
+## Forum link
+
+Optional: a Paradox forum thread for discussion (one URL).
+
+<!-- BEGIN:ForumLink -->
+<!-- END:ForumLink -->
+
+## External links
+
+Optional, one per line: `type URL`. Types ModPublisher accepts: discord, github, youtube, twitch, twitter, x,
+paypal, patreon, buymeacoffee, kofi, crowdin, gitlab, gofundme, bluesky. The GitHub repository
+(github.com/mwja/cs2-architecte) is private as far as this repo knows: only link it once it is public.
+
+<!-- BEGIN:ExternalLinks -->
+<!-- END:ExternalLinks -->
+
+## AI disclosure
+
+This toolchain version (ModPublisher, November 2026) supports Paradox Mods' AI disclosure:
+- `AiTags`: one per line. The allowed values come from Paradox's server. Put any value in and run once: an
+  unknown value stops ModPublisher with "Available AiTag values: …" before anything is uploaded. Leave the
+  block empty to leave the disclosure tags unchanged.
+- `Disclosure`: free text, at most 1000 characters (ModPublisher checks this). Leave it empty to skip it.
+
+Decide what to declare for this mod yourself (the code was written with an AI assistant).
+
+<!-- BEGIN:AiTags -->
+<!-- END:AiTags -->
+
+<!-- BEGIN:Disclosure -->
+<!-- END:Disclosure -->

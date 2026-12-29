@@ -48,7 +48,7 @@ namespace Architecte.Mod.Systems.UI
         {
             base.OnCreate();
 
-            CreateBinding("Active", true); // the UI button only renders when this binding exists (mod active in this playset)
+            CreateBinding("Active", true); // the UI button only renders once this binding exists (the C# side has loaded)
             _ready = CreateBinding("Ready", false);
             _panelOpen = CreateBinding("PanelOpen", false);
             _draft = CreateBinding<DraftDto>("Draft", ToDto(_working, _revision));

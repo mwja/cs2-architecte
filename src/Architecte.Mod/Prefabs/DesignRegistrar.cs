@@ -138,8 +138,8 @@ namespace Architecte.Mod.Prefabs
             for (var i = 0; i < 5; i++) massingByLevel[i] = gen.ForLevel(i + 1).Massing;
 
             var siteLanes = SiteLaneBuilder.Build(gen.Site, space, out var siteSummary);
-            if (siteSummary != null) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {siteSummary}");
-            else if (gen.Site.HasLanes) Mod.Log.Info($"[Architecte] Design '{cfg.Id}': {gen.ParkingSpots} parking spots planned; in-game lanes off (setting 'Experimental: lanes for road and parking cells')");
+            if (siteSummary != null) Mod.LogVerbose($"[Architecte] Design '{cfg.Id}': {siteSummary}");
+            else if (gen.Site.HasLanes) Mod.LogVerbose($"[Architecte] Design '{cfg.Id}': {gen.ParkingSpots} parking spots planned; in-game lanes off (setting 'Experimental: lanes for road and parking cells')");
             var propPlan = PropAttacher.Plan(gen); // vanilla props as sub-objects (Prefabs/PropAttacher)
             if (service != null)
             {
@@ -202,7 +202,7 @@ namespace Architecte.Mod.Prefabs
                         Mod.Log.Warn($"[Architecte] {prefab.name}: height {geo.HeightMeters:0.#} m exceeds zone max height {zone.Data.m_MaxHeight}; it won't spawn/level up where the limit applies");
                 }
                 if (isNew) PrefabRegistry.Add(design);
-                Mod.Log.Info($"[Architecte]   {variantId} zone='{zone.Name}' theme='{zone.Theme}' zoneParams=(rp {zone.Params.ResidentialProperties}, sm {zone.Params.SpaceMultiplier}, scale {zone.Params.ScaleResidentials}) {string.Join(" | ", levelLog)}");
+                Mod.LogVerbose($"[Architecte]   {variantId} zone='{zone.Name}' theme='{zone.Theme}' zoneParams=(rp {zone.Params.ResidentialProperties}, sm {zone.Params.SpaceMultiplier}, scale {zone.Params.ScaleResidentials}) {string.Join(" | ", levelLog)}");
             }
             PrefabRegistry.InvalidateEntityMap();
             r.PrefabsMs = sw.ElapsedMilliseconds;

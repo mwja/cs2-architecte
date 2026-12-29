@@ -7,7 +7,7 @@ namespace Architecte.Mod.Prefabs
     /// <summary>One registered design variant: five BuildingPrefabs "{DesignId}_L1".."_L5" (same lot, same zone).</summary>
     public sealed class RegisteredDesign
     {
-        /// <summary>Variant id = prefab base name: "{configId}_{zoneSlug}" (test design: "Architecte_Test_{zoneSlug}").</summary>
+        /// <summary>Variant id = prefab base name: "{configId}_{zoneSlug}".</summary>
         public string DesignId;
         /// <summary>BuildingConfig.Id, or null for the phase-1 test design.</summary>
         public string ConfigId;

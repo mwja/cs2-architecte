@@ -90,7 +90,7 @@ namespace Architecte.Mod.Systems
             if ((!SiteLaneBuilder.Enabled || !LaneCatalog.Ready) && !PrefabRegistry.HasServices) return;
             m_Frame++;
             if (m_Frame % ScanInterval != 0) return;
-            try { Scan(m_Frame % FullScanInterval == 0, m_Frame % StatusInterval < ScanInterval); }
+            try { Scan(m_Frame % FullScanInterval == 0, Mod.DevMode && m_Frame % StatusInterval < ScanInterval); }
             catch (Exception e)
             {
                 m_Failed = true;
@@ -130,7 +130,7 @@ namespace Architecte.Mod.Systems
                     m_Emitted.Add(e);
                     m_FirstSeen.Remove(e);
                     SubNetsEmitted += n;
-                    Mod.Log.Info($"[Architecte][SiteNets] {design.DesignId} L{level} building={e.Index}:{e.Version}: created {n} sub-net definitions ('{LaneCatalog.DriveNet?.name}')");
+                    Mod.LogVerbose($"[Architecte][SiteNets] {design.DesignId} L{level} building={e.Index}:{e.Version}: created {n} sub-net definitions ('{LaneCatalog.DriveNet?.name}')");
                 }
                 if (!full) return; // only a full scan knows which buildings are gone
                 m_Emitted.RemoveWhere(x => !alive.Contains(x));
@@ -165,7 +165,7 @@ namespace Architecte.Mod.Systems
             EntityManager.AddComponent<Updated>(building);
             m_ElectricityTouches[building] = new int2(t.x + 1, m_Frame);
             ElectricityTouches++;
-            Mod.Log.Info($"[Architecte][SiteNets] {designId} building={building.Index}:{building.Version}: {markers} electricity marker node(s) live but no ElectricityBuildingConnection: marked Updated (nudge {t.x + 1}/{MaxElectricityTouches})");
+            Mod.LogVerbose($"[Architecte][SiteNets] {designId} building={building.Index}:{building.Version}: {markers} electricity marker node(s) live but no ElectricityBuildingConnection: marked Updated (nudge {t.x + 1}/{MaxElectricityTouches})");
         }
 
         /// <summary>Electricity nudges done this session (AutoTest diagnostics).</summary>
@@ -263,7 +263,7 @@ namespace Architecte.Mod.Systems
             var s = AutoTest.AutoTestLanes.Describe(EntityManager, building);
             if (m_LastStatus.TryGetValue(building, out var last) && last == s) return false;
             m_LastStatus[building] = s;
-            Mod.Log.Info($"[Architecte][SiteNets] status simFrame={m_SimulationSystem.frameIndex} {designId} L{level} building={building.Index}: {s}");
+            Mod.LogVerbose($"[Architecte][SiteNets] status simFrame={m_SimulationSystem.frameIndex} {designId} L{level} building={building.Index}: {s}");
             return true;
         }
     }

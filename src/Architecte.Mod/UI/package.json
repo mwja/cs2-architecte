@@ -1,7 +1,7 @@
 {
   "name": "architecte-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Gameface (CS2) UI module for the Architecte mod",
   "license": "MIT",
   "scripts": {

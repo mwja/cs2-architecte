@@ -32,7 +32,6 @@ export const LevelsStrip = ({ levels, surface = 0, geometryLevels, parkingMode, 
             <Row label={t("Households")} value={lp ? fmt(lp.Households) : "–"} />
             <Row label={t("Jobs")} value={lp ? fmt(lp.Jobs) : "–"} />
             <Row label={t(underground ? "Parking.UndergroundShort" : "Parking.SurfaceShort")} value={lp ? String(underground ? lp.BasementParking ?? 0 : surface) : "–"} />
-            <Row label={t("Triangles")} value={lp ? fmt(lp.Triangles) : "–"} />
             <Tooltip tooltip={t("GeometryTooltip")}>
               <div
                 className={classNames(styles.checkRow, level === 1 && styles.disabled)}

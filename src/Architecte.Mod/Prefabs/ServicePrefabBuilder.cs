@@ -122,7 +122,7 @@ namespace Architecte.Mod.Prefabs
                         if (n.m_NetPrefab != null && n.m_NetPrefab.Has<ElectricityConnection>())
                             sb.Append($"\n        marker '{n.m_NetPrefab.name}' a={Fmt(n.m_BezierCurve.a)} d={Fmt(n.m_BezierCurve.d)} nodes={n.m_NodeIndex}");
             }
-            Mod.Log.Info(sb.ToString());
+            Mod.LogVerbose(sb.ToString());
         }
 
         private static string Fmt(float3 p) => $"({p.x:0.##},{p.y:0.##},{p.z:0.##})";

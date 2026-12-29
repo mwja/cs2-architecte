@@ -96,7 +96,7 @@ namespace Architecte.Mod.Prefabs
                     sb.Append(string.Join(", ", list.Take(12).Select(c => $"{c.Name} (used {c.Used}, EU {c.UsedEU}, NA {c.UsedNA}{(c.Placeholder ? ", placeholder" : "")})")));
                     sb.Append($"\n        chosen EU: [{string.Join(", ", Variants(k, "EU").Select(x => x.name))}] NA: [{string.Join(", ", Variants(k, "NA").Select(x => x.name))}]");
                 }
-                Mod.Log.Info(sb.ToString());
+                Mod.LogVerbose(sb.ToString());
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Boundary lanes: logging the mapping failed"); }
         }

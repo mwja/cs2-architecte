@@ -65,7 +65,6 @@
   "Floors.Tooltip": "Floors at level 1 (min) and level 5 (max); the levels in between are interpolated. Up to {0} floors for this zone and density. Auto lets the zone and seed decide.",
   "Households": "Households",
   "Jobs": "Jobs",
-  "Triangles": "Triangles",
   "Geometry": "Own geometry",
   "GeometryTooltip": "Levels with their own geometry. Other levels reuse the nearest lower one. Level 1 always has geometry.",
   "NoWarnings": "No warnings.",

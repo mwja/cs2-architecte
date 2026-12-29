@@ -86,7 +86,7 @@ namespace Architecte.Mod.Prefabs
                 infos = Build(plan.ForLevel(level), space, PropCatalog.ThemeKey(zone?.Theme), kind, skipped);
                 if (infos.Length == 0) infos = null;
                 if (level == 5)
-                    Mod.Log.Info($"[Architecte]   {prefab.name}: {infos?.Length ?? 0} props at level 5 ({Describe(plan.ForLevel(5))})" +
+                    Mod.LogVerbose($"[Architecte]   {prefab.name}: {infos?.Length ?? 0} props at level 5 ({Describe(plan.ForLevel(5))})" +
                                  (skipped.Count > 0 ? $"; no vanilla prefab for: {string.Join(", ", skipped.Select(kv => $"{kv.Key} {kv.Value}"))}" : ""));
             }
             if (prefab.TryGet<ObjectSubObjects>(out var so))
@@ -137,7 +137,7 @@ namespace Architecte.Mod.Prefabs
             if (sl == null) sl = prefab.AddComponent<ObjectSubLanes>();
             sl.m_SubLanes = list.ToArray();
             if (level == 5)
-                Mod.Log.Info($"[Architecte]   {prefab.name}: {added} boundary lanes at level 5 ({segs[0].Kind} -> '{BoundaryCatalog.Pick(segs[0].Kind, theme, segs[0].Variant)?.name}', node base {baseNode}, after {existing.Length} site lanes)" +
+                Mod.LogVerbose($"[Architecte]   {prefab.name}: {added} boundary lanes at level 5 ({segs[0].Kind} -> '{BoundaryCatalog.Pick(segs[0].Kind, theme, segs[0].Variant)?.name}', node base {baseNode}, after {existing.Length} site lanes)" +
                              (skipped > 0 ? $"; {skipped} skipped (no lane prefab)" : ""));
         }
 
