@@ -31,9 +31,9 @@ namespace Architecte.Mod.Systems
     /// - Register: the zone still accepts the design but the variant isn't registered (one variant per design, a pack
     ///   zone's variant): registered, recorded in variants.txt, and the player is asked to load the save again;
     /// - LeaveAlone: the zone doesn't exist in this session (pack, DLC or mod zone not loaded): recorded, not touched.
-    ///  The old building is deleted like a demolished growable: residents and companies move out, as
-    /// when the game replaces a building after rezoning. Designs that are now city services are left alone, and so are
-    /// placeholders of designs this session just added from the save (they bind on the next load).</summary>
+    /// A rebuilt copy's old building is deleted like a demolished growable: residents and companies move out, as
+    /// when the game replaces a building after rezoning. Designs that are now city services are left alone; designs
+    /// this session just added from the save register the variant their buildings use (they bind on the next load).</summary>
     public partial class DesignMigrationSystem : GameSystemBase
     {
         private static bool s_Requested;
