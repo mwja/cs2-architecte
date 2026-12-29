@@ -56,8 +56,9 @@ Facts you may want to cover (all true for 1.0.0):
   in the save, so a save opens on another PC with the mod.
 - Options: driveways/parking lanes and props can be switched off (restart needed).
 - Uses Harmony (bundled, MIT). No other mod required. The game must have the mod enabled in a playset.
-- Removing the mod: the save loses the Architecte buildings (check how they appear without the mod before
-  promising anything).
+- Removing the mod: a city saved without it keeps grey placeholders where Architecte buildings stood, until the
+  mod is added again. For a clean city, use Options → Architecte → "Remove all Architecte buildings from this
+  city" first (bulldozes every Architecte building and plot after a confirmation; can't be undone), then save.
 
 <!-- BEGIN:LongDescription -->
 Architecte rethinks the approach to designing your cities. It lets you designate a number of zoned squares, paint the

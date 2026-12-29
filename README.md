@@ -44,6 +44,18 @@ Settings: **Options → Architecte**:
 
 Both are on by default and need a game restart after a change.
 
+## Uninstalling
+
+A city saved without the mod keeps grey placeholder buildings where Architecte buildings stood; they come back once
+the mod is enabled again. To leave a city clean:
+1. Load the city and open **Options → Architecte → Remove all Architecte buildings from this city**. After a
+   confirmation it bulldozes every Architecte growable, city service and plot, like the bulldozer does (residents
+   and companies move out). It can't be undone, so save under another name first if you might want them back.
+   Your designs stay in the library.
+2. Save the city, then disable or unsubscribe the mod.
+
+The button only works while a city is loaded.
+
 If something goes wrong, include `Logs/Architecte.log` (in the game's user data folder) in your report.
 
 ## Building from source

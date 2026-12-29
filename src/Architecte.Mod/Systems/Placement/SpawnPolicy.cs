@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Architecte.Core.Placement;
 using Architecte.Mod.Library;
 using Architecte.Mod.Prefabs;
+using RemoveAllSystem = Architecte.Mod.Systems.RemoveAllSystem;
 
 namespace Architecte.Mod.Systems.Placement
 {
@@ -40,12 +41,16 @@ namespace Architecte.Mod.Systems.Placement
 
         public static void MarkDirty() => s_Dirty = true;
 
+        /// <summary>Set by "Remove all Architecte buildings" (<see cref="RemoveAllSystem"/>) until the next city loads:
+        /// every design is place-only, so the cleared zones fill with vanilla buildings.</summary>
+        public static bool GrowthPaused { get; set; }
+
         /// <summary>The phase-1 test design (no ConfigId) keeps the old behaviour (natural). A config that is no
         /// longer in the library (deleted this session) is place-only, and so is a retired zone variant (the design
         /// was saved with another zone).</summary>
-        public static bool IsNatural(RegisteredDesign d) => d == null || (!d.Retired && IsNatural(d.ConfigId));
+        public static bool IsNatural(RegisteredDesign d) => !GrowthPaused && (d == null || (!d.Retired && IsNatural(d.ConfigId)));
 
         public static bool IsNatural(string configId)
-            => configId == null || (s_Natural.TryGetValue(configId, out var natural) && natural);
+            => !GrowthPaused && (configId == null || (s_Natural.TryGetValue(configId, out var natural) && natural));
     }
 }

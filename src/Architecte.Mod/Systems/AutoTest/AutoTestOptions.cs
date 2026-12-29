@@ -83,6 +83,10 @@ namespace Architecte.Mod.Systems.AutoTest
         /// loads the save again and the design's buildings must be back (no placeholders) with their level and
         /// renters, and no second dialog (AutoTestSystem.Migration.cs).</summary>
         public bool MigrationReload;
+        /// <summary>"removeAll": at the end of a loaded-save run (loadSave), press Options > "Remove all Architecte
+        /// buildings" (RemoveAllSystem) and check that no Architecte building or plot is left; runs before saveAs, so
+        /// the saved city is the cleaned one (for the mod removal test).</summary>
+        public bool RemoveAll;
         /// <summary>Real minutes the simulation runs after placing, before the occupancy report.</summary>
         public float ParkingMinutes = 10f;
         /// <summary>Game speed button 1..3 (selectedSpeed 1, 2, 4).</summary>
@@ -272,6 +276,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.SaveAs = Str(root, "saveAs") ?? "";
                 o.MigrationDesign = Str(root, "migrationDesign") ?? "";
                 o.MigrationReload = Bool(root, "migrationReload", o.MigrationReload);
+                o.RemoveAll = Bool(root, "removeAll", o.RemoveAll);
                 o.Services = Bool(root, "services", o.Services);
                 var st = StrList(root["serviceTypes"]);
                 if (st.Count > 0) o.ServiceTypes = st;
@@ -344,7 +349,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) " +
             $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +
             $"showcase={Showcase} ([{string.Join(", ", ShowcaseItems)}], {ShowcaseMinutes} min, dusk {ShowcaseDuskHour?.ToString() ?? "-"}, gap {ShowcaseGap} m) plotEdit=({PlotEditStyle},{PlotEditZone},{PlotEditMinFloors}-{PlotEditMaxFloors}) " +
-            $"loadSave={(LoadSave ?? "-")} saveAs={(string.IsNullOrEmpty(SaveAs) ? "-" : SaveAs)} migrationDesign={(string.IsNullOrEmpty(MigrationDesign) ? "-" : MigrationDesign)}{(MigrationReload ? " (reload check)" : "")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
+            $"loadSave={(LoadSave ?? "-")} saveAs={(string.IsNullOrEmpty(SaveAs) ? "-" : SaveAs)} migrationDesign={(string.IsNullOrEmpty(MigrationDesign) ? "-" : MigrationDesign)}{(MigrationReload ? " (reload check)" : "")}{(RemoveAll ? " removeAll" : "")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";
 
         private static bool Bool(JsonValue o, string key, bool def)

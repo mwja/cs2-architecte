@@ -9,13 +9,14 @@ namespace Architecte.Mod
     /// <summary>Options > Architecte. Only player-facing settings live here; developer switches are files in
     /// ModsData/Architecte (see <see cref="Mod.DevMode"/>).</summary>
     [FileLocation(nameof(Architecte))]
-    [SettingsUIGroupOrder(new[] { kGroupBuildings, kGroupAbout })]
-    [SettingsUIShowGroupName(new[] { kGroupBuildings, kGroupAbout })]
+    [SettingsUIGroupOrder(new[] { kGroupBuildings, kGroupUninstall, kGroupAbout })]
+    [SettingsUIShowGroupName(new[] { kGroupBuildings, kGroupUninstall, kGroupAbout })]
     public class Setting : ModSetting
     {
         public const string kSection = "Main";
         public const string kGroupBuildings = "Buildings";
         public const string kGroupAbout = "About";
+        public const string kGroupUninstall = "Uninstall";
 
         public Setting(IMod mod) : base(mod) { SetDefaults(); }
 
@@ -27,6 +28,21 @@ namespace Architecte.Mod
         /// sub-objects of our buildings, planned from the lot layout (Props/PropPlanner, Prefabs/PropAttacher).</summary>
         [SettingsUISection(kSection, kGroupBuildings)]
         public bool GenerateProps { get; set; }
+
+        /// <summary>Button (write-only bool) with the game's own confirmation dialog: deletes every Architecte building
+        /// and plot in the loaded city (<see cref="Systems.RemoveAllSystem"/>). Disabled outside a city.</summary>
+        [SettingsUISection(kSection, kGroupUninstall)]
+        [SettingsUIButton]
+        [SettingsUIConfirmation]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(NoCityLoaded))]
+        public bool RemoveAllBuildings { set { Systems.RemoveAllSystem.Request(); } }
+
+        /// <summary>Read-only: what the last removal did, or why the button is disabled.</summary>
+        [SettingsUISection(kSection, kGroupUninstall)]
+        public string RemovalStatus => !string.IsNullOrEmpty(Systems.RemoveAllSystem.LastResult) ? Systems.RemoveAllSystem.LastResult
+            : Systems.RemoveAllSystem.CityLoaded ? "Ready." : "Load a city to use this.";
+
+        public bool NoCityLoaded() => !Systems.RemoveAllSystem.CityLoaded;
 
         /// <summary>Read-only (get-only string = text field in the options UI).</summary>
         [SettingsUISection(kSection, kGroupAbout)]
@@ -52,6 +68,14 @@ namespace Architecte.Mod
                 { m_Setting.GetOptionTabLocaleID(Setting.kSection), "Main" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kGroupBuildings), "Buildings" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kGroupAbout), "About" },
+                { m_Setting.GetOptionGroupLocaleID(Setting.kGroupUninstall), "Uninstall" },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RemoveAllBuildings)), "Remove all Architecte buildings from this city" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.RemoveAllBuildings)),
+                    "Before removing the mod: bulldozes every Architecte building in the loaded city (growables, city services and buildings still under construction) and every plot, like the bulldozer does, so residents and companies move out normally. Then save the city. A city saved without this keeps grey placeholder buildings where Architecte buildings stood until the mod is added again. Only available while a city is loaded." },
+                { m_Setting.GetOptionWarningLocaleID(nameof(Setting.RemoveAllBuildings)),
+                    "Remove all Architecte buildings and plots from this city?\n\nEvery growable, city service and plot made with Architecte is bulldozed; residents and companies move out. Your designs in the library are kept. This can't be undone, so save the city first if you might want them back." },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RemovalStatus)), "Removal" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.RemovalStatus)), "What the last removal did in this city." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.SiteLanes)), "Driveways and parking spaces" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.SiteLanes)),
                     "Road cells on a lot become a driveway connected to the street and Parking cells become parking spaces, so cars can drive onto the lot and park there. When off, these cells are only paved. Takes effect after restarting the game." },

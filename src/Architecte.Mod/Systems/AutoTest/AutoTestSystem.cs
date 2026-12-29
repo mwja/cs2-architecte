@@ -775,8 +775,48 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private bool m_SaveAsDone;
 
+        private int m_RemoveAllFrame = -1, m_RemoveAllRun;
+
+        /// <summary>"removeAll": true while the removal is still running (call again next frame).</summary>
+        private bool TickRemoveAll()
+        {
+            if (!m_Options.RemoveAll || !ParkingMode || m_Reloaded || m_RemoveAllFrame == int.MaxValue || GameManager.instance.gameMode != GameMode.Game) return false;
+            if (m_RemoveAllFrame < 0)
+            {
+                var before = CountOurs(out var plotsBefore);
+                AutoTestResult.Info($"removeAll: {before} Architecte building(s) and {plotsBefore} plot(s) before");
+                m_RemoveAllRun = RemoveAllSystem.RunCount;
+                RemoveAllSystem.Request();
+                m_RemoveAllFrame = 0;
+                SimWindow(true);
+                return true;
+            }
+            if (++m_RemoveAllFrame < 120) return true;
+            var left = CountOurs(out var plotsLeft);
+            var ran = RemoveAllSystem.RunCount > m_RemoveAllRun;
+            m_Result.Step("removeAll", ran && left == 0 && plotsLeft == 0 && RemoveAllSystem.LastBuildings > 0,
+                $"ran={ran}; removed {RemoveAllSystem.LastBuildings} building(s), {RemoveAllSystem.LastPlots} plot(s); left {left} building(s), {plotsLeft} plot(s); natural growth paused={Architecte.Mod.Systems.Placement.SpawnPolicy.GrowthPaused}; status '{RemoveAllSystem.LastResult}'");
+            SimWindow(false);
+            m_RemoveAllFrame = int.MaxValue;
+            return false;
+        }
+
+        /// <summary>Architecte buildings (registered prefabs) and plots in the city, not deleted.</summary>
+        private int CountOurs(out int plots)
+        {
+            Prefabs.PrefabRegistry.EnsureEntityMap(World.GetOrCreateSystemManaged<PrefabSystem>());
+            var n = 0;
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Game.Buildings.Building>(), ComponentType.ReadOnly<PrefabRef>() }, None = new[] { ComponentType.ReadOnly<Game.Common.Deleted>(), ComponentType.ReadOnly<Game.Tools.Temp>() } }))
+            using (var refs = q.ToComponentDataArray<PrefabRef>(Unity.Collections.Allocator.Temp))
+                foreach (var r in refs) if (Prefabs.PrefabRegistry.TryGetByEntity(r.m_Prefab, out _, out _)) n++;
+            using (var q = EntityManager.CreateEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Plots.ArchitectePlot>() }, None = new[] { ComponentType.ReadOnly<Game.Common.Deleted>(), ComponentType.ReadOnly<Game.Tools.Temp>() } }))
+                plots = q.CalculateEntityCount();
+            return n;
+        }
+
         private void TickFinish()
         {
+            if (TickRemoveAll()) return;
             // "saveAs": one more save of the loaded city under a harness-owned name (e.g. for the mod removal test).
             if (!m_SaveAsDone && !string.IsNullOrEmpty(m_Options.SaveAs) && ParkingMode && !m_Reloaded && GameManager.instance.gameMode == GameMode.Game)
             {
