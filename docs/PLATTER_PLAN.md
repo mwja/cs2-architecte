@@ -1,0 +1,139 @@
+# Plopped Architecte lots (Platter-style route) vs in-zone Route A
+
+Investigation only, no code changed. Decompile refs are relative to the decompiled `Game` assembly. Route A details: `docs/ROUTE_A_WORLDPAINT.md`.
+
+## Summary
+- Plopped lots are feasible without Harmony patches. Every level prefab (L1–L5) of the design gets only the empty `PlaceableZonedBuildingData` tag, added by our own ComponentBase. Not the vanilla `PlaceableZonedBuilding` component: that forces level 5 and gives signature behaviour.
+- What the tag does:
+  - Never condemned: `Game.Buildings/ZoneCheckSystem` skips tagged buildings.
+  - Never abandoned: `BuildingUpkeepSystem.cs:278`.
+  - Still levels up: `LevelupJob.SelectSpawnableBuilding` (`BuildingUpkeepSystem.cs:761`) needs the same zone, level+1 and the same lot size. Our `ArchitecteLevelupRemapSystem` keeps the same design.
+- Catch: `BuildingInitializeSystem` doesn't write the spawn-group zone on tagged prefabs. `ArchitecteSpawnGateSystem` must set it on L2–L5, or level-ups silently stop.
+- The Zones-menu tile uses the same mechanism as our service shortcut tiles.
+- A lot must sit on a road. `RoadConnectionSystem` needs the lot front within 8.4 m of a road edge, and rent, level-up deliveries and renter paths all depend on that edge.
+- Levelling UI: vanilla `LevelSection` hides itself for tagged prefabs. We recompute zone, level, max level and progress (= condition ÷ `GetLevelingCost`) in `ArchitecteInfoSection` and render them with the vanilla LevelSection component. About 1–2 days. Only tagged buildings need this.
+- Proposed size cap: 16×12 cells. Textures are a shared atlas and facade triangles are capped, so VRAM stays flat. Levelling speed doesn't depend on size.
+
+## 1. Zones menu tile + size picker
+- **Existing pattern:** `Prefabs/ArchitecteShortcutPrefab.cs`. It's a plain PrefabBase with a UIObject. Vanilla tools reject it, and `BuildInCityToolSystem.TrySetPrefab` accepts it. `GetPrefab() => null` clears the toolbar selection.
+- **Option (a), recommended:** a new `UIAssetCategoryPrefab` "ZonesArchitecte" whose `m_Menu` is the Zones `UIAssetMenuPrefab` (found through any ZonePrefab's `UIObject.m_Group` → `UIAssetCategoryData.m_Menu`). It holds one shortcut tile per zone kind (new field `m_ZoneKind`). Opening the tab auto-selects its first tile (`ToolbarUISystem.SelectAssetCategory:798` → `GetFirstUnlockedItem`), which activates our tool.
+- **Option (b):** append a tile to each vanilla zone category with a high priority, like the service tiles.
+- Extend `ToolbarCleanup.ForgetShortcutSelection` to the new tiles.
+- **Size picker:** a new panel state, a W×D grid of squares (hover to highlight, click to pick). It reuses the GridPainter styles. Caps come from new `LotLayout.MaxPlopWidth/MaxPlopDepth`.
+
+## 2. Placement free of zone blocks
+- Vanilla buildings get `PlacementFlags.RoadSide` (`BuildingInitializeSystem.cs:~1098–1160`). Because of that flag, `ObjectToolSystem` uses `Snap.NetSide` (`ObjectToolSystem.cs:3834`) and samples height at the lot front (`CalculateHeight:1674`). Our L1 prefab has `PlaceableObjectData` (`BuildingPrefab.cs:35`), so `ObjectToolSystem.TrySetPrefab` (3191) accepts it.
+- **Design-first (P2).** After Build, `ActivatePrefabTool(L1)`. Vanilla then gives us:
+  - snapping and rotation
+  - the overlap error
+  - replacing growables under the lot
+  - Relocate
+- **Lot-first (P4).** New `BuildToolMode.Plop`:
+  - Find the nearest road edge with `Net.SearchSystem` and put the lot front under 8.4 m from it, optionally snapped to 8 m.
+  - Validity: check the object tree (non-growables red, growables yellow = replace), the net tree for roads crossing the lot, and water and slope.
+  - Then lock the lot, go to Editing, then Build. `LotSpawner.CreateDefinition` spawns at the stored transform with `ZoneLot=false`.
+  - Generalise LotFrame to a frame (centre, forward, right, W, D), shared with Route A's overlay and painting.
+- **Road required.** `RoadConnectionSystem.cs:78–92`. Without a road edge the building gets the no-road notification, no rent base, no deliveries and no renter paths. `BackAccess` (line 529) could come later.
+- **Cells under the lot.** `CellOccupyJobs.cs:101` overrides them with the building's zone. Tagged prefabs get `OverrideZone` but not `DeleteOverridden`, so a road dragged through the building is blocked and doesn't bulldoze it.
+- **Renters.** `PropertyProcessingSystem` lists any building with `BuildingPropertyData`, and `*FindPropertySystem` doesn't care about zone blocks.
+  - Rent = `GetRentPricePerRenter(props, level, lotSize, landValue[roadEdge], areaType)`.
+  - Demand sees the free properties.
+  - The `PlaceableZoned` instance component isn't added.
+
+## 3. Levelling
+- **Vanilla flow.**
+  - `BuildingUpkeepJob` (170–295) moves `BuildingCondition`.
+  - When condition ≥ `GetLevelingCost` (`BuildingUtils.cs:373`: properties × 4^level × 40 for residential, ×160 for commercial/industrial), the building requests level-up resources by truck, which needs the road edge.
+  - `LevelupJob` (700–757) calls `SelectSpawnableBuilding`: same spawn-group ZoneType, level+1, identical `m_LotSize`, access flags, at least as many households, same resources, within `GetMaxHeight` (unlimited with no zone cells under the lot). The result goes to `UnderConstruction.m_NewPrefab`.
+- **Fixes for tagged buildings.**
+  1. Spawn gate writes the real zone on L2–L5 and keeps None on L1. This is load-bearing.
+  2. The remap system already forces the same design's next level.
+  3. They never abandon, so condition can sink indefinitely. Show "struggling" in our UI, or add a level-down rule later.
+  4. They're never condemned.
+- **Save load.** `RequiredComponentSystem.cs:2183` re-syncs instances to the prefab archetype on load, which is harmless.
+- **Never remove the tag** from a design with deep or off-zone lots: those buildings would be condemned within about 22 in-game minutes. So `BuildingConfig.Plopped` is set when the design is created and can't be changed. The kill switch hides the tile and tool but never strips tags.
+
+## 4. Levelling UI
+- **When vanilla hides its section.** `LevelSection.Visible()` is false when the prefab is tagged, the building is abandoned, it has no Renter, or it isn't SpawnableBuildingData. Tagged buildings also lose the level infoview colour and VisualCustomizeSection.
+- **What `ArchitecteInfoSection` writes, for tagged prefabs only:**
+  - zone, level, max level
+  - under construction, progress
+  - condition vs levelling and abandon cost
+  - upkeep (`ConsumptionData.m_Upkeep`)
+  - rent (`PropertyRenter.m_Rent`)
+  - residents and workers
+  - free properties
+- **Rendering.** `InfoSection.tsx` renders it with `components["Game.UI.InGame.LevelSection"]` captured in `moduleRegistry.extend`, with a plain-row fallback inside SectionGuard.
+- Untagged buildings (Route A) keep the vanilla section.
+
+## 5. Size limits
+- **Game.** No hard cap on `m_LotSize`; large service buildings already exceed 8×6.
+- **Ours.**
+  - VRAM is flat; meshes grow with the footprint but stay budgeted.
+  - Generation time grows with cell count.
+  - Collision and terraform on slopes get ugly on big lots.
+- **Cap.** Plopped lots up to 16×12 (128×96 m). Route A depth stays ≤ 6.
+- **Core changes.**
+  - Per-kind limits in `LotLayout`, applied in `LayoutValidator:100`, `BuildingConfigSerializer:262`, `LotPicker` and `ArchitecteUISystem:17`.
+  - Share code v2.
+  - Audit `AutoLayoutGenerator`, `Massing`, `BasementParking`, `PropPlanner`/`BoundaryPlanner` and `SiteLanes` for assumptions that depth is ≤ 6.
+  - Relax the LOD2 box rule.
+  - Update preview and thumbnail framing and the grid painter.
+  - Tests at 16×12.
+
+## 6. Risks, saves, kill switch, tests
+- **Risks.**
+  - The spawn-group write is load-bearing.
+  - Never abandoning is a balance change.
+  - Relocating with renters is untested.
+  - Tagged buildings block roads.
+  - Generation time on big lots.
+  - P4's own validity checks may disagree with the game's: re-check on Build and fall back to the vanilla object tool.
+  - Odd signature tooltips.
+- **Mod removal.** The buildings vanish (missing prefab), as today. A Platter lot leaves bare land; a Route A lot leaves zoned cells that vanilla refills.
+- **Kill switch.** `Setting.PloppedLots` hides the category and tile and refuses Plop mode.
+- **AutoTest.**
+  - `"plop": true` on a new map: place 12×10 behind the road block, then assert not condemned, RoadEdge set and renters > 0.
+  - Force condition to the levelling cost, then assert L1→L2→L3 stays the same design.
+  - Check the info section JSON.
+  - Save/load.
+  - In the Benchmark city: plop over growables, edit zones next to it, check it isn't condemned.
+
+## 7. Phases (Platter route)
+| Phase | Work | Days | Ships alone? |
+|---|---|---|---|
+| P0 | Tag component, `BuildingConfig.Plopped`, spawn-gate zone on L2–L5, autotest on ≤ 8×6 | 1–1.5 | yes ("protected design") |
+| P1 | Levelling info section | 1–2 | yes, with P0 |
+| P2 | Zones-menu Architecte category + tiles, size picker, design-first placement via ObjectToolSystem (≤ 8×6) | 1.5–2 | yes |
+| P3 | Core size raise to 16×12 | 2–4 | yes |
+| P4 | Lot-first in-world plop, shared frame overlay | 2–3 | optional |
+| P5 | Relocate/edit/replace for tagged, removal + Benchmark tests, docs | 1–2 | — |
+| Total | | ~8.5–14.5 | |
+
+## 8. Platter route vs Route A
+| | Route A (in zone blocks) | Platter route (plopped, tagged) |
+|---|---|---|
+| Max lot | Depth ≤ 6 (deeper is always condemned). Width can span adjacent zoned cells on one straight road side; can't cross nodes. About 16 wide | Whatever we allow (16×12), anywhere on a road |
+| Flow | Drag along the road and away from it, paint in the world, Build. Fast; the lot shape follows the road | Zones tab, size, plop (or design then plop), editor, Build. One more step, full freedom |
+| Vanilla compat | Full: zoning, condemnation, abandonment, vanilla level section and infoview | Signature-like: own level UI, no infoview, blocks roads, Relocate |
+| Other mods | Works with zoning mods and on Platter's parcels | Zone-block mods ignore these buildings; no conflict with Platter |
+| Mod removal | Cells refill with vanilla growables | Land is left empty |
+| Levelling / demand | Vanilla (+ remap); abandonment can demolish | Same levelling via remap + spawn-gate fix; never abandoned; extra UI |
+| Risk | Low–medium; road edits can condemn wide multi-block buildings | Medium; load-bearing fix, permanent tag, own checks in P4 |
+| Effort | ~6–10 d (depth drag 0.5–1, painting 2–3, multi-block width 2–3, width > 8 core 1–2, tests 1) | ~8.5–14.5 d |
+
+**Coexistence is recommended.** Both routes produce the same BuildingConfig and use the same editor; they differ in the Plopped flag, the limits and where the lot comes from. Route A stays the default "New building" flow. The Zones-menu tab offers "Large lot" for anything deeper than 6 or off-grid. Built once and shared by both:
+- the size raise
+- the frame overlay
+- in-world painting
+- the levelling section
+
+Suggested order:
+1. P0+P1
+2. Route A depth drag + painting
+3. P2
+4. P3
+5. Route A multi-block width
+6. P4, only if still wanted
+
+**Note on the real Platter.** We understand its parcels carry their own zone blocks. That isn't verified, because Platter isn't installed here. Copying it would keep vanilla levelling but would inherit the depth limit of 6, conflict with Platter itself, and need custom block ownership. Not recommended.
