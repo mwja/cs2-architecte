@@ -17,6 +17,7 @@ Leave this empty for the first upload ("Publish"). ModPublisher prints `Mod publ
 put that number here before running "NewVersion" or "Update".
 
 <!-- BEGIN:ModId -->
+175257
 <!-- END:ModId -->
 
 ## Display name
