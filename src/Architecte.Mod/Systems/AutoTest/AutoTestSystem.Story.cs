@@ -56,7 +56,7 @@ namespace Architecte.Mod.Systems.AutoTest
             // Screen-left in the world for this yaw: shift the pivot that way so the lot sits right of the centre.
             var camRight = new float3(math.cos(yawRad), 0f, -math.sin(yawRad));
             var size = math.max(m_Story.W, m_Story.D) * 8f;
-            var p = t.m_Position - camRight * (size * 0.42f) + fwd * 4f;
+            var p = t.m_Position - camRight * (size * 0.40f) + fwd * (size * m_Options.StoryLift);
             cam.pivot = new UnityEngine.Vector3(p.x, p.y, p.z);
             cam.zoom = math.clamp(size * 1.75f + 30f, 80f, 420f);
             cam.rotation = new UnityEngine.Vector3(m_Options.StoryPitch, yaw, 0f);
@@ -99,10 +99,8 @@ namespace Architecte.Mod.Systems.AutoTest
                     var pn = PlotPrefabFactory.Request(m_Story.W, m_Story.D);
                     if (pn == null || !m_PrefabSystem.TryGetEntity(pn, out m_StoryPlotPrefab) || !EntityManager.HasComponent<BuildingData>(m_StoryPlotPrefab)) { if (m_ShowFrames > 600) { m_Result.Step("story.plotPrefab", false, "no plot prefab"); ShowFinish(); } return; }
                     if (!FindShowSites()) { ShowFinish(); return; }
-                    int growables = 0, trees = 0;
-                    foreach (var g in GrowablesIn(m_Story.Site, m_Story.W + 3, m_Story.D + 2)) { EntityManager.AddComponent<Deleted>(g); growables++; }
-                    trees += DeleteTreesIn(m_Story.Site, m_Story.W + 2, m_Story.D + 2);
-                    AutoTestResult.Info($"story: site at ({m_Story.Site.m_Position.x:0},{m_Story.Site.m_Position.z:0}); removed {growables} growable(s), {trees} tree(s)");
+                    var trees = DeleteTreesIn(m_Story.Site, m_Story.W + 4, m_Story.D + 2);
+                    AutoTestResult.Info($"story: site at ({m_Story.Site.m_Position.x:0},{m_Story.Site.m_Position.z:0}), growables left to the plot tool (it replaces them); removed {trees} tree(s)");
                     NextShow(StoryStart + 2);
                     return;
                 }

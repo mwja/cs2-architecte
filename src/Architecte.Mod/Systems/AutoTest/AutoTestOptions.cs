@@ -197,6 +197,8 @@ namespace Architecte.Mod.Systems.AutoTest
         public string ShowcaseStory = "";
         public int StoryMinFloors, StoryMaxFloors;
         public float StoryPitch = 42f;
+        /// <summary>Story camera: pivot moved toward the road by this fraction of the lot size (the lot higher on screen).</summary>
+        public float StoryLift = 0.35f;
         /// <summary>Plot run: the big plot's draft edit (stage 14) also sets these (screenshots of the editor; the
         /// build after the reload then exercises them). Empty / 0 = unchanged.</summary>
         public string PlotEditStyle = "", PlotEditZone = "";
@@ -311,6 +313,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.StoryMinFloors = (int)(Num(root, "storyMinFloors", o.StoryMinFloors) ?? o.StoryMinFloors);
                 o.StoryMaxFloors = (int)(Num(root, "storyMaxFloors", o.StoryMaxFloors) ?? o.StoryMaxFloors);
                 o.StoryPitch = Num(root, "storyPitch", o.StoryPitch) ?? o.StoryPitch;
+                o.StoryLift = Num(root, "storyLift", o.StoryLift) ?? o.StoryLift;
                 o.PlotEditStyle = Str(root, "plotEditStyle") ?? "";
                 o.PlotEditZone = Str(root, "plotEditZone") ?? "";
                 o.PlotEditMinFloors = (int)(Num(root, "plotEditMinFloors", 0) ?? 0);
