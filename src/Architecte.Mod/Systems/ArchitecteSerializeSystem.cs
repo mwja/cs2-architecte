@@ -164,18 +164,9 @@ namespace Architecte.Mod.Systems
                 catch (Exception e) { Mod.Log.Error(e, $"[Architecte] Load: could not add embedded design '{id}'"); }
             }
             Mod.Log.Info($"[Architecte] Load: save embeds {loaded.Count} design(s); {added.Count} were new and added to the library: [{string.Join(", ", added)}]");
-            if (added.Count > 0 && mode == GameMode.Game)
-            {
-                Mod.SetStatus($"This save used {added.Count} Architecte design(s) you didn't have; they were added. Reload the save to see those buildings.");
-                try
-                {
-                    GameManager.instance.userInterface.appBindings.ShowMessageDialog(new MessageDialog(
-                        LocalizedString.Value("Architecte"),
-                        LocalizedString.Value($"This city uses {added.Count} Architecte building design(s) that weren't in your library. They have been added to your library. Load this save again to see those buildings (until then they are invisible)."),
-                        LocalizedString.Value("OK")), null);
-                }
-                catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Could not show the reload dialog"); }
-            }
+            // One dialog for everything this load had to set up (ReloadPrompt, shown by DesignMigrationSystem once the
+            // new designs are registered).
+            if (added.Count > 0 && mode == GameMode.Game) ReloadPrompt.AddDesigns(added);
         }
     }
 }

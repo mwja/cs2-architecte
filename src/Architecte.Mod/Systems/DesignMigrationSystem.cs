@@ -72,6 +72,7 @@ namespace Architecte.Mod.Systems
             base.OnGamePreload(purpose, mode);
             m_Pending.Clear();
             m_ScanInFrames = -1;
+            ReloadPrompt.Clear(); // a new load: whatever the previous city reported is moot
         }
 
         protected override void OnGameLoadingComplete(Purpose purpose, GameMode mode)
@@ -88,9 +89,13 @@ namespace Architecte.Mod.Systems
             var reason = "";
             if (m_ScanInFrames >= 0 && m_ScanInFrames-- == 0) { scan = true; reason = "save loaded"; }
             if (s_Requested && !ArchitectePrefabSystem.AnyQueued) { s_Requested = false; scan = true; reason = s_Reason; }
-            if (!scan) return;
-            try { Scan(reason); }
-            catch (Exception e) { Mod.Log.Error(e, "[Architecte] Design migration: scanning the city failed"); }
+            if (scan)
+            {
+                try { Scan(reason); }
+                catch (Exception e) { Mod.Log.Error(e, "[Architecte] Design migration: scanning the city failed"); }
+            }
+            // After the post-load scan (it may add zone variants), once the registrations it waits for are done.
+            if (m_ScanInFrames < 0) ReloadPrompt.TryShow();
         }
 
         private void Scan(string reason)
@@ -104,6 +109,7 @@ namespace Architecte.Mod.Systems
             var used = new HashSet<string>(StringComparer.Ordinal);
             var missing = new HashSet<string>(StringComparer.Ordinal);
             var toRegister = new HashSet<string>(StringComparer.Ordinal);
+            var newDesignVariants = new HashSet<string>(StringComparer.Ordinal);
             using (var entities = m_Buildings.ToEntityArray(Allocator.Temp))
             using (var refs = m_Buildings.ToComponentDataArray<PrefabRef>(Allocator.Temp))
             {
@@ -131,8 +137,16 @@ namespace Architecte.Mod.Systems
                         catch { continue; }
                         if (!DesignMigration.TryParseLevelPrefabName(name, ids, out configId, out var variantId, out _)) continue;
                         // A live variant of that name exists: the design was added from this save after the prefabs were
-                        // resolved. Reloading binds the building (ArchitecteSerializeSystem asks the player to).
+                        // resolved. Reloading binds the building (the reload dialog already covers it).
                         if (PrefabRegistry.TryGet(variantId, out var named) && !named.Retired) continue;
+                        // A design added from this save (maybe not registered yet): make sure the registration includes
+                        // the variant its buildings use; the dialog counts the design, not the variant.
+                        if (named == null && ReloadPrompt.IsNewDesign(configId))
+                        {
+                            used.Add(variantId);
+                            if (newDesignVariants.Add(variantId)) toRegister.Add(configId);
+                            continue;
+                        }
                         // A variant the design still matches but that isn't registered (one variant per design: this
                         // city uses another theme's / an older variant the index didn't know yet): register it and
                         // ask for a reload, which binds the building with its level and residents. No rebuild.
@@ -181,15 +195,12 @@ namespace Architecte.Mod.Systems
                 var theme = reason == "save loaded" ? LotAnalyzer.CityTheme(World, m_PrefabSystem) : null;
                 var added = VariantStore.Record(used, theme);
                 if (added > 0 || theme != null) Mod.Log.Info($"[Architecte] Variant index ({reason}): city uses {used.Count} variant(s), {added} new; city theme '{theme ?? "-"}'");
-                if (missing.Count == 0) return;
+                if (missing.Count + toRegister.Count == 0) return;
+                // Recorded above, so the registration below picks these variants (VariantPlan: used zones are kept) and
+                // every later boot registers them before any save is read: this city asks only once.
                 foreach (var id in toRegister) { var cfg = lib.Get(id); if (cfg != null) ArchitectePrefabSystem.EnqueueRegistration(cfg); }
-                Mod.Log.Info($"[Architecte] Design migration ({reason}): {missing.Count} zone variant(s) used here weren't registered: [{string.Join(", ", missing)}]; registering them, the save must be loaded again");
-                Mod.SetStatus($"This city uses {missing.Count} Architecte building variant(s) that weren't loaded. Load the save again to see those buildings.");
-                if (GameManager.instance?.gameMode == GameMode.Game)
-                    GameManager.instance.userInterface.appBindings.ShowMessageDialog(new Game.UI.MessageDialog(
-                        Game.UI.Localization.LocalizedString.Value("Architecte"),
-                        Game.UI.Localization.LocalizedString.Value($"Some Architecte buildings in this city ({missing.Count} building type(s)) weren't loaded yet. They are now. Load this save again to see them properly (until then they are placeholders)."),
-                        Game.UI.Localization.LocalizedString.Value("OK")), null);
+                Mod.Log.Info($"[Architecte] Design migration ({reason}): {missing.Count} zone variant(s) of library designs used here weren't registered: [{string.Join(", ", missing)}]; registering them with {toRegister.Count} design(s) (no rebuild), the save must be loaded again");
+                if (missing.Count > 0 && GameManager.instance?.gameMode == GameMode.Game) ReloadPrompt.AddVariants(missing.Count);
             }
             catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Variant index update failed"); }
         }
