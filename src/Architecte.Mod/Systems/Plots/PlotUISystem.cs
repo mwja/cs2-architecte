@@ -52,9 +52,10 @@ namespace Architecte.Mod.Systems.Plots
     /// - picker: the Zones-menu tile opens <see cref="PlotPickerToolSystem"/>; "PlotPick"(w*100+d) remembers the size,
     ///   requests its plot prefab, waits until it is initialised and hands over to the vanilla object tool
     ///   (ToolSystem.ActivatePrefabTool), which snaps the plot to the road side and places as many as the player
-    ///   clicks. Leaving the object tool with Escape (object tool → default tool) returns to the picker; Escape /
-    ///   right-click in the picker closes it. "PlotChangeSize" goes back from placing to the picker, "PlotClosePicker"
-    ///   closes either.
+    ///   clicks. As soon as a plot is placed, placing ends (toolbar selection cleared, default tool, as "Done") and
+    ///   the new plot opens in the editor (<see cref="PlotSystem.OpenInEditor"/>, as "Design this plot"). Leaving the
+    ///   object tool with Escape (object tool → default tool) returns to the picker; Escape / right-click in the
+    ///   picker closes it. "PlotChangeSize" goes back from placing to the picker, "PlotClosePicker" closes either.
     /// - editor: while <see cref="PlotSystem.EditingPlot"/> is set, the panel's edits (ArchitecteUISystem.DraftEdited,
     ///   already debounced by the UI) are written back to the plot's draft after a short quiet time (and at once on
     ///   Build / close / another draft), so closing and reopening keeps them and they are saved with the city.
@@ -83,6 +84,7 @@ namespace Architecte.Mod.Systems.Plots
         private int2 _placingSize;
         private int _placedAtStart;
         private bool _wasPlacing;
+        private int _seenPlaced;
         private bool _suppressReturn;
         private int _forgetFrames;
         private BuildingConfig? _pending;
@@ -101,6 +103,8 @@ namespace Architecte.Mod.Systems.Plots
         /// <summary>Draft write-backs to plots (AutoTest).</summary>
         public int WriteBacks { get; private set; }
         public string MessageKey => _messageKey;
+        /// <summary>The last plot opened in the editor right after it was placed (AutoTest).</summary>
+        public Entity AutoOpened { get; private set; }
 
         protected override void OnCreate()
         {
@@ -195,6 +199,19 @@ namespace Architecte.Mod.Systems.Plots
             var ok = _toolSystem.ActivatePrefabTool(prefab);
             Mod.Log.Info($"[Architecte] Plot picker: ActivatePrefabTool('{prefab!.name}') -> {ok}, active '{_toolSystem.activeTool?.toolID}' after {_requestWait} frame(s)");
             if (!ok) Message("Plot.Msg.Failed", $"{size.x}×{size.y}");
+        }
+
+        /// <summary>Ends placing (as "Done": toolbar selection cleared, default tool) and opens the plot just placed in
+        /// the editor (as the plot's "Design this plot"). False when there is no live new plot to open.</summary>
+        private bool OpenPlaced()
+        {
+            var plot = PlotSystem.LastPlaced;
+            if (!PlotSystem.IsLivePlot(EntityManager, plot)) return false;
+            Mod.Log.Info($"[Architecte] Plot picker: plot placed; ending placement and opening it in the editor");
+            Close();
+            if (!PlotSystem.OpenInEditor(World, plot)) { Mod.Log.Warn($"[Architecte] Plot {plot.Index}:{plot.Version}: placed but could not open it in the editor"); return true; }
+            AutoOpened = plot;
+            return true;
         }
 
         /// <summary>The vanilla object tool is active with a plot prefab.</summary>
@@ -314,6 +331,13 @@ namespace Architecte.Mod.Systems.Plots
             ServeRequest();
             var placing = IsPlacingPlots(out var placingSize);
             if (placing) _placingSize = placingSize;
+            // A plot was placed by the plot flow's object tool: stop placing and open it in the editor.
+            if (placing && PlotSystem.PlacedCount != _seenPlaced && OpenPlaced())
+            {
+                placing = false;
+                _wasPlacing = false;
+            }
+            _seenPlaced = PlotSystem.PlacedCount;
             // Escape in the object tool (object tool → default tool) returns to the picker.
             if (_wasPlacing && !placing && _toolSystem.activeTool == _defaultTool && !_suppressReturn && _request.x <= 0)
             {

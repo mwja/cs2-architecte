@@ -241,7 +241,8 @@ The temporary "Dev: place a 4×4 plot" setting is gone.
 
 **AutoTest** `"plot": true` with `"loadSave": "Benchmark"` (`Systems/AutoTest/AutoTestSystem.Plot.cs`, see the class
 summary): tab → picker → Pick 12 × 10 → vanilla placement (red check, road-side snap, click) → default draft from
-the last choices → Escape back to the picker → Pick 3 × 2 → Done → bulldoze guard (the failed order's design is
+the last choices → placing ends and the new plot opens in the editor (`plot.autoOpenEditor`) → close it, reopen the
+picker → Pick 3 × 2 → Escape back to the picker → Close → bulldoze guard (the failed order's design is
 deleted) → editor write-back, size lock, close + reopen → save (sizes record) → reload → inspector "Design this plot"
 → the editor's Build on both plots → Place existing on a third → 4 min simulation: road edge, not condemned, renters.
 UI states for an external capture: `autotest/plot_ui_ready.txt` / `plot_ui_ack.txt`. `"plotCheckOnly"` after a restart

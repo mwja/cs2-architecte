@@ -35,6 +35,10 @@ namespace Architecte.Mod.Systems.Plots
         /// <summary>Total plots seen placed / removed this session (AutoTest).</summary>
         public static int PlacedCount, RemovedCount, BulldozedCount;
 
+        /// <summary>The plot placed most recently this session (fresh, not loaded from a save); PlotUISystem opens it in
+        /// the editor when it was placed by the plot flow's object tool.</summary>
+        public static Entity LastPlaced { get; private set; }
+
         protected override void OnCreate()
         {
             base.OnCreate();
@@ -57,6 +61,7 @@ namespace Architecte.Mod.Systems.Plots
             PlotDrafts.Clear(); // the deserializer refills it from the save's plots
             s_Consumed.Clear();
             EditingPlot = Entity.Null;
+            LastPlaced = Entity.Null;
         }
 
         protected override void OnUpdate()
@@ -86,7 +91,7 @@ namespace Architecte.Mod.Systems.Plots
                         PlotDrafts.Set(id, DefaultDraft(plot.Width, plot.Depth));
                     }
                     EntityManager.SetComponentData(e, plot);
-                    if (fresh) PlacedCount++;
+                    if (fresh) { PlacedCount++; LastPlaced = e; }
                     Mod.Log.Info($"[Architecte] Plot {(fresh ? "placed" : "seen")}: {Describe(EntityManager, e)}");
                 }
         }

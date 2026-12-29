@@ -36,7 +36,8 @@ namespace Architecte.Mod.Systems.AutoTest
     /// (the picker's click) with the big size (plotWidth x plotDepth, e.g. 12x10) → the vanilla object tool places it:
     /// red preview over a non-growable, road-side snapping (cursor moved with synthetic Input System events) →
     /// [UI state "placing_overlay"] → synthetic click → checks (transform, size, default draft from the last choices,
-    /// road edge) → Escape (object tool → default tool) must return to the picker → Pick the small size → placing →
+    /// road edge); placing ends by itself and the new plot opens in the editor → the editor is closed, the picker
+    /// reopened → Pick the small size → placing → Escape (object tool → default tool) must return to the picker →
     /// Close → the small plot is placed at a second site → a third plot is ordered built and bulldozed in the same
     /// frame (the order fails, no building, its just-saved design is deleted again) → the big plot's draft is edited
     /// through the editor path (OpenInEditor, ArchitecteUISystem's SetDraft as the panel sends it → debounced write-back)
@@ -234,11 +235,11 @@ namespace Architecte.Mod.Systems.AutoTest
                         NextPlotStage(10);
                         return;
                     }
-                    m_Result.Step("plot.click", true, $"placed by the object tool {m_PlotStageFrames} frame(s) into the click stage: {PlotSystem.Describe(EntityManager, m_Plot)}; the tool stays on (flow {PlotUi.Flow}, placed {PlotSystem.PlacedCount})");
+                    m_Result.Step("plot.click", true, $"placed by the object tool {m_PlotStageFrames} frame(s) into the click stage: {PlotSystem.Describe(EntityManager, m_Plot)} (flow {PlotUi.Flow}, placed {PlotSystem.PlacedCount})");
                     NextPlotStage(10);
                     return;
                 }
-                case 10: // checks on the placed plot (the object tool stays active: several plots can be placed)
+                case 10: // checks on the placed plot; placing ended and the plot opened in the editor
                 {
                     if (m_Plot == Entity.Null) m_Plot = FindLivePlot(m_PlotPreview.m_Position, 2f);
                     if (m_Plot == Entity.Null) { if (m_PlotStageFrames > 120) { m_Result.Step("plot.placed", false, "no plot entity"); PlotFinish(); } return; }
@@ -261,42 +262,61 @@ namespace Architecte.Mod.Systems.AutoTest
                         m_Result.Step("plot.replacedGrowables", left == 0, $"{m_PlotGrowables.Count - left}/{m_PlotGrowables.Count} growable(s) under the plot removed by the object tool");
                     }
                     m_Result.Step("plot.roadEdge", roadEdge != Entity.Null, $"Building.m_RoadEdge={(roadEdge == Entity.Null ? "none" : $"{roadEdge.Index}:{roadEdge.Version}")} after {m_PlotStageFrames} frames (RoadConnectionSystem, 8.4 m)");
+                    var mainUi = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
+                    var editorDraft = mainUi.CurrentDraft;
+                    m_Result.Step("plot.autoOpenEditor", PlotUi.AutoOpened == m_Plot && PlotSystem.EditingPlot == m_Plot && mainUi.IsPanelOpen && PlotUi.Flow == PlotFlow.Closed
+                                                         && Tools.activeTool is DefaultToolSystem && editorDraft.Width == w && editorDraft.Depth == d,
+                        $"after placing: auto-opened plot {PlotUi.AutoOpened.Index}:{PlotUi.AutoOpened.Version} (placed {m_Plot.Index}:{m_Plot.Version}), editing {PlotSystem.EditingPlot.Index}, panel open={mainUi.IsPanelOpen}, " +
+                        $"flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}', editor draft {editorDraft.Width}x{editorDraft.Depth} '{editorDraft.Name}'");
                     NextPlotStage(11);
                     return;
                 }
-                case 11: // Escape in the object tool (= the default tool) → back to the picker; pick the small size; Close
+                case 11: // close the auto-opened editor, reopen the picker, pick the small size, Escape in the object tool (= the default tool) → back to the picker; Close
                 {
-                    if (m_PlotStageFrames == 1) { Tools.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>(); return; }
+                    if (m_PlotStageFrames == 1)
+                    {
+                        World.GetOrCreateSystemManaged<ArchitecteUISystem>().SetPanelOpenForTest(false);
+                        if (!PlotPicker.Open()) AutoTestResult.Info("plot: the picker did not reopen (tile not registered?)");
+                        m_PlotEscFrame = 0;
+                        return;
+                    }
                     if (m_PlotStageFrames == 10)
                     {
-                        var back = Tools.activeTool == PlotPicker && PlotUi.Flow == PlotFlow.Picking;
-                        m_Result.Step("plot.escapeBackToPicker", back, $"after leaving the object tool: active '{Tools.activeTool?.toolID}', flow {PlotUi.Flow}, last size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
-                        if (!PlotUi.Pick(sw, sd)) m_Result.Step("plot.smallPicked", false, $"Pick({sw},{sd}) refused");
+                        if (!PlotUi.Pick(sw, sd)) m_Result.Step("plot.smallPicked", false, $"Pick({sw},{sd}) refused (flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}')");
                         return;
                     }
                     if (m_PlotStageFrames < 10) return;
-                    if (m_PlotStageFrames < 2000 && !(PlotUi.IsPlacingPlots(out var s2) && s2.x == sw && s2.y == sd))
+                    if (m_PlotEscFrame == 0)
                     {
-                        if (m_PlotStageFrames < PlotUISystem.PrepareTimeoutFrames + 80) return;
-                        m_Result.Step("plot.smallPicked", false, $"no object tool with the {sw}x{sd} plot (flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}')");
-                        PlotFinish();
+                        if (!(PlotUi.IsPlacingPlots(out var s2) && s2.x == sw && s2.y == sd))
+                        {
+                            if (m_PlotStageFrames < PlotUISystem.PrepareTimeoutFrames + 80) return;
+                            m_Result.Step("plot.smallPicked", false, $"no object tool with the {sw}x{sd} plot (flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}')");
+                            PlotFinish();
+                            return;
+                        }
+                        var objectTool = World.GetOrCreateSystemManaged<ObjectToolSystem>();
+                        var smallPrefab = objectTool.prefab as BuildingPrefab;
+                        m_Result.Step("plot.smallPicked", smallPrefab != null && smallPrefab.name == PlotPrefabFactory.PrefabName(sw, sd) && PlotUISystem.LastSize.x == sw && PlotUISystem.LastSize.y == sd,
+                            $"placing '{smallPrefab?.name}' (flow {PlotUi.Flow}); remembered size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
+                        Tools.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>(); // Escape
+                        m_PlotEscFrame = m_PlotStageFrames;
                         return;
                     }
-                    var objectTool = World.GetOrCreateSystemManaged<ObjectToolSystem>();
-                    var smallPrefab = objectTool.prefab as BuildingPrefab;
-                    m_Result.Step("plot.smallPicked", smallPrefab != null && smallPrefab.name == PlotPrefabFactory.PrefabName(sw, sd) && PlotUISystem.LastSize.x == sw && PlotUISystem.LastSize.y == sd,
-                        $"placing '{smallPrefab?.name}' (flow {PlotUi.Flow}); remembered size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
-                    PlotUi.Close(); // the card's Done
+                    if (m_PlotStageFrames < m_PlotEscFrame + 10) return;
+                    var back = Tools.activeTool == PlotPicker && PlotUi.Flow == PlotFlow.Picking;
+                    m_Result.Step("plot.escapeBackToPicker", back, $"after leaving the object tool: active '{Tools.activeTool?.toolID}', flow {PlotUi.Flow}, last size {PlotUISystem.LastSize.x}x{PlotUISystem.LastSize.y}");
+                    PlotUi.Close(); // the picker's close
                     NextPlotStage(12);
                     return;
                 }
-                case 12: // Done closes placing for good (no return to the picker); the small plot goes on its site
+                case 12: // Close shuts the picker for good; the small plot goes on its site
                 {
                     if (m_PlotStageFrames < 30) return;
                     if (m_PlotStageFrames == 30)
                     {
                         var closed = PlotUi.Flow == PlotFlow.Closed && Tools.activeTool is DefaultToolSystem;
-                        m_Result.Step("plot.closePicker", closed, $"after Done: flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}'");
+                        m_Result.Step("plot.closePicker", closed, $"after Close: flow {PlotUi.Flow}, active '{Tools.activeTool?.toolID}'");
                         m_PrefabSystem.TryGetEntity(PlotPrefabFactory.Request(sw, sd), out var smallEntity);
                         LotSpawner.CreateDefinition(EntityManager, smallEntity, m_PlotSmallSite.m_Position, m_PlotSmallSite.m_Rotation, 4713, construction: false);
                         return;
@@ -418,6 +438,7 @@ namespace Architecte.Mod.Systems.AutoTest
         }
 
         private bool m_PlotPrefabExistedBefore;
+        private int m_PlotEscFrame;
 
         private bool CheckZonesTab(out string detail)
         {
