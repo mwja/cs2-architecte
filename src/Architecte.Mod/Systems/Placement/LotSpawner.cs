@@ -58,6 +58,11 @@ namespace Architecte.Mod.Systems.Placement
         public Action<LotOrder, string> OnFailed;
         /// <summary>Frames spent waiting for the registration.</summary>
         public int WaitedFrames;
+        /// <summary>The registered variant the order builds ("{configId}_{zoneSlug}"); recorded in the variant index
+        /// once spawned, so it stays registered for the saves that will contain the building.</summary>
+        public string VariantId;
+        /// <summary>The design had no variant for the city's theme: its registration was re-queued with that theme.</summary>
+        public bool ThemeVariantRequested;
 
         // ---- service designs: one non-spawnable prefab, never zoned, built finished, paid like the vanilla tool
         /// <summary>Set when the order resolved to a service design's prefab.</summary>
@@ -92,7 +97,7 @@ namespace Architecte.Mod.Systems.Placement
     /// <summary>Spawns buildings exactly the way ZoneSpawnSystem.SpawnBuildingJob.Spawn does: an entity with
     /// CreationDefinition (Permanent [| Construction]) + ObjectDefinition at ZoneUtils.GetPosition/GetRotation of
     /// the block, with the height sampled at the lot front. GenerateObjectsSystem turns it into the building,
-    /// even while the game is paused. Shared by the "Build in city" tool, the lot test harness and the AutoTest
+    /// even while the game is paused. Shared by plot builds, rebuilds, the lot test harness and the AutoTest
     /// harness (AutoTestWorld.CreateDefinition).</summary>
     public static class LotSpawner
     {
@@ -350,6 +355,8 @@ namespace Architecte.Mod.Systems.Placement
                 if (ArchitectePrefabSystem.TryGetOutcome(o.ConfigId, out var problem) && problem != null) { Fail(o, problem); return true; }
                 return TimedOut(o, $"no registered {o.Width}x{o.Depth} prefab");
             }
+            var cityTheme = LotAnalyzer.CityTheme(World, m_PrefabSystem);
+            if (WantsThemeVariant(o, current, variants, cityTheme)) return TimedOut(o, $"registering the '{cityTheme}' variant");
             variants.Sort((a, b) => string.CompareOrdinal(a.ZoneName, b.ZoneName));
             var zv = new List<ZoneVariant>();
             foreach (var v in variants)
@@ -357,7 +364,7 @@ namespace Architecte.Mod.Systems.Placement
                 var z = ZoneCatalog.Snapshot.Find(x => x.Name == v.ZoneName);
                 zv.Add(new ZoneVariant(v.ZoneName, z?.Theme));
             }
-            var pick = variants[Math.Max(0, BuildPlan.ChooseZone(zv, o.PreferZoneName, LotAnalyzer.CityTheme(World, m_PrefabSystem)))];
+            var pick = variants[Math.Max(0, BuildPlan.ChooseZone(zv, o.PreferZoneName, cityTheme))];
             var l1 = PrefabRegistry.GetLevelEntity(m_PrefabSystem, pick, 1);
             if (l1 == Entity.Null || !EntityManager.HasComponent<BuildingData>(l1) || !EntityManager.HasComponent<ObjectGeometryData>(l1))
                 return TimedOut(o, "prefab entity not initialised");
@@ -373,7 +380,26 @@ namespace Architecte.Mod.Systems.Placement
             }
             o.Prefab = l1;
             o.PrefabName = m_PrefabSystem.GetPrefabName(l1);
+            o.VariantId = pick.DesignId;
             Mod.Log.Info($"[Architecte] Build in city ({o.Source}): '{o.Name}' prefab ready after {o.WaitedFrames} frame(s): '{o.PrefabName}' zone '{pick.ZoneName}' (of {variants.Count} variant(s))");
+            return true;
+        }
+
+        /// <summary>Place-only designs register one variant per city theme seen so far (Core VariantPlan). A city of a
+        /// theme the design has no variant for yet (the first city of that theme): remember the theme (next boot registers
+        /// it directly) and re-register the design with it, then build on that variant. Once per order; orders onto a
+        /// zoned block (harness) keep the block's zone instead.</summary>
+        private bool WantsThemeVariant(LotOrder o, Architecte.Core.Config.BuildingConfig cfg, List<RegisteredDesign> variants, string cityTheme)
+        {
+            if (o.ThemeVariantRequested || cfg == null || cfg.IsService || string.IsNullOrEmpty(cityTheme) || !string.IsNullOrEmpty(o.PreferZoneName)) return false;
+            if (cfg.Width != o.Width || cfg.Depth != o.Depth) return false;
+            var matching = ZoneCatalog.For(ZoneCatalog.Snapshot, cfg.Zone, cfg.Density);
+            var want = VariantPlan.PickForTheme(ZoneCatalog.Candidates(matching), cityTheme);
+            if (want == null || variants.Exists(v => v.ZoneName == want)) return false;
+            o.ThemeVariantRequested = true;
+            if (VariantStore.Index.AddTheme(cityTheme)) VariantStore.Save();
+            ArchitectePrefabSystem.EnqueueRegistration(cfg);
+            Mod.Log.Info($"[Architecte] Build in city ({o.Source}): '{o.Name}' has no variant for this city's theme '{cityTheme}' ({want}); registering it first");
             return true;
         }
 
@@ -580,6 +606,7 @@ namespace Architecte.Mod.Systems.Placement
                 o.Rotation = t.m_Rotation;
                 LotSpawner.CreateDefinition(EntityManager, o.Prefab, t.m_Position, t.m_Rotation, o.Seed, o.Construction);
                 if (o.IsService) Charge(o);
+                RecordVariant(o);
                 Mod.Log.Info($"[Architecte] Build in city ({o.Source}): spawned '{o.PrefabName}' on block {o.Block.Index}:{o.Block.Version} cells x{o.X0}+{o.Width} depth {o.Depth} at ({t.m_Position.x:0.0},{t.m_Position.y:0.0},{t.m_Position.z:0.0}) construction={o.Construction}");
                 o.OnSpawned?.Invoke(o);
             }
@@ -590,12 +617,20 @@ namespace Architecte.Mod.Systems.Placement
             }
         }
 
+        private static void RecordVariant(LotOrder o)
+        {
+            if (o.IsService || string.IsNullOrEmpty(o.VariantId)) return;
+            try { VariantStore.Record(new[] { o.VariantId }); }
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Recording the built variant failed"); }
+        }
+
         private void SpawnOnPlot(LotOrder o)
         {
             if (!EntityManager.Exists(o.Prefab)) { Fail(o, "prefab vanished"); return; }
             LotSpawner.CreateDefinition(EntityManager, o.Prefab, o.Position, o.Rotation, o.Seed, o.Construction);
             if (o.IsService) Charge(o);
             m_Refresh.Add(new PlotRefresh { Prefab = o.Prefab, Position = o.Position, Construction = o.Construction });
+            RecordVariant(o);
             var where = o.Plot != Entity.Null ? $"plot {o.Plot.Index}:{o.Plot.Version}" : $"the spot of building {o.Rebuild.Index}:{o.Rebuild.Version}";
             Mod.Log.Info($"[Architecte] Build in city ({o.Source}): spawned '{o.PrefabName}' on {where} ({o.Width}x{o.Depth}) at ({o.Position.x:0.00},{o.Position.y:0.00},{o.Position.z:0.00}) construction={o.Construction}");
             o.OnSpawned?.Invoke(o);

@@ -87,7 +87,10 @@ namespace Architecte.Mod.Systems
             try
             {
                 EntityManager.DestroyEntity(m_RecordQuery);
-                var used = UsedDesignIds();
+                var used = UsedDesignIds(out var variants);
+                // The variants this save references stay registered at the next boot (one variant per design otherwise).
+                try { var n = VariantStore.Record(variants); if (n > 0) Mod.Log.Info($"[Architecte] Save: {n} new zone variant(s) recorded in the variant index"); }
+                catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Save: recording zone variants failed"); }
                 foreach (var id in used)
                 {
                     var e = EntityManager.CreateEntity();
@@ -101,9 +104,10 @@ namespace Architecte.Mod.Systems
             }
         }
 
-        private SortedSet<string> UsedDesignIds()
+        private SortedSet<string> UsedDesignIds(out List<string> variants)
         {
             var ids = new SortedSet<string>(StringComparer.Ordinal);
+            variants = new List<string>();
             var lib = DesignLibrary.Instance;
             PrefabRegistry.EnsureEntityMap(m_PrefabSystem);
             var seen = new HashSet<Entity>();
@@ -115,6 +119,7 @@ namespace Architecte.Mod.Systems
                     if (PrefabRegistry.TryGetByEntity(r.m_Prefab, out var d, out _))
                     {
                         if (d.ConfigId != null && lib != null && lib.Contains(d.ConfigId)) ids.Add(d.ConfigId);
+                        if (d.ConfigId != null && !d.IsService) variants.Add(d.DesignId);
                         continue;
                     }
                     // Placeholder (prefab missing at load): keep its design if we know it by name.
@@ -122,7 +127,13 @@ namespace Architecte.Mod.Systems
                     {
                         var name = m_PrefabSystem.GetObsoleteID(r.m_Prefab).GetName() ?? "";
                         foreach (var cfg in lib.StoredConfigs)
-                            if (name.StartsWith(cfg.Id + "_", StringComparison.Ordinal)) { ids.Add(cfg.Id); break; }
+                            if (name.StartsWith(cfg.Id + "_", StringComparison.Ordinal))
+                            {
+                                ids.Add(cfg.Id);
+                                var lv = name.LastIndexOf("_L", StringComparison.Ordinal); // "{variant}_L{n}": keep its variant too
+                                if (lv > cfg.Id.Length) variants.Add(name.Substring(0, lv));
+                                break;
+                            }
                     }
                 }
             }

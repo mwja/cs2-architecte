@@ -5,6 +5,7 @@ using System.Linq;
 using Architecte.Core.Config;
 using Architecte.Core.Generation;
 using Architecte.Core.Massing;
+using Architecte.Core.Placement;
 using Architecte.Core.Stats;
 using Architecte.Mod.Assets;
 using Colossal.IO.AssetDatabase;
@@ -35,8 +36,10 @@ namespace Architecte.Mod.Prefabs
     }
 
     /// <summary>BuildingConfig -> core BuildingGenerator -> shared theme surface + per-geometry-level RenderPrefabs
-    /// (with LODs) -> per matching zone five BuildingPrefabs "{Id}_{zoneSlug}_L{n}" with BuildingProperties from
-    /// core FloorAreaStats (computed with that zone's real ZoneParams). Main thread only.
+    /// (with LODs) -> per zone variant five BuildingPrefabs "{Id}_{zoneSlug}_L{n}" with BuildingProperties from
+    /// core FloorAreaStats (computed with that zone's real ZoneParams). Which zones get a variant: Core VariantPlan
+    /// (<see cref="SelectVariants"/>): one base-game zone per city theme for place-only designs, every base-game zone of
+    /// the type for grow-naturally ones, plus the variants placed buildings use (<see cref="VariantStore"/>). Main thread only.
     ///
     /// Re-registering an existing design (library Save): new RenderPrefabs under a new revision folder (files in
     /// use are never overwritten), existing BuildingPrefabs get the new meshes/properties and are returned so the
@@ -50,6 +53,8 @@ namespace Architecte.Mod.Prefabs
         public sealed class Result
         {
             public int Created, Updated, Zones;
+            /// <summary>Variants registered only because placed buildings use them / the design is legacy.</summary>
+            public int KeptForSaves;
             public bool RestartRequired;
             public string Skipped; // reason, when nothing was registered
             /// <summary>Zone variants this save retired (the design now matches other zones): their placed copies
@@ -104,6 +109,8 @@ namespace Architecte.Mod.Prefabs
                 Mod.Log.Warn($"[Architecte] Design '{cfg.Id}' ({cfg.Name}): {r.Skipped}; not registered");
                 return r;
             }
+            if (service == null) zones = SelectVariants(cfg, zones, r);
+            else zones = zones.OrderBy(z => VariantPlan.Rank(z.Name)).ToList(); // appearance zone: base zones first
             r.Zones = zones.Count;
 
             var sw = Stopwatch.StartNew();
@@ -152,6 +159,9 @@ namespace Architecte.Mod.Prefabs
             }
 
             var live = new HashSet<string>(StringComparer.Ordinal);
+            // Asset titles (menus, Find It): the zone only where it tells variants apart (grow-naturally designs, or a
+            // place-only design that also has variants for another theme / for saves).
+            var withZone = GrowthPolicy.IsNatural(cfg) || zones.Count > 1;
             foreach (var zone in zones)
             {
                 var stats = zone == zones[0] ? gen.Stats
@@ -205,7 +215,7 @@ namespace Architecte.Mod.Prefabs
                         r.ToUpdate.Add(prefab);
                         r.Updated++;
                     }
-                    PrefabLocale.SetZonedDesign(prefab.name, cfg.Name);
+                    PrefabLocale.SetZonedDesign(prefab.name, DisplayName(cfg.Name, zone, level, withZone));
                     levelLog.Add($"L{level}:{geo.Floors}fl/{geo.HeightMeters:0.#}m hh={st.Households} jobs={st.Jobs} sm={st.SpaceMultiplier:0.##}" +
                                  (basement != null ? $" parking={gen.ParkingSpots}+{basement[level - 1].Capacity}b" : ""));
                     if (zone.HasZoneData && zone.Data.m_MaxHeight > 0 && geo.HeightMeters > zone.Data.m_MaxHeight)
@@ -219,9 +229,47 @@ namespace Architecte.Mod.Prefabs
             PrefabRegistry.InvalidateEntityMap();
             r.PrefabsMs = sw.ElapsedMilliseconds;
             Mod.Log.Info($"[Architecte] Design '{cfg.Id}' ('{cfg.Name}', {cfg.StyleId}, {cfg.Zone}/{cfg.Density} {cfg.Width}x{cfg.Depth}, rev {rev}): {r.Zones} zone(s), {r.Created} created, {r.Updated} updated" +
-                (r.Retired.Count > 0 ? $", {r.Retired.Count} old zone variant(s) retired (placed copies get rebuilt)" : "") + "; generate {r.GenerateMs} ms, assets {r.AssetsMs} ms, prefabs {r.PrefabsMs} ms" +
+                (r.KeptForSaves > 0 ? $", {r.KeptForSaves} kept for saves" : "") +
+                (r.Retired.Count > 0 ? $", {r.Retired.Count} old zone variant(s) retired (placed copies get rebuilt)" : "") + $"; generate {r.GenerateMs} ms, assets {r.AssetsMs} ms, prefabs {r.PrefabsMs} ms" +
                 (gen.LayoutIssues.Count > 0 ? $"; layout issues: {string.Join("; ", gen.LayoutIssues.Select(i => i.Message))}" : ""));
             return r;
+        }
+
+        /// <summary>The zones a growable design registers (Core <see cref="VariantPlan.Select"/>) among the zones that
+        /// match its kind and density: one base-game variant per city theme for place-only designs, every base-game zone
+        /// for grow-naturally ones, plus the variants placed buildings use (variant index), every base variant while the
+        /// design is legacy, and whatever this session already registered live (a variant never disappears mid-session).</summary>
+        private static List<ZoneInfo> SelectVariants(BuildingConfig cfg, List<ZoneInfo> matching, Result r)
+        {
+            var index = VariantStore.Index;
+            var natural = GrowthPolicy.IsNatural(cfg);
+            var used = new List<string>();
+            foreach (var slug in index.UsedZoneSlugs(cfg.Id))
+            {
+                var z = matching.Find(x => x.Slug == slug);
+                if (z != null) used.Add(z.Name);
+            }
+            foreach (var d in PrefabRegistry.ForConfig(cfg.Id))
+                if (!d.IsService && matching.Exists(x => x.Name == d.ZoneName)) used.Add(d.ZoneName);
+            var legacy = index.IsLegacy(cfg.Id);
+            var names = VariantPlan.Select(ZoneCatalog.Candidates(matching), natural, index.Themes, used, legacy);
+            var plain = VariantPlan.Select(ZoneCatalog.Candidates(matching), natural, index.Themes);
+            r.KeptForSaves = names.Count(n => !plain.Contains(n));
+            var selected = new List<ZoneInfo>();
+            foreach (var n in names) { var z = matching.Find(x => x.Name == n); if (z != null) selected.Add(z); }
+            Mod.LogVerbose($"[Architecte] Design '{cfg.Id}': {(natural ? "grow-naturally" : "place-only")}{(legacy ? ", legacy" : "")}; zones [{string.Join(", ", selected.Select(z => z.Name))}] of {matching.Count} matching; {r.KeptForSaves} kept for saves");
+            return selected;
+        }
+
+        /// <summary>Asset title of a level prefab: "Building 18", "Building 18 (L3)", "Building 18 (EU Commercial Low)",
+        /// "Building 18 (EU Commercial Low, L3)".</summary>
+        public static string DisplayName(string designName, ZoneInfo zone, int level, bool withZone)
+        {
+            var name = string.IsNullOrWhiteSpace(designName) ? "Architecte building" : designName.Trim();
+            var parts = new List<string>();
+            if (withZone && zone != null) parts.Add(PrefabLocale.Localized(PrefabLocale.NameKey(zone.Name), zone.Name));
+            if (level > 1) parts.Add($"L{level}");
+            return parts.Count == 0 ? name : $"{name} ({string.Join(", ", parts)})";
         }
 
         /// <summary>Marks the config's growable variants that this registration didn't produce as retired (the design
@@ -324,7 +372,6 @@ namespace Architecte.Mod.Prefabs
         {
             if (!prefab.TryGet<UIObject>(out var ui)) ui = prefab.AddComponent<UIObject>();
             ui.m_Icon = DesignThumbnails.IconUrl(id);
-            AssetBrowserVisibility.Hide(prefab); // every level of every zone variant, retired ones included: placed via our panel only
         }
 
         private static void ApplyProperties(BuildingPrefab prefab, ZoneInfo zone, BuildingStats st)

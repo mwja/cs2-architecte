@@ -29,20 +29,34 @@ namespace Architecte.Mod.Prefabs
 
         public static string Get(string key) => s_Entries.TryGetValue(key, out var v) ? v : null;
 
+        /// <summary>The game's current text for a key (ours first), or <paramref name="fallback"/>.</summary>
+        public static string Localized(string key, string fallback)
+        {
+            if (s_Entries.TryGetValue(key, out var own) && !string.IsNullOrEmpty(own)) return own;
+            try
+            {
+                var dict = GameManager.instance?.localizationManager?.activeDictionary;
+                if (dict != null && dict.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v)) return v;
+            }
+            catch { /* locale not ready: fallback */ }
+            return fallback;
+        }
+
         public static void SetDesign(string prefab, string designName, ServiceType type, string template)
         {
             Set(NameKey(prefab), string.IsNullOrWhiteSpace(designName) ? prefab : designName);
             Set(DescriptionKey(prefab), $"Custom {TypeName(type)} designed with Architecte.");
         }
 
-        /// <summary>Zoned level prefabs: the design name is the asset title (menus, Find It, the prefab-name fallbacks).
+        /// <summary>Zoned level prefabs: the title built by DesignRegistrar.DisplayName from the design name (menus, Find It,
+        /// the prefab-name fallbacks).
         /// The buildings themselves are named by their street address like any growable (Patches/AddressNamePatch).
         /// They carry the plopped-growable tag, so the inspector's description section shows the prefab description:
         /// one short line (the protection is explained in the docs, not in the panel). Without these entries the raw
         /// prefab id would show.</summary>
-        public static void SetZonedDesign(string prefab, string designName)
+        public static void SetZonedDesign(string prefab, string title)
         {
-            Set(NameKey(prefab), string.IsNullOrWhiteSpace(designName) ? prefab : designName);
+            Set(NameKey(prefab), string.IsNullOrWhiteSpace(title) ? prefab : title);
             Set(DescriptionKey(prefab), "Custom building designed with Architecte.");
         }
 
