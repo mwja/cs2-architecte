@@ -153,7 +153,21 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>Free unzoned cells kept on each side of a service lot (default 1; stills: room for 3/4 views).</summary>
         public int ServicesGapCells = 1;
 
-        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services;
+        // ---- protected designs (AutoTestSystem.Protected.cs, docs/PLATTER_PLAN.md P0/P1)
+        /// <summary>On the zoned road: place a design (plus a vanilla control growable next to it), check the
+        /// plopped-growable tag and spawn groups, change and then remove the zone under both (ours must survive,
+        /// the control must be condemned), level it up through the game's own level-up job
+        /// (BuildingUpkeepSystem.DebugLevelUp → SelectSpawnableBuilding → remap) to <see cref="ProtectedLevel"/>,
+        /// check the inspector JSON and screenshot the inspector; after saveLoadTest, re-check all of it. Implies roads.</summary>
+        public bool Protected;
+        /// <summary>Variant DesignId or config id; null = buildDesign, else the first place-only selected design.</summary>
+        public string ProtectedDesign;
+        public int ProtectedLevel = 3;
+        /// <summary>Seconds the inspector stays up for an external capture (autotest/protected_ready.txt is written,
+        /// autotest/protected_ack.txt ends the wait early). 0 = only the in-game capture.</summary>
+        public float ProtectedHoldSeconds = 0f;
+
+        public bool AnyRoads => Roads || PlaceOnRoad || LotTest || BuildTool || BuildNew || Services || Protected;
 
         /// <summary>True if an enabled autotest.json asks for site lanes.</summary>
         public static bool WantsSiteLanes()
@@ -247,6 +261,10 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.Stills = Bool(root, "stills", o.Stills);
                 o.StillsZoom = Math.Max(0.3f, Math.Min(4f, Num(root, "stillsZoom", o.StillsZoom) ?? o.StillsZoom));
                 o.ServicesGapCells = Math.Max(1, Math.Min(12, (int)(Num(root, "servicesGapCells", o.ServicesGapCells) ?? o.ServicesGapCells)));
+                o.Protected = Bool(root, "protected", o.Protected);
+                o.ProtectedDesign = Str(root, "protectedDesign");
+                o.ProtectedLevel = Math.Max(1, Math.Min(5, (int)(Num(root, "protectedLevel", o.ProtectedLevel) ?? o.ProtectedLevel)));
+                o.ProtectedHoldSeconds = Math.Max(0f, Num(root, "protectedHoldSeconds", o.ProtectedHoldSeconds) ?? o.ProtectedHoldSeconds);
                 o.UiTour = Bool(root, "uiTour", o.UiTour);
                 o.UiTourServices = Bool(root, "uiTourServices", o.UiTourServices);
                 o.UiTourHoldSeconds = Math.Max(1f, Num(root, "uiTourHoldSeconds", o.UiTourHoldSeconds) ?? o.UiTourHoldSeconds);
@@ -274,6 +292,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"buildDesign={BuildDesign ?? "<auto>"} buildToolLevel={BuildToolLevel} zoneSpawns={ZoneSpawns} " +
             $"buildNew={BuildNew} ({BuildNewWidth}x{BuildNewDepth} {BuildNewZone}/{BuildNewDensity} {BuildNewStyle} parking={(string.IsNullOrEmpty(BuildNewParking) ? "default" : BuildNewParking)}) " +
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
+            $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) uiTour={UiTour} (hold {UiTourHoldSeconds}s, ack timeout {UiTourAckTimeout}s) " +
             $"loadSave={(LoadSave ?? "-")} parkingMinutes={ParkingMinutes} parkingSpeed={ParkingSpeed} parkingMax={ParkingMax} " +
             $"dump={(AnyDump ? $"byComponent=[{string.Join(",", DumpByComponent)}] prefabs=[{string.Join(",", DumpPrefabs)}] perComponent={DumpAutoPerComponent} atMenu={DumpAtMenu} thenContinue={DumpThenContinue}" : "-")}";

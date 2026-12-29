@@ -40,22 +40,23 @@ namespace Architecte.Mod.Systems.AutoTest
             return false;
         }
 
-        public static Request Capture(string path)
+        /// <param name="keepUI">Grab the frame with the Gameface UI on it (inspector screenshots).</param>
+        public static Request Capture(string path, bool keepUI = false)
         {
             var r = new Request { Path = path };
             try
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-                GameManager.instance.StartCoroutine(Run(r));
+                GameManager.instance.StartCoroutine(Run(r, keepUI));
             }
             catch (Exception e) { r.Error = e.Message; r.Done = true; }
             return r;
         }
 
-        private static IEnumerator Run(Request r)
+        private static IEnumerator Run(Request r, bool keepUI)
         {
             // The UI is already hidden by the caller one frame before; hide again in case something re-enabled it.
-            SetUIVisible(false);
+            if (!keepUI) SetUIVisible(false);
             yield return new WaitForEndOfFrame();
             Texture2D tex = null;
             try

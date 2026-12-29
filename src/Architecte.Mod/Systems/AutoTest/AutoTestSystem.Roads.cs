@@ -112,6 +112,14 @@ namespace Architecte.Mod.Systems.AutoTest
                     ? $"{m_BuildVariant.DesignId} (config {m_BuildVariant.ConfigId}, {(SpawnPolicy.IsNatural(m_BuildVariant) ? "natural" : "place-only")}) zone '{m_BuildVariant.ZoneName}' lot {LotOf(m_BuildVariant).x}x{LotOf(m_BuildVariant).y}"
                     : $"no design for '{m_Options.BuildDesign ?? "<auto>"}'");
             }
+            if (m_Options.Protected)
+            {
+                m_ProtVariant = ResolveDesign(m_Options.ProtectedDesign ?? m_Options.BuildDesign, selected);
+                if (m_ProtVariant != null) Need(m_ProtVariant.ZoneName, LotOf(m_ProtVariant).x + 1 + 6 + 2); // ours + a vanilla control (≤ 5 wide) + gaps
+                m_Result.Step("protected.design", m_ProtVariant != null, m_ProtVariant != null
+                    ? $"{m_ProtVariant.DesignId} (config {m_ProtVariant.ConfigId}, {(SpawnPolicy.IsNatural(m_ProtVariant) ? "natural" : "place-only")}) zone '{m_ProtVariant.ZoneName}' lot {LotOf(m_ProtVariant).x}x{LotOf(m_ProtVariant).y}"
+                    : $"no design for '{m_Options.ProtectedDesign ?? m_Options.BuildDesign ?? "<auto>"}'");
+            }
             if (cols.Count == 0 && selected.Count > 0) Need(selected[0].ZoneName, 8);
             foreach (var k in cols.Keys.ToList()) cols[k] += 4; // spare
             var notes = new List<string>();
@@ -267,6 +275,7 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             if (m_Options.BuildTool && m_BuildVariant != null && m_BuildStage == 0) { Enter(Phase.BuildTool); return; }
             if (m_Options.BuildNew && m_NewStage == 0) { Enter(Phase.BuildNew); return; }
+            if (m_Options.Protected && m_ProtVariant != null && m_ProtStage == 0) { Enter(Phase.Protected); return; }
             if (m_Options.LotTest && m_LotDesign != null && m_LotTest == null) { Enter(Phase.LotTest); return; }
             if (m_Options.Services && !m_ServicesDone && m_ServiceIndex < 0) { Enter(Phase.Services); return; }
             ToShots();

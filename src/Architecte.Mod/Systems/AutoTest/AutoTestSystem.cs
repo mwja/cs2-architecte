@@ -33,7 +33,7 @@ namespace Architecte.Mod.Systems.AutoTest
             Off, WaitMenu, LoadingNewGame, ParkLoading, Settle, Site,
             Roads, WaitRoads, Zone, WaitZone,
             Place, VerifyPlace,
-            BuildTool, BuildToolChoose, BuildToolRun, BuildNew, BuildNewChoose, BuildNewBuild, BuildNewRun, LotTest, LotTestWait,
+            BuildTool, BuildToolChoose, BuildToolRun, BuildNew, BuildNewChoose, BuildNewBuild, BuildNewRun, Protected, ProtectedReload, LotTest, LotTestWait,
             Services, UiTour, Dump,
             Shots,
             ParkSettle, ParkPlace, ParkSpawn, ParkRun,
@@ -240,6 +240,15 @@ namespace Architecte.Mod.Systems.AutoTest
                     case Phase.LotTestWait:
                         ToShots();
                         break;
+                    case Phase.Protected:
+                        ProtectedFailed("exception: " + e.Message);
+                        break;
+                    case Phase.ProtectedReload:
+                        m_ProtReloadDone = true;
+                        ProtectedUiOff();
+                        QueueShots(true);
+                        Enter(Phase.Shots);
+                        break;
                     case Phase.Services:
                         try { m_Tool?.Deactivate(); } catch { /* best effort */ }
                         m_Result.Step("services", false, "exception: " + e.Message);
@@ -290,6 +299,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 case Phase.BuildNewChoose: TickBuildNewChoose(); break;
                 case Phase.BuildNewBuild: TickBuildNewBuild(); break;
                 case Phase.BuildNewRun: TickBuildNewRun(); break;
+                case Phase.Protected: TickProtected(); break;
+                case Phase.ProtectedReload: TickProtectedReload(); break;
                 case Phase.LotTest: TickLotTest(); break;
                 case Phase.LotTestWait: TickLotTestWait(); break;
                 case Phase.Services: TickServices(); break;
@@ -541,6 +552,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Fact(reload ? "oursParkingSlotsAfterReload" : "oursParkingSlots", slots);
             AutoTestResult.Info($"meshes: loaded={m_BatchMeshSystem.loadedMeshCount} loadingRemaining={m_BatchMeshSystem.loadingRemaining} memory={m_BatchMeshSystem.totalSizeInMemory / (1024 * 1024)} MiB");
             if (!reload && RoadsWanted) { AfterVerify(); return; } // build tool / lot test first, then the shots
+            if (reload && m_Options.Protected && m_ProtFinalPrefabName != null && !m_ProtReloadDone) { Enter(Phase.ProtectedReload); return; }
             QueueShots(reload);
             Enter(Phase.Shots);
         }

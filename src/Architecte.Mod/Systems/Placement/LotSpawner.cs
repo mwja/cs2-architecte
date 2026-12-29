@@ -176,13 +176,24 @@ namespace Architecte.Mod.Systems.Placement
             right = new float2(forward.y, -forward.x); // MathUtils.Right
         }
 
-        /// <summary>Is this building a growable we may demolish to make room (zoned, not signature/placeable)?</summary>
+        /// <summary>Is this building a growable we may demolish to make room (zoned, not signature/placeable)?
+        /// Our own zoned designs carry the plopped-growable tag (protected) but stay replaceable by the tool, as
+        /// they were before the tag.</summary>
         public static bool IsReplaceableGrowable(EntityManager em, Entity building)
         {
             if (!em.Exists(building) || !em.HasComponent<Building>(building) || !em.HasComponent<PrefabRef>(building)) return false;
             if (em.HasComponent<Temp>(building) || em.HasComponent<Deleted>(building) || em.HasComponent<Owner>(building)) return false;
             var prefab = em.GetComponentData<PrefabRef>(building).m_Prefab;
-            return em.HasComponent<SpawnableBuildingData>(prefab) && !em.HasComponent<PlaceableZonedBuildingData>(prefab) && !em.HasComponent<SignatureBuildingData>(prefab);
+            if (!em.HasComponent<SpawnableBuildingData>(prefab) || em.HasComponent<SignatureBuildingData>(prefab)) return false;
+            return !em.HasComponent<PlaceableZonedBuildingData>(prefab) || IsOurDesign(em, prefab);
+        }
+
+        private static bool IsOurDesign(EntityManager em, Entity prefab)
+        {
+            var ps = em.World.GetExistingSystemManaged<PrefabSystem>();
+            if (ps == null) return false;
+            PrefabRegistry.EnsureEntityMap(ps);
+            return PrefabRegistry.TryGetByEntity(prefab, out var d, out _) && !d.IsService;
         }
     }
 

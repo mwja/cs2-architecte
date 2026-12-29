@@ -297,7 +297,8 @@ namespace Architecte.Mod.Systems
             Mod.Log.Info($"[Architecte] Test building registered: {count} building prefabs in {targets.Count} zone(s), {renders.Count} meshes");
         }
 
-        /// <summary>Minimal growable: BuildingPrefab (lot, access, mesh) + SpawnableBuilding (zone, level). No
+        /// <summary>Minimal growable: BuildingPrefab (lot, access, mesh) + SpawnableBuilding (zone, level) +
+        /// <see cref="Prefabs.ArchitecteProtectedGrowable"/> (the plopped-growable tag, on every level). No
         /// ContentPrerequisite/ObsoleteIdentifiers (research §4.1). BuildingPropertyData comes from the zone.</summary>
         public static BuildingPrefab CreateBuildingPrefab(string name, ZonePrefab zone, byte level, int lotW, int lotD, RenderPrefab mesh)
         {
@@ -311,6 +312,7 @@ namespace Architecte.Mod.Systems
             var sp = b.AddComponent<SpawnableBuilding>();
             sp.m_ZoneType = zone;
             sp.m_Level = level;
+            b.AddComponent<Prefabs.ArchitecteProtectedGrowable>(); // protected design: never condemned/abandoned (docs/PLATTER_PLAN.md P0)
             return b;
         }
 
