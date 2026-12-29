@@ -132,8 +132,7 @@ docs/screenshots/40_city_office_block_with_parking.png
 docs/screenshots/41_city_mixed_use_corner_block_tram.png
 docs/screenshots/42_city_commercial_strip_car_park_tram.png
 docs/screenshots/01_zones_tab_size_picker_16x12.jpg
-docs/screenshots/03_plot_editor_auto_opened_grid.jpg
-docs/screenshots/04_plot_editor_settings_floors_5_to_10.jpg
+docs/screenshots/03_editor_preview_drawing_rear_parking.png
 docs/screenshots/05_plot_built_terrace_building.jpg
 docs/screenshots/08_info_panel_custom_building.jpg
 docs/screenshots/16_podium_towers_L5.jpg
