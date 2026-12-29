@@ -1,0 +1,32 @@
+# Architecte screenshots
+
+Taken in game (1920×1080, Benchmark city) by the AutoTest harness (`plot` and `showcase` modes), build 8682c54–cba1a50.
+Files 01–08 show the UI flow, 10–22 are hero shots with the UI hidden, and 30–33 are full-resolution crops of the panels.
+
+| File | Caption |
+|---|---|
+| 01_zones_tab_size_picker_16x12.jpg | Zones menu → Architecte tab: the plot size picker with a 16 × 12 lot (128 m × 96 m) selected. |
+| 02_placing_plot_on_road.jpg | Placing the plot along a road with the game's own placement tool. |
+| 03_plot_editor_auto_opened_grid.jpg | After placement the plot editor opens by itself, with the cell grid (building, courtyard, parking, park cells). |
+| 04_plot_editor_settings_floors_4_to_9.jpg | Editor settings: zone, style and massing dropdowns, Floors min 4 / max 9 with the L1–L5 read-out, and underground parking. |
+| 05_plot_built_terrace_building.jpg | The plot built: a Metro-terrace mixed-use block in place of the plot. |
+| 06_library_editor_next_to_courtyard.jpg | A saved design open in the Library editor, next to the courtyard building it produced. |
+| 07_editor_dropdown_open.jpg | The editor's dropdowns use the game's own theme (Density dropdown open). |
+| 08_info_panel_custom_building.jpg | Info panel of a finished building: base-game level bar plus "Custom building · Architecte · Podium Towers" and Edit design. |
+| 10_hero_courtyard_blocks_day.jpg | Three custom courtyard blocks (podium towers, terrace court, garden court) in a city, daytime. |
+| 11_hero_courtyard_blocks_aerial.jpg | The same blocks from above, showing the courtyards and gardens. |
+| 12_hero_courtyard_blocks_dusk.jpg | The same blocks at dusk with lit windows. |
+| 13_hero_courtyard_blocks_night.jpg | The same blocks at night. |
+| 14_courtyard_block_L5_floor_range_6_14.jpg | A double-courtyard residential block at level 5, designed with a 6–14 floor range (45 m). |
+| 15_courtyard_block_windows_all_sides.jpg | The same block from the side: windows on every facade, no blank walls. |
+| 16_podium_towers_L5.jpg | Podium Towers: a courtyard podium with three high-rise towers at level 5. |
+| 17_podium_towers_courtyard.jpg | Podium Towers seen from above: green courtyards between the towers. |
+| 18_terrace_court_mixed_use_EU.jpg | Terrace Court: a European mixed-use courtyard block with terraced setbacks. |
+| 19_terrace_court_side_facade.jpg | Terrace Court from the side, by a highway. |
+| 20_garden_court_NA.jpg | Garden Court: a North American mixed-use U-block with a garden. |
+| 21_quad_courtyard_NA_L5_top.jpg | A four-wing block around a paved courtyard with trees and benches (no access icons on the props). |
+| 22_quad_courtyard_EU_L1.jpg | The same four-wing design in the European theme at level 1. |
+| 30_crop_editor_dropdowns_floors.png | Crop: editor settings with the Density dropdown open and the Floors min/max steppers. |
+| 31_crop_plot_editor_grid.png | Crop: the plot editor's cell grid for a 16 × 12 plot. |
+| 32_crop_size_picker.png | Crop: the size picker. |
+| 33_crop_info_panel.png | Crop: the info panel of a custom building. |
