@@ -49,6 +49,10 @@ tools/publish.sh Update     # page text, screenshots or tags only
 It syncs the listing, builds the release and runs ModPublisher natively with a temporary login file that is
 deleted afterwards.
 
+`NewVersion` uploads the files and the changelog only: the page's description, screenshots and tags are left as
+they were. When those changed too, run `tools/publish.sh Update` afterwards. The `kernel32` DllNotFound error at
+the end (ModPublisher's Windows-only temp-folder cleanup) is harmless on Linux.
+
 ## Steps
 
 1. **Write the listing** in `docs/LISTING.md` (short and long description, changelog; check tags and screenshots).
