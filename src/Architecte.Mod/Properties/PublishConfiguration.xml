@@ -13,7 +13,7 @@ electricity generation), and get building.
 - *Vanilla simulation*: The buildings use the vanilla upgrade logic and autogenerate models for the upgraded levels.
 - *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
 - *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores (rear parking needs a road behind it).
-- *Three designs*: Three architectural styles for now.
+- *Five themes*: Vanilla, Metro podium, Metro terrace, Brick (historic) and Glass (contemporary).
 - *Protection*: Buildings designed by you can't be condemned or abandoned.
 
 # How To Use
@@ -54,7 +54,7 @@ remove all Architecte buildings in the options in the settings menu (Options →
 	<!--No mod dependencies: Harmony ships inside the mod-->
 	<Dependency Id="" />
 	<ExternalLink Type="github" Url="https://github.com/mwja/cs2-architecte" />
-	<ChangeLog>- Fixed panel colours.
-- Remove excessive logging.
-- Design saving more resilient to crashes.</ChangeLog>
+	<ChangeLog>- Colours: pick wall, trim and roof colours per design (More options → Colours), with optional colour variety so copies differ slightly.
+- Works with Recolor and the game's colour panel.
+- Built service buildings no longer clutter the game's service menus; place them from Architecte's Place existing tab.</ChangeLog>
 </Publish>
