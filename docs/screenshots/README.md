@@ -6,6 +6,7 @@ The 10 shots on the mod page: 01, 03 and 08 show the UI, 10–18 are hero shots 
 | File | Caption |
 |---|---|
 | 01_zones_tab_size_picker_16x12.jpg | Zones menu → Architecte tab: the plot size picker with a 16 × 12 lot (128 m × 96 m) selected. |
+| 02_how_it_works.jpg | "Design a building in 5 steps": picker, placing (Ctrl / Alt + scroll), painting, style/floors/colours, Build, the result (1.2.0 UI, built by `tools/annotate-guide.py`; not on the mod page yet). |
 | 03_editor_preview_drawing_rear_parking.png | The editor next to the building it made: cell grid, the preview drawing (L1/L3/L5 heights and footprint), Mixed use, floors 2–4 and parking reached from the back of the lot. |
 | 08_info_panel_custom_building.jpg | Info panel of that building: base-game level bar plus "Custom building · Architecte · Terrace Court" and Edit design. |
 | 10_hero_courtyard_blocks_day.jpg | Three custom courtyard blocks (podium towers, terrace court, garden court) in a city, daytime. |
