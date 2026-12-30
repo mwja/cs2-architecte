@@ -246,6 +246,12 @@ namespace Architecte.Mod.Systems.AutoTest
                         if (m_Options.StoryMinFloors > 0 && m_Options.StoryMaxFloors >= m_Options.StoryMinFloors) { cur.MinFloors = m_Options.StoryMinFloors; cur.MaxFloors = m_Options.StoryMaxFloors; }
                         if (!string.IsNullOrEmpty(m_Options.StoryStyle)) cur.StyleId = m_Options.StoryStyle;
                         if (!string.IsNullOrEmpty(m_Options.StoryName)) cur.Name = m_Options.StoryName;
+                        if (!string.IsNullOrEmpty(m_Options.StoryCells))
+                        {
+                            var cells = BuildingConfigSerializer.CellsFromString(m_Options.StoryCells);
+                            if (cells.Length == cur.Width * cur.Depth) cur.Cells = cells;
+                            else AutoTestResult.Warn($"story: storyCells has {cells.Length} cells, the plot {cur.Width * cur.Depth}; ignored");
+                        }
                         foreach (var kv in (m_Options.StoryOptions ?? "").Split(';'))
                         {
                             var i = kv.IndexOf('=');
@@ -302,6 +308,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 case StoryStart + 9: // shot: under construction (a few seconds of simulation for the cranes)
                 {
                     if (m_ShowFrames == 1) { ui.SetPanelOpenForTest(false); m_SimSpeed = 1f; SimWindow(true); }
+                    DismissUnlockPopups();
                     UiMouse(0.5f, 0.97f);
                     if (m_ShowFrames < 200) return;
                     if (m_ShowFrames == 200) SimWindow(false);
@@ -543,7 +550,16 @@ namespace Architecte.Mod.Systems.AutoTest
                     }
                     var site = m_Story.Site;
                     var right = math.rotate(site.m_Rotation, new float3(1, 0, 0));
-                    var aim = site.m_Position - right * (m_Story.W * 8f + 20f) - math.rotate(site.m_Rotation, new float3(0, 0, 1)) * 3f;
+                    var aim = site.m_Position + right * (m_Story.W * 8f + 12f) - math.rotate(site.m_Rotation, new float3(0, 0, 1)) * 3f;
+                    var cam = GetCamera();
+                    if (cam != null)
+                    {
+                        // Building and preview side by side: the pivot halfway, a bit wider than the story camera.
+                        var mid = (site.m_Position + aim) * 0.5f;
+                        var shift = new UnityEngine.Vector3(mid.x - site.m_Position.x, 0f, mid.z - site.m_Position.z);
+                        cam.pivot = cam.pivot + shift;
+                        cam.zoom *= 1.25f;
+                    }
                     if (!PlotUi.IsPlacingPlots(out _)) { if (m_ShowFrames > 600) { m_Result.Step("guide.placeDesign", false, "no object tool"); StoryFinish(); } return; }
                     InjectCursor(aim, false);
                     if (m_ShowFrames < 200) return;

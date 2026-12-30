@@ -213,6 +213,8 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>Story: overrides of the design's style id / name ("" = the design's own) and extra style options
         /// ("key=value;key=value", e.g. "color.variety=subtle").</summary>
         public string StoryStyle = "", StoryName = "", StoryOptions = "";
+        /// <summary>Story: cell string override (serializer format, front row first, rows split by '/'); "" = the design's.</summary>
+        public string StoryCells = "";
         /// <summary>Story: the shots of the player guide (docs/GUIDE.md) on top of the story: the Style dropdown and
         /// More options (growth, colours) in the plot editor, the colour tab of the info panel, the Place existing and
         /// Library tabs and a design being placed; the library zone/dropdown/small-editor shots are skipped.</summary>
@@ -344,6 +346,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ShowcaseStory = Str(root, "showcaseStory") ?? o.ShowcaseStory;
                 o.StoryStyle = Str(root, "storyStyle") ?? o.StoryStyle;
                 o.StoryName = Str(root, "storyName") ?? o.StoryName;
+                o.StoryCells = Str(root, "storyCells") ?? o.StoryCells;
                 o.StoryOptions = Str(root, "storyOptions") ?? o.StoryOptions;
                 o.StoryGuide = Bool(root, "storyGuide", o.StoryGuide);
                 o.StoryMinFloors = (int)(Num(root, "storyMinFloors", o.StoryMinFloors) ?? o.StoryMinFloors);
