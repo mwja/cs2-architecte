@@ -57,8 +57,28 @@ namespace Architecte.Core.Tests.Layout
             var doors = BuildingEntrances.Plan(layout, site);
             AssertSane(layout, doors);
             Assert.NotEmpty(doors);
-            Assert.All(doors, d => Assert.Equal(EntranceFacing.Driveway, d.Facing));
-            Assert.Equal(new Vec3(12f, 0f, 10f), doors[0].Position); // behind the facade facing the driveway cell
+            Assert.Equal(EntranceFacing.Driveway, doors[0].Facing);
+            Assert.Equal(new Vec3(12f, 0f, 10f), doors[0].Position); // main: behind the facade facing the driveway cell
+            // Topped up from the facade behind the bays (one class down), so shoppers don't all use one door.
+            Assert.Equal(2, doors.Count);
+            Assert.Equal(EntranceFacing.Parking, doors[1].Facing);
+            Assert.Equal(new Vec3(28f, 0f, 10f), doors[1].Position);
+        }
+
+        [Fact]
+        public void ParkingRowBetweenDrivewayAndFacade_DoorsBehindTheBays()
+        {
+            // Commercial strip: gardens/driveways at the street, bays, a cross driveway, a second bay row, the shop at the back.
+            var layout = L("75555555557/73333333337/77777777777/33333333333/11111111111/11111111111");
+            var site = SiteLanes.Plan(layout);
+            Assert.True(site.HasLanes);
+            var doors = BuildingEntrances.Plan(layout, site);
+            AssertSane(layout, doors);
+            Assert.Equal(BuildingEntrances.MaxPerCluster, doors.Count);
+            Assert.All(doors, d => { Assert.Equal(EntranceFacing.Parking, d.Facing); Assert.Equal(34f, d.Position.Z); });
+            for (var i = 0; i < doors.Count; i++)
+                for (var j = i + 1; j < doors.Count; j++)
+                    Assert.True(Dist(doors[i].Position, doors[j].Position) >= BuildingEntrances.MinSpacing);
         }
 
         [Fact]
@@ -137,7 +157,7 @@ namespace Architecte.Core.Tests.Layout
             var doors = BuildingEntrances.Plan(layout, site);
             AssertSane(layout, doors);
             Assert.NotEmpty(doors);
-            Assert.All(doors, d => Assert.True(d.Position.Z <= BuildingEntrances.MaxStreetDepth || d.Facing == EntranceFacing.Driveway));
+            Assert.All(doors, d => Assert.True(d.Position.Z <= BuildingEntrances.MaxStreetDepth || d.Facing != EntranceFacing.Street)); // deep doors: via the driveway
         }
 
         [Fact]
@@ -188,7 +208,7 @@ namespace Architecte.Core.Tests.Layout
                     var g = gen.Generate(cfg, new GenerationOptions { IncludeMeshes = false });
                     var doors = BuildingEntrances.Plan(g.Layout, g.Site);
                     AssertSane(g.Layout, doors);
-                    Assert.All(doors, d => Assert.True(d.Position.Z <= BuildingEntrances.MaxStreetDepth || d.Facing == EntranceFacing.Driveway, $"{zone} seed {seed}: {d}"));
+                    Assert.All(doors, d => Assert.True(d.Position.Z <= BuildingEntrances.MaxStreetDepth || d.Facing != EntranceFacing.Street, $"{zone} seed {seed}: {d}"));
                 }
         }
     }

@@ -59,11 +59,14 @@ namespace Architecte.Core.Layout
     /// (styles inset the front wall up to 1.8 m), so citizens vanish inside.</item>
     /// <item>Reach: the door must be within <see cref="MaxStreetDepth"/> m of the street, or within
     /// <see cref="DrivewayReach"/> m of a driveway cell connected to the front street, and nearer to those than to
-    /// any rear-access driveway (that one only works when a road runs behind the lot).</item>
+    /// any rear-access driveway (that one only works when a road runs behind the lot). A door facing a parking bay or
+    /// open cell that itself touches a front driveway is reached across that cell (<see cref="DrivewayReach"/> + one
+    /// cell): the shop behind a row of bays.</item>
     /// <item>Per building cluster, only the best facing class present is used (street and open ground together,
     /// else driveway, else parking). The first door is the one nearest the cluster's middle (street facing first),
     /// more are added farthest-first, at least <see cref="MinSpacing"/> m apart: one door per two candidate edges,
-    /// up to <see cref="MaxPerCluster"/>.</item>
+    /// up to <see cref="MaxPerCluster"/>. When that leaves the facade short of doors, the next class down tops it up
+    /// (street/open -> driveway, driveway -> parking; one class only, same spacing).</item>
     /// <item>Clusters take turns (largest first), so every reachable cluster gets a door before any gets a second;
     /// at most <see cref="MaxTotal"/> doors. The first door in the list is the main entrance.</item>
     /// </list></summary>
@@ -136,6 +139,7 @@ namespace Architecte.Core.Layout
                     {
                         int nx = x + LayoutGrid.Dx[k], nz = z + LayoutGrid.Dz[k];
                         EntranceFacing facing;
+                        var across = false;
                         if (!layout.InBounds(nx, nz))
                         {
                             if (k != 2) continue; // only the front edge has a known street
@@ -149,9 +153,16 @@ namespace Architecte.Core.Layout
                             facing = frontRoad[j] ? EntranceFacing.Driveway
                                 : f == CellFunction.Parking ? EntranceFacing.Parking
                                 : EntranceFacing.Open;
+                            // A parking bay / garden between the facade and a front driveway: reached across that cell.
+                            if (!frontRoad[j])
+                                for (var m = 0; m < 4 && !across; m++)
+                                {
+                                    int ax = nx + LayoutGrid.Dx[m], az = nz + LayoutGrid.Dz[m];
+                                    across = layout.InBounds(ax, az) && frontRoad[az * w + ax];
+                                }
                         }
                         var door = DoorPoint(x, z, k);
-                        if (!Reached(layout, door, frontRoad, rearRoad)) continue;
+                        if (!Reached(layout, door, frontRoad, rearRoad, across)) continue;
                         cands.Add(new Entrance(door, i, k, facing, ci));
                     }
                 }
@@ -190,8 +201,9 @@ namespace Architecte.Core.Layout
             return c + dir * (s * 0.5f - DoorInset);
         }
 
-        private static bool Reached(LotLayout layout, Vec3 door, bool[] frontRoad, bool[] rearRoad)
+        private static bool Reached(LotLayout layout, Vec3 door, bool[] frontRoad, bool[] rearRoad, bool across)
         {
+            var driveReach = across ? DrivewayReach + LotLayout.CellSize : DrivewayReach;
             int w = layout.Width, n = w * layout.Depth;
             var reach = door.Z <= MaxStreetDepth ? door.Z + PavementOffset : float.MaxValue;
             float rear = float.MaxValue;
@@ -201,7 +213,7 @@ namespace Architecte.Core.Layout
                 var c = SiteLanes.Center(i % w, i / w);
                 float dx = c.X - door.X, dz = c.Z - door.Z;
                 var dist = (float)System.Math.Sqrt(dx * dx + dz * dz);
-                if (frontRoad[i]) { if (dist <= DrivewayReach) reach = System.Math.Min(reach, dist - PavementOffset); }
+                if (frontRoad[i]) { if (dist <= driveReach) reach = System.Math.Min(reach, dist - PavementOffset); }
                 else rear = System.Math.Min(rear, dist - PavementOffset);
             }
             return reach < float.MaxValue && reach < rear;
@@ -215,6 +227,10 @@ namespace Architecte.Core.Layout
             var bestTier = int.MaxValue;
             foreach (var c in cands) bestTier = System.Math.Min(bestTier, Tier(c.Facing));
             var tier = cands.FindAll(c => Tier(c.Facing) == bestTier);
+            // The next facing class down (open/street -> driveway -> parking) may top up a facade that has too few
+            // doors of the best class (e.g. one driveway-facing door behind a front row of parking bays).
+            var nextTier = bestTier == 0 ? 2 : bestTier == 2 ? 3 : -1;
+            var next = cands.FindAll(c => Tier(c.Facing) == nextTier);
 
             // Cluster middle along the frontage.
             float minX = float.MaxValue, maxX = float.MinValue;
@@ -227,19 +243,27 @@ namespace Architecte.Core.Layout
             picked.Add(tier[first]);
 
             var want = System.Math.Min(MaxPerCluster, System.Math.Max(1, (tier.Count + 1) / 2));
+            AddSpread(picked, tier, want);
+            if (next.Count > 0) AddSpread(picked, next, System.Math.Min(MaxPerCluster, System.Math.Max(1, (tier.Count + next.Count + 1) / 2)));
+            return picked;
+        }
+
+        /// <summary>Adds candidates farthest-first (from every picked door) while they are at least
+        /// <see cref="MinSpacing"/> apart, up to <paramref name="want"/> doors.</summary>
+        private static void AddSpread(List<Entrance> picked, List<Entrance> pool, int want)
+        {
             while (picked.Count < want)
             {
                 int best = -1; float bestD = -1f;
-                for (var i = 0; i < tier.Count; i++)
+                for (var i = 0; i < pool.Count; i++)
                 {
                     var dmin = float.MaxValue;
-                    foreach (var p in picked) dmin = System.Math.Min(dmin, Dist(p.Position, tier[i].Position));
+                    foreach (var p in picked) dmin = System.Math.Min(dmin, Dist(p.Position, pool[i].Position));
                     if (dmin > bestD + 1e-4f) { bestD = dmin; best = i; } // ties: first in candidate order
                 }
                 if (best < 0 || bestD < MinSpacing) break;
-                picked.Add(tier[best]);
+                picked.Add(pool[best]);
             }
-            return picked;
         }
 
         private static int Tier(EntranceFacing f) => f == EntranceFacing.Street || f == EntranceFacing.Open ? 0 : (int)f;
