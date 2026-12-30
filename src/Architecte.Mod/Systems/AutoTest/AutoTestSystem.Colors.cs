@@ -33,16 +33,17 @@ namespace Architecte.Mod.Systems.AutoTest
             var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z)) - 30f;
             return new Shot
             {
-                Name = $"{name}_{PrefabName(b)}", Pivot = t.m_Position, Yaw = yaw, Pitch = 20f,
+                Name = $"{name}_{PrefabName(b)}", Pivot = t.m_Position + new float3(0f, h * 0.4f, 0f), Yaw = yaw, Pitch = 30f,
                 Zoom = math.clamp(math.max(lot.x * 8f, h) * 2.2f + 30f, 60f, 400f), KeepUI = keepUI,
             };
         }
 
-        /// <summary>Clicks the selected-building panel's second tab (the visual / colour tab, where the vanilla
-        /// "customize colours" section and Recolor's section sit), by its position at 1920x1080 (UI scale 1).</summary>
+        /// <summary>Clicks the selected-building panel's second tab (the visual tab, where the vanilla "customize
+        /// colours" section and Recolor's section sit): the second of the small buttons in one row near the panel's top.</summary>
         private const string ClickVisualTabJs =
-            "(function(){var e=document.elementFromPoint(323,137);var n=0;while(e&&n<6&&e.tagName!=='BUTTON'){e=e.parentElement;n++;}" +
-            "if(e&&e.tagName==='BUTTON'){e.click();}})();";
+            "(function(){var bs=document.querySelectorAll('button');var rows={};for(var i=0;i<bs.length;i++){var r=bs[i].getBoundingClientRect();" +
+            "if(r.top>=100&&r.bottom<=180&&r.left<800&&r.width>20&&r.width<90){var k=Math.round(r.top);(rows[k]=rows[k]||[]).push({b:bs[i],x:r.left});}}" +
+            "for(var k in rows){var a=rows[k];if(a.length>=2){a.sort(function(p,q){return p.x-q.x;});a[1].b.click();return;}}})();";
 
         private void QueueColorPanelShots(Entity b)
         {
@@ -114,7 +115,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 if (systems[i] is InfoSectionBase sec) sip.Add($"{t.Name} visible={sec.visible}");
             }
             var visible = section != null && section.visible;
-            m_Result.Step(step, visible && selected == b,
+            // Recolor (setting "hide the vanilla colour customization panel") hides the vanilla section in favour of its own.
+            m_Result.Step(step, selected == b && (visible || sip.Any(x => x.EndsWith("visible=True", StringComparison.Ordinal))),
                 $"selected {selected.Index}:{selected.Version} (building {b.Index}:{b.Version}); vanilla VisualCustomizeSection visible={visible}; " +
                 $"Recolor systems loaded {recolor.Count} (selected-info: {string.Join(",", sip)}); {AutoTestColors.Describe(EntityManager, m_PrefabSystem, b)}");
         }
