@@ -36,33 +36,66 @@ namespace Architecte.Core.Generation
         public bool SolarField { get; }
         /// <summary>Vanilla toolbar category (UIAssetCategoryPrefab name) of the template, for the shortcut tile.</summary>
         public string ToolbarCategory { get; }
+        /// <summary>The vehicles this type parks in its <see cref="CellFunction.ServiceBay"/> cells (None: no bays).</summary>
+        public ServiceVehicleClass Vehicles { get; }
+        /// <summary>Lower clamp of the size ratio r (<see cref="Stats.ServiceScaling.MinFor"/>).</summary>
+        public float MinRatio { get; }
+        /// <summary>Toolbar priority of the type's "Architecte …" shortcut tile; null = after every vanilla tile.
+        /// Schools share one vanilla category (Education) ordered by level, so each level's tile sits right after
+        /// that level's vanilla schools.</summary>
+        public int? ShortcutPriority { get; }
+        /// <summary>Vanilla SchoolLevel of an education type (1 elementary, 2 high school, 3 college, 4 university), else 0.</summary>
+        public int EducationLevel { get; }
 
         public ServiceType(string id, ServiceKind kind, string variant, string template, int templateW, int templateD,
-            ZoneKind zone, Density density, ServiceScaleBasis basis, bool solarField, string toolbarCategory)
+            ZoneKind zone, Density density, ServiceScaleBasis basis, bool solarField, string toolbarCategory,
+            ServiceVehicleClass vehicles = ServiceVehicleClass.None, float? minRatio = null, int? shortcutPriority = null, int educationLevel = 0)
         {
             Id = id; Kind = kind; Variant = variant; DefaultTemplate = template; TemplateLotWidth = templateW; TemplateLotDepth = templateD;
             AppearanceZone = zone; AppearanceDensity = density; Basis = basis; SolarField = solarField; ToolbarCategory = toolbarCategory;
+            Vehicles = vehicles;
+            MinRatio = minRatio ?? (basis == ServiceScaleBasis.LotArea ? Stats.ServiceScaling.PlantMinRatio : Stats.ServiceScaling.MinRatio);
+            ShortcutPriority = shortcutPriority;
+            EducationLevel = educationLevel;
         }
+
+        public bool HasVehicles => Vehicles != ServiceVehicleClass.None;
 
         public override string ToString() => Id;
     }
 
-    /// <summary>The service types Architecte can build (phase B: police, fire, clinic, solar and gas power).</summary>
+    /// <summary>The service types Architecte can build: police, fire, clinic, solar and gas power, and the four school
+    /// levels.</summary>
     public static class ServiceTypes
     {
         public static readonly ServiceType Police = new ServiceType("police", ServiceKind.Police, "", "PoliceStation02", 5, 5,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Police");
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Police", ServiceVehicleClass.Car);
         public static readonly ServiceType Fire = new ServiceType("fire", ServiceKind.Fire, "", "FireHouse01", 5, 5,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Fire & Rescue");
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Fire & Rescue", ServiceVehicleClass.Truck);
         public static readonly ServiceType Clinic = new ServiceType("clinic", ServiceKind.Healthcare, "", "MedicalClinic02", 5, 5,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Healthcare");
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Healthcare", ServiceVehicleClass.Van);
         public static readonly ServiceType Solar = new ServiceType("power-solar", ServiceKind.Power, "solar", "SolarPowerStation01", 36, 69,
             ZoneKind.Industrial, Density.Low, ServiceScaleBasis.LotArea, true, "Electricity");
         public static readonly ServiceType Gas = new ServiceType("power-gas", ServiceKind.Power, "gas", "GasPowerPlant01", 27, 38,
             ZoneKind.Industrial, Density.Low, ServiceScaleBasis.LotArea, false, "Electricity");
 
+        // Schools: the smallest base-game school of each level (dump of game 1.7.0f1: ElementarySchool02 400 students,
+        // HighSchool02 400, College01 10 000, University01 15 000). Capacity follows our floor area with a low floor of
+        // r (0.1), so a small school is a small school; cost, upkeep and workers scale the same way. Vanilla has one
+        // "Education" category for every level, ordered by priority (elementary 0-81, high school 100-192, college
+        // 200-201, university 300-410): each level's tile goes right after its vanilla schools.
+        public const float EducationMinRatio = 0.1f;
+        public static readonly ServiceType Elementary = new ServiceType("school-elementary", ServiceKind.Education, "elementary", "ElementarySchool02", 9, 6,
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 99, 1);
+        public static readonly ServiceType HighSchool = new ServiceType("school-high", ServiceKind.Education, "high", "HighSchool02", 12, 8,
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 199, 2);
+        public static readonly ServiceType College = new ServiceType("school-college", ServiceKind.Education, "college", "College01", 22, 16,
+            ZoneKind.Office, Density.Medium, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 299, 3);
+        public static readonly ServiceType University = new ServiceType("school-university", ServiceKind.Education, "university", "University01", 40, 28,
+            ZoneKind.Office, Density.Medium, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, null, 4);
+
         /// <summary>In UI order.</summary>
-        public static readonly IReadOnlyList<ServiceType> All = new[] { Police, Fire, Clinic, Solar, Gas };
+        public static readonly IReadOnlyList<ServiceType> All = new[] { Police, Fire, Clinic, Solar, Gas, Elementary, HighSchool, College, University };
 
         /// <summary>The type for a service and variant ("" = the service's first type), or null.</summary>
         public static ServiceType? Find(ServiceKind kind, string? variant)

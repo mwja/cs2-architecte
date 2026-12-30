@@ -334,6 +334,7 @@ namespace Architecte.Core.Styles
                 case CellFunction.Walkway:
                 case CellFunction.Plaza: return SurfaceKind.Paving;
                 case CellFunction.Parking:
+                case CellFunction.ServiceBay:
                 case CellFunction.Road: return SurfaceKind.Asphalt;
                 case CellFunction.Garden:
                 case CellFunction.Courtyard: return SurfaceKind.Grass;

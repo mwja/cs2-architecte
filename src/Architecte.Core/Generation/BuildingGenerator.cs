@@ -73,6 +73,12 @@ namespace Architecte.Core.Generation
         public ServiceType? Service { get; internal set; }
         /// <summary>Gross floor area of the level-1 geometry without parking floors, m² (service capacity scaling).</summary>
         public float FloorArea { get; internal set; }
+        /// <summary>Service vehicle bays with the default slot of the type's vehicle class (<see cref="ServiceBays"/>;
+        /// empty for growables and services without vehicles). The game layer re-plans them with the slot of the
+        /// vanilla lane it uses (<see cref="BaysFor"/>).</summary>
+        public ServiceBayPlan Bays { get; internal set; } = ServiceBayPlan.Empty;
+        /// <summary>Bays planned for another slot size (same layout and site plan).</summary>
+        public ServiceBayPlan BaysFor(BayFootprint fp) => Service == null || !Service.HasVehicles ? ServiceBayPlan.Empty : ServiceBays.Plan(Layout, Site, fp);
         /// <summary>Solar panel rows added to LOD0 (solar service designs).</summary>
         public int SolarRows { get; internal set; }
 
@@ -154,13 +160,15 @@ namespace Architecte.Core.Generation
             var stats = FloorAreaStats.ComputeLevels(massingByLevel, config.Width, config.Depth, config.Zone, config.Density,
                 zoneParams, opts.TypicalMaxWorkersPerCell, opts.Tuning);
 
+            var site = SiteLanes.Plan(layout);
             return new GeneratedBuilding
             {
                 Config = config,
                 Layout = layout,
                 Style = style,
                 LayoutIssues = Issues(config, layout),
-                Site = SiteLanes.Plan(layout),
+                Site = site,
+                Bays = service != null && service.HasVehicles ? ServiceBays.Plan(layout, site, BayFootprint.Default(service.Vehicles)) : ServiceBayPlan.Empty,
                 Geometries = geometries,
                 Stats = stats,
                 Envelopes = envelopes,

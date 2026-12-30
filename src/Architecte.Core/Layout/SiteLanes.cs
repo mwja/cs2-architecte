@@ -89,6 +89,10 @@ namespace Architecte.Core.Layout
         /// <summary>Per cell: for a served parking cell the direction index (0 -x, 1 +x, 2 -z, 3 +z) of the road it
         /// faces, else -1.</summary>
         public IReadOnlyList<sbyte> ParkingFacing { get; }
+        /// <summary>Per cell: for a <see cref="CellFunction.ServiceBay"/> cell next to a used road cell the direction
+        /// index of the road it faces (same rule as <see cref="ParkingFacing"/>), else -1. Empty for the
+        /// <see cref="Empty"/> plan. Slots are planned from it by <see cref="ServiceBays"/>.</summary>
+        public IReadOnlyList<sbyte> BayFacing { get; }
 
         public bool HasLanes => Lanes.Count > 0;
         public int ParkingSpotCount => Spots.Count;
@@ -104,10 +108,14 @@ namespace Architecte.Core.Layout
         /// the prefab's access type from these.</summary>
         public bool HasEntryOn(EntrySide side) { foreach (var x in Nodes) if (x.IsStreetEntry && x.Side == side) return true; return false; }
 
-        internal SitePlan(IReadOnlyList<SiteNode> nodes, IReadOnlyList<SiteDriveLane> lanes, IReadOnlyList<ParkingSpot> spots, IReadOnlyList<byte> roads, IReadOnlyList<sbyte> facing)
+        internal SitePlan(IReadOnlyList<SiteNode> nodes, IReadOnlyList<SiteDriveLane> lanes, IReadOnlyList<ParkingSpot> spots, IReadOnlyList<byte> roads, IReadOnlyList<sbyte> facing,
+            IReadOnlyList<sbyte>? bayFacing = null)
         {
-            Nodes = nodes; Lanes = lanes; Spots = spots; RoadConnections = roads; ParkingFacing = facing;
+            Nodes = nodes; Lanes = lanes; Spots = spots; RoadConnections = roads; ParkingFacing = facing; BayFacing = bayFacing ?? Array.Empty<sbyte>();
         }
+
+        /// <summary>Facing of cell i for a served service bay, -1 otherwise (also for plans without bays).</summary>
+        public int BayFacingAt(int i) => i >= 0 && i < BayFacing.Count ? BayFacing[i] : -1;
     }
 
     /// <summary>Turns Road and Parking cells into a lane graph and parking bays, in lot space (X along the frontage,
@@ -205,10 +213,13 @@ namespace Architecte.Core.Layout
 
             var spots = new List<ParkingSpot>();
             var facing = new sbyte[n];
+            var bayFacing = new sbyte[n];
             for (var i = 0; i < n; i++)
             {
                 facing[i] = -1;
-                if (layout[i % w, i / w] != CellFunction.Parking) continue;
+                bayFacing[i] = -1;
+                var fn = layout[i % w, i / w];
+                if (fn != CellFunction.Parking && fn != CellFunction.ServiceBay) continue;
                 int x = i % w, z = i / w;
                 int best = -1, bestRoad = -1;
                 for (var k = 0; k < 4; k++)
@@ -223,10 +234,11 @@ namespace Architecte.Core.Layout
                     }
                 }
                 if (best < 0) continue;
+                if (fn == CellFunction.ServiceBay) { bayFacing[i] = (sbyte)best; continue; }
                 facing[i] = (sbyte)best;
                 AddBays(spots, i, bestRoad, x, z, best, access[bestRoad] == SiteAccess.Rear);
             }
-            return new SitePlan(nodes, lanes, spots, roads, facing);
+            return new SitePlan(nodes, lanes, spots, roads, facing, bayFacing);
         }
 
         public static Vec3 Center(int x, int z) => new Vec3((x + 0.5f) * LotLayout.CellSize, 0f, (z + 0.5f) * LotLayout.CellSize);

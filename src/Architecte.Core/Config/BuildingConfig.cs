@@ -13,7 +13,7 @@ namespace Architecte.Core.Config
 
     /// <summary>City service of a <see cref="BuildingKind.Service"/> design. Never renumber (stored by name in JSON, but
     /// numbers are accepted on read).</summary>
-    public enum ServiceKind : byte { None = 0, Police = 1, Fire = 2, Healthcare = 3, Power = 4 }
+    public enum ServiceKind : byte { None = 0, Police = 1, Fire = 2, Healthcare = 3, Power = 4, Education = 5 }
 
     public enum LayoutMode : byte
     {

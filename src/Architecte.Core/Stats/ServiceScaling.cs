@@ -46,7 +46,9 @@ namespace Architecte.Core.Stats
         /// area → [<see cref="MinRatio"/>, max].</summary>
         public static float Clamp(ServiceType type, float r) => Clamp(r, MinFor(type));
 
-        public static float MinFor(ServiceType type) => type != null && type.Basis == ServiceScaleBasis.LotArea ? PlantMinRatio : MinRatio;
+        /// <summary>The type's lower clamp (<see cref="ServiceType.MinRatio"/>): plants <see cref="PlantMinRatio"/>, civic
+        /// <see cref="MinRatio"/>, schools <see cref="ServiceTypes.EducationMinRatio"/>.</summary>
+        public static float MinFor(ServiceType type) => type != null ? type.MinRatio : MinRatio;
 
         private static float Clamp(float r, float min) => float.IsNaN(r) ? min : r < min ? min : r > MaxRatio ? MaxRatio : r;
 
@@ -61,6 +63,17 @@ namespace Architecte.Core.Stats
             var s = System.Math.Round((double)v * r, MidpointRounding.AwayFromZero);
             if (s < 1) return 1;
             return s > int.MaxValue ? int.MaxValue : (int)s;
+        }
+
+        /// <summary>Vehicle capacity of a service design with service bays: one vehicle per usable bay slot, at least 1
+        /// (a station without a vehicle is useless; the validator flags bays without a road) and at most
+        /// <see cref="MaxRatio"/> × the template's capacity (bays are cheap to paint; workers, upkeep and cost still
+        /// follow the floor area). <paramref name="templateCapacity"/> ≤ 0 (no such vehicles) → 0.</summary>
+        public static int BayVehicleCount(int slots, int templateCapacity)
+        {
+            if (templateCapacity <= 0) return 0;
+            var cap = Scale(templateCapacity, MaxRatio);
+            return slots < 1 ? 1 : slots > cap ? cap : slots;
         }
 
         /// <summary>Float values (pollution, efficiencies that are amounts): v × r, unchanged when ≤ 0.</summary>

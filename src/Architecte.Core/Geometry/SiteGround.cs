@@ -35,9 +35,9 @@ namespace Architecte.Core.Geometry
                 }
                 return true;
             }
-            if (f == CellFunction.Parking)
+            if (f == CellFunction.Parking || f == CellFunction.ServiceBay)
             {
-                var k = plan.ParkingFacing[i];
+                var k = f == CellFunction.Parking ? plan.ParkingFacing[i] : plan.BayFacingAt(i);
                 if (k < 0) return false;
                 // rotation so that tile t = 0 lies on the aisle edge: -z -> 0, +x -> 1, +z -> 2, -x -> 3
                 int rot = k == 2 ? 0 : k == 1 ? 1 : k == 3 ? 2 : 3;
