@@ -137,8 +137,19 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 var line = DescribeToolbarEntry(tile, out var inMenu);
                 var locked = m_PrefabSystem.TryGetEntity(tile, out var e) && EntityManager.HasComponent<Locked>(e) && EntityManager.IsComponentEnabled<Locked>(e);
-                ok &= inMenu && !locked;
-                lines.Add($"{tile.m_ServiceType}: {line}{(locked ? " LOCKED" : "")}");
+                // Same toolbar category as the vanilla template (toolbar mods may have moved it at runtime).
+                var type = ServiceTypes.ById(tile.m_ServiceType);
+                var tpl = type != null ? ServicePrefabBuilder.Template(type.DefaultTemplate, type) : null;
+                var sameGroup = true;
+                var tplGroup = "-";
+                if (tpl?.Prefab != null && m_PrefabSystem.TryGetEntity(tpl.Prefab, out var te) && EntityManager.HasComponent<UIObjectData>(te) && EntityManager.HasComponent<UIObjectData>(e))
+                {
+                    var g = EntityManager.GetComponentData<UIObjectData>(te).m_Group;
+                    tplGroup = g != Entity.Null ? m_PrefabSystem.GetPrefabName(g) : "-";
+                    sameGroup = g == EntityManager.GetComponentData<UIObjectData>(e).m_Group;
+                }
+                ok &= inMenu && !locked && sameGroup;
+                lines.Add($"{tile.m_ServiceType}: {line}{(locked ? " LOCKED" : "")}, template '{tpl?.Name}' in '{tplGroup}'{(sameGroup ? "" : " DIFFERENT CATEGORY")}");
             }
             m_Result.Step("services.shortcutTiles", ok, $"{ShortcutTiles.Tiles.Count} tile(s): {string.Join("; ", lines)}");
         }
