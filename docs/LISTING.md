@@ -60,8 +60,8 @@ Facts you may want to cover (all true for 1.0.0):
 
 <!-- BEGIN:LongDescription -->
 Architecte rethinks the approach to designing your cities. It lets you designate a number of zoned squares, paint the
-tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone you want (RICO + police, fire and
-electricity generation), and get building.
+tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone you want (RICO + police, fire, health,
+schools and electricity generation), and get building.
 
 # Key Features
 - *Ploppable plots*: Pick a size and plop a plot, for zones up to 16x12 cells.
@@ -69,6 +69,7 @@ electricity generation), and get building.
 - *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
 - *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores (rear parking needs a road behind it).
 - *Eight themes*: Vanilla, Metro podium, Metro terrace, Brick (historic), Glass (contemporary), and the street-row styles Haussmann (Paris), Altbau (German) and Georgian (London), with decorated corner buildings.
+- *Service buildings*: Police, fire, clinics, schools (elementary to university) and power plants. Paint service bays and the vehicles park on the plot.
 - *Protection*: Buildings designed by you can't be condemned or abandoned.
 
 # How To Use
@@ -96,7 +97,10 @@ remove all Architecte buildings in the options in the settings menu (Options →
 Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
 
 <!-- BEGIN:ChangeLog -->
-- Shoppers and visitors now use several doors along the façade instead of crowding one spot, often in the car park.
+- New styles: Haussmann (Paris), Altbau (German) and Georgian (London), with mansard and tiled roofs, dormers, chimneys and iron balconies.
+- Decorate sides: give corner buildings in these styles a full facade on the left, right or both sides.
+- Service bays: paint bays on police, fire and clinic plots and their vehicles park there. The number of bays sets the fleet size.
+- Schools: design elementary schools, high schools, colleges and universities from the Architecte tile in each Education tab.
 <!-- END:ChangeLog -->
 
 ## Game version
