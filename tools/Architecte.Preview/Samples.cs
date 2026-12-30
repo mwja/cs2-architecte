@@ -98,6 +98,25 @@ namespace Architecte.Preview
             yield return ("glass_tower_mixed_high_8x6_vertical", V(C("glass", ZoneKind.MixedUse, Density.High, 8, 6, 23)));
         }
 
+        /// <summary>Styles study (--styles): Haussmann, Altbau and Swiss designs on small street lots, a corner and a courtyard block.</summary>
+        public static IEnumerable<(string name, BuildingConfig cfg)> Styles()
+        {
+            foreach (var st in new[] { "haussmann", "altbau" })
+            {
+                yield return ($"{st}_small_mixed_med_3x4", C(st, ZoneKind.MixedUse, Density.Medium, 3, 4, 42));
+                yield return ($"{st}_tall_mixed_high_4x4", C(st, ZoneKind.MixedUse, Density.High, 4, 4, 17));
+                yield return ($"{st}_res_high_3x5", C(st, ZoneKind.Residential, Density.High, 3, 5, 9));
+                yield return ($"{st}_office_high_6x4", C(st, ZoneKind.Office, Density.High, 6, 4, 5));
+                yield return ($"{st}_court_mixed_high_16x12", M(C(st, ZoneKind.MixedUse, Density.High, 16, 12, 21), Courtyard16x12));
+            }
+            yield return ("swiss_res_med_5x3", C("swiss", ZoneKind.Residential, Density.Medium, 5, 3, 13));
+            yield return ("swiss_res_low_3x3", C("swiss", ZoneKind.Residential, Density.Low, 3, 3, 12));
+            yield return ("swiss_mixed_med_4x4", C("swiss", ZoneKind.MixedUse, Density.Medium, 4, 4, 77));
+            yield return ("swiss_L_res_med_5x5", M(C("swiss", ZoneKind.Residential, Density.Medium, 5, 5, 14), "BBBBB", "BBBBB", "BBGGG", "BBGGG", "BBGGG"));
+            yield return ("swiss_court_res_high_10x8", M(C("swiss", ZoneKind.Residential, Density.High, 10, 8, 17),
+                "BBBBBBBBBB", "BBBBBBBBBB", "BBCCCCCCBB", "BBCCCCCCBB", "BBCCCCCCBB", "BBCCCCCCBB", "BBBBBBBBBB", "BBBBBBBBBB"));
+        }
+
         private static BuildingConfig C(string style, ZoneKind zone, Density density, int w, int d, ulong seed) => new BuildingConfig
         {
             Id = $"sample_{style}_{zone}_{density}_{w}x{d}".Replace("-", "_"),
