@@ -52,6 +52,7 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 m_SimulationSystem.selectedSpeed = 0f;
                 m_ZoneSpawnSystem.Enabled = true;
+                RestoreTimeUI();
                 AutoTestResult.Info("simulation window closed (paused)");
             }
             m_SimWindow = on;

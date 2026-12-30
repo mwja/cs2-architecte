@@ -628,6 +628,16 @@ namespace Architecte.Mod.Systems.AutoTest
         }
 
         private string m_TimeUiState = "";
+        private bool m_TimeUiDisabled;
+
+        private void RestoreTimeUI()
+        {
+            if (!m_TimeUiDisabled) return;
+            m_TimeUiDisabled = false;
+            var time = World.GetExistingSystemManaged<Game.UI.InGame.TimeUISystem>();
+            if (time != null) time.Enabled = true;
+            AutoTestResult.Info("TimeUISystem back on");
+        }
 
         /// <summary>TimeUISystem pauses the simulation every frame (after us) while the game window has no focus or a
         /// UI element holds the "simulationPausedBarrier". An unattended run often has no focus (another window, screen
@@ -644,7 +654,11 @@ namespace Architecte.Mod.Systems.AutoTest
                 var had = focus != null && (bool)focus.GetValue(time);
                 if (focus != null && !had) focus.SetValue(time, true);
                 var state = $"focus {had}, pause barrier observers {barrier?.observerCount.ToString() ?? "?"}";
-                if (state != m_TimeUiState) { m_TimeUiState = state; AutoTestResult.Info($"TimeUISystem: {state}{(!had ? " (window unfocused: treated as focused for the simulation window)" : "")}"); }
+                // A UI popup holding the pause barrier (signature building, milestone...) would pause the window too:
+                // TimeUISystem is switched off while the window runs (SimWindow switches it back on).
+                var held = barrier != null && barrier.observerCount > 0;
+                if (held && time.Enabled) { time.Enabled = false; m_TimeUiDisabled = true; }
+                if (state != m_TimeUiState) { m_TimeUiState = state; AutoTestResult.Info($"TimeUISystem: {state}{(!had ? " (window unfocused: treated as focused for the simulation window)" : "")}{(held ? " (a popup holds the pause barrier: TimeUISystem off during the simulation window)" : "")}"); }
             }
             catch (Exception e) { AutoTestResult.Warn("TimeUISystem focus override failed: " + e.Message); }
         }
@@ -888,6 +902,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void TickFinish()
         {
+            RestoreTimeUI();
             if (TickRemoveAll()) return;
             // "saveAs": one more save of the loaded city under a harness-owned name (e.g. for the mod removal test).
             if (!m_SaveAsDone && !string.IsNullOrEmpty(m_Options.SaveAs) && ParkingMode && !m_Reloaded && GameManager.instance.gameMode == GameMode.Game)
