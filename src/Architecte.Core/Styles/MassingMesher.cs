@@ -270,10 +270,15 @@ namespace Architecte.Core.Styles
                 var face = WallFace.Of(v.Footprint, (FaceSide)s);
                 var front = face.Side == FaceSide.Front;
                 var party = face.OnBoundaryOf(lot) && !(front && System.Math.Abs(face.PlaneCoord - lot.MinZ) < Eps);
-                if ((front || face.OnBoundaryOf(lot)) != streetPass) continue;
+                // corner building: the decorated side face is a side-street face (lot-edge ground floor, never blank)
+                var sideStreet = (face.Side == FaceSide.Left && spec.StreetLeft && face.PlaneCoord - lot.MinX < FacadeSpec.SideStreetReach)
+                              || (face.Side == FaceSide.Right && spec.StreetRight && lot.MaxX - face.PlaneCoord < FacadeSpec.SideStreetReach);
+                if ((front || face.OnBoundaryOf(lot) || sideStreet) != streetPass) continue;
                 BuildStoreys(v, spec, onGround, mb.Atlas, storeys);
                 var occ = Occluders(vols, self, face);
-                FacadeBuilder.Build(mb, face, storeys, (st, bay, n) => spec.Tile(st, bay, n, onGround && st == 0, front, party), occ, relief);
+                var fs = spec;
+                if (sideStreet && spec.BlankParty) { fs = FacadeSpec.Parse(v.Facade); fs.BlankParty = false; }
+                FacadeBuilder.Build(mb, face, storeys, (st, bay, n) => fs.Tile(st, bay, n, onGround && st == 0, front, party || sideStreet), occ, relief);
             }
 
             // Slab band over the ground storey of shop / office fronts.

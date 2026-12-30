@@ -215,7 +215,9 @@ namespace Architecte.Core.Tests.Styles
         public void Registry_ListsStylesInOrder_AndFallsBackToVanilla()
         {
             var r = StyleRegistry.CreateDefault();
-            Assert.Equal(new[] { "vanilla", "metro-podium", "metro-terrace", "brick", "glass", "haussmann", "altbau", "swiss", "georgian" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(r.Styles, s => s.Id)));
+            Assert.Equal(new[] { "vanilla", "metro-podium", "metro-terrace", "brick", "glass", "haussmann", "altbau", "georgian" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(r.Styles, s => s.Id)));
+            Assert.Equal(new[] { "vanilla", "metro-podium", "metro-terrace", "brick", "glass", "haussmann", "altbau", "georgian", "swiss" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(r.AllStyles, s => s.Id)));
+            Assert.True(r.TryGet("swiss", out _)); // unlisted, still resolves
             foreach (var s in r.Styles) Assert.Equal(s.Id, s.TextureThemeId);
             Assert.Equal("vanilla", r.GetOrDefault("nope").Id);
             Assert.Throws<System.ArgumentException>(() => r.Register(new VanillaStyle()));

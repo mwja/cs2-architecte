@@ -2,6 +2,7 @@ using System.Linq;
 using Architecte.Core.Config;
 using Architecte.Core.Generation;
 using Architecte.Core.Geometry;
+using Architecte.Core.Layout;
 using Architecte.Core.Math;
 using Architecte.Core.Styles;
 using Architecte.Core.Textures;
@@ -76,6 +77,115 @@ namespace Architecte.Core.Tests.Styles
                 Assert.InRange(b.ForLevel(5).Floors, 1, cap);
                 Assert.True(b.ForLevel(5).Floors > b.ForLevel(1).Floors, $"{style} {z}: L1 {b.ForLevel(1).Floors} L5 {b.ForLevel(5).Floors}");
             }
+        }
+
+        /// <summary>A street-row lot: building on every cell (the walls stand on both lot sides).</summary>
+        private static BuildingConfig Row(string style, ZoneKind z, Density d, int w, int dp, ulong seed)
+        {
+            var c = Cfg(style, z, d, w, dp, seed);
+            c.LayoutMode = LayoutMode.Manual;
+            c.Cells = Enumerable.Repeat(CellFunction.Building, w * dp).ToArray();
+            return c;
+        }
+
+        private static BuildingConfig Sides(BuildingConfig c, string? sides)
+        {
+            if (sides != null) c.StyleOptions[StyleBase.SidesOptionKey] = sides;
+            return c;
+        }
+
+        [Theory]
+        [InlineData("haussmann")]
+        [InlineData("altbau")]
+        [InlineData("georgian")]
+        public void DecorateSides_NoneOrUnknown_IsTheDefault(string style)
+        {
+            var plain = LegacyOutputGoldenTests.BuildingHash(new BuildingGenerator().Generate(Row(style, ZoneKind.MixedUse, Density.Medium, 4, 4, 9)));
+            Assert.Equal(plain, LegacyOutputGoldenTests.BuildingHash(new BuildingGenerator().Generate(Sides(Row(style, ZoneKind.MixedUse, Density.Medium, 4, 4, 9), StyleBase.SidesNone))));
+            Assert.Equal(plain, LegacyOutputGoldenTests.BuildingHash(new BuildingGenerator().Generate(Sides(Row(style, ZoneKind.MixedUse, Density.Medium, 4, 4, 9), "sideways"))));
+            Assert.NotEqual(plain, LegacyOutputGoldenTests.BuildingHash(new BuildingGenerator().Generate(Sides(Row(style, ZoneKind.MixedUse, Density.Medium, 4, 4, 9), StyleBase.SidesLeft))));
+        }
+
+        [Fact]
+        public void FacadeSpec_SideStreetFlags_RoundTrip_AndOldIdsHaveNone()
+        {
+            var f = new FacadeSpec(FacadeKind.Shop, FacadePattern.AltAll, false, true) { StreetLeft = true };
+            Assert.Equal("shop:altall+blankparty+streetl", f.ToId());
+            var back = FacadeSpec.Parse("res+blankparty+streetl+streetr");
+            Assert.True(back.StreetLeft && back.StreetRight && back.BlankParty);
+            var old = FacadeSpec.Parse("shop:altcols2+wrap+blankparty");
+            Assert.False(old.StreetLeft || old.StreetRight);
+        }
+
+        [Fact]
+        public void DecorateSides_OnlyPartyWallStylesOfferIt()
+        {
+            var offering = StyleRegistry.Default.Styles.OfType<StyleBase>().Where(s => s.UsesPartyWalls).Select(s => s.Id).ToArray();
+            Assert.Equal(new[] { "haussmann", "altbau", "georgian" }, offering);
+        }
+
+        /// <summary>Triangles facing -X (left) or +X (right) whose centre lies within the band [x0, x1] and above y.</summary>
+        private static int SideTriangles(Architecte.Core.Geometry.MeshData mesh, bool left, float x0, float x1, float minY = 0.5f)
+        {
+            var n = 0;
+            foreach (var sub in mesh.SubMeshes)
+                for (var k = 0; k < sub.Count; k += 3)
+                {
+                    var c = (mesh.Positions[sub[k]] + mesh.Positions[sub[k + 1]] + mesh.Positions[sub[k + 2]]) / 3f;
+                    var nx = mesh.Normals[sub[k]].X;
+                    if ((left ? nx < -0.9f : nx > 0.9f) && c.X >= x0 && c.X <= x1 && c.Y > minY) n++;
+                }
+            return n;
+        }
+
+        [Theory]
+        [InlineData("haussmann", ZoneKind.MixedUse, Density.Medium)]
+        [InlineData("altbau", ZoneKind.Residential, Density.Medium)]
+        [InlineData("georgian", ZoneKind.Residential, Density.Low)]
+        public void DecorateSides_LeftSideGetsTheFacade_RightStaysAPartyWall(string style, ZoneKind z, Density d)
+        {
+            var layout = MakeLayout(4, 4);
+            var lot = layout.Bounds;
+            var env = LevelProgression.GetEnvelope(z, d, 3);
+            var st = (StyleBase)StyleRegistry.Default.Get(style);
+            Architecte.Core.Geometry.MeshData Mesh(string? sides, out Architecte.Core.Massing.BuildingMassing m)
+            {
+                m = st.BuildMassing(Sides(MakeConfig(style, z, d, 4, 4, 3), sides), layout, env, new DeterministicRandom(3));
+                return st.BuildMesh(m, layout, new StandardAtlasLayout(256), new DeterministicRandom(3));
+            }
+            var plain = Mesh(null, out var m0);
+            var deco = Mesh(StyleBase.SidesLeft, out var m1);
+            Assert.All(m0.Volumes, v => Assert.Equal(lot.MinX, v.Footprint.MinX, 3));
+            Assert.All(m1.Volumes, v => Assert.Equal(lot.MinX + StyleBase.DecoratedSideInset, v.Footprint.MinX, 3));
+            Assert.All(m1.Volumes, v => Assert.Equal(lot.MaxX, v.Footprint.MaxX, 3));
+            // all geometry stays in the lot
+            foreach (var p in deco.Positions) Assert.InRange(p.X, lot.MinX - 1e-3f, lot.MaxX + 1e-3f);
+            // the left wall: relief (window reveals, glass, balconies) makes it far busier than the blank party wall
+            int wallPlain = SideTriangles(plain, true, lot.MinX - 0.01f, lot.MinX + 0.01f);
+            int wallDeco = SideTriangles(deco, true, lot.MinX + 0.01f, lot.MinX + StyleBase.DecoratedSideInset + 0.01f);
+            Assert.True(wallDeco > wallPlain * 2 + 20, $"left wall: decorated {wallDeco} vs party {wallPlain} triangles");
+            // cornice in front of the left wall just under the eaves
+            float eave = m1.TotalHeight;
+            int cornice = 0;
+            foreach (var sub in deco.SubMeshes)
+                for (var k = 0; k < sub.Count; k += 3)
+                {
+                    var c = (deco.Positions[sub[k]] + deco.Positions[sub[k + 1]] + deco.Positions[sub[k + 2]]) / 3f;
+                    if (deco.Normals[sub[k]].X < -0.9f && c.X < lot.MinX + StyleBase.DecoratedSideInset - 0.1f && c.Y > eave - 0.8f && c.Y < eave + 0.01f) cornice++;
+                }
+            Assert.True(cornice > 0, "no cornice on the decorated side");
+            // the right side is unchanged: still the party wall
+            Assert.Equal(SideTriangles(plain, false, lot.MaxX - 0.01f, lot.MaxX + 0.01f), SideTriangles(deco, false, lot.MaxX - 0.01f, lot.MaxX + 0.01f));
+        }
+
+        [Fact]
+        public void DecorateSides_RoundTripsThroughDesignJson_AndOldDesignsReadAsNone()
+        {
+            var c = Sides(Cfg("haussmann", ZoneKind.MixedUse, Density.High, 4, 4, 1), StyleBase.SidesBoth);
+            var back = BuildingConfigSerializer.FromJson(BuildingConfigSerializer.ToJson(c));
+            Assert.Equal((true, true), StyleBase.DecoratedSides(back));
+            Assert.Equal((false, false), StyleBase.DecoratedSides(BuildingConfigSerializer.FromJson(BuildingConfigSerializer.ToJson(Cfg("haussmann", ZoneKind.MixedUse, Density.High, 4, 4, 1)))));
+            Assert.Equal((false, true), StyleBase.DecoratedSides(Sides(Cfg("altbau", ZoneKind.Residential, Density.Low, 2, 2, 1), StyleBase.SidesRight)));
         }
 
         [Fact]

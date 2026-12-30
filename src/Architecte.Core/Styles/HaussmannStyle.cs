@@ -17,6 +17,7 @@ namespace Architecte.Core.Styles
         // (blank party walls on the lot sides: the mansard ends in party gables there, like a Paris street row)
         public const string StyleId = "haussmann";
         public override string Id => StyleId;
+        public override bool UsesPartyWalls => true;
         public override string DisplayName => "Haussmann (Paris)";
         public override string Description => "Paris stone blocks: limestone, wrought-iron balconies on the 2nd and 5th floors, zinc mansard roofs with dormers.";
 
@@ -56,11 +57,33 @@ namespace Architecte.Core.Styles
         {
             if (config.Zone == ZoneKind.Industrial) return VanillaMassing.BuildMassing(config, layout, envelope, rng);
             var frac = rng.Fork(2).NextFloat();
-            var rects = Footprints(layout, LotEdgeInset, LotEdgeInset, 0f);
+            var rects = HaussmannStyle.RowFootprints(config, layout);
             var floors = CapFloors(config, ChooseFloors(envelope, frac), MaxFloors);
             var m = new BuildingMassing();
-            foreach (var r in rects) AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, BalconyStoreys(floors), FacadePattern.AltAll);
+            var (sl, sr) = DecoratedSides(config);
+            foreach (var r in rects) AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, BalconyStoreys(floors), FacadePattern.AltAll, streetLeft: sl, streetRight: sr);
             return m;
+        }
+
+        /// <summary>Street-row footprints: the building rects inset from the front and back lot edges, flush with the lot
+        /// sides (party walls) except on decorated sides (<see cref="StyleBase.DecoratedSides"/>), which stand
+        /// <see cref="StyleBase.DecoratedSideInset"/> in so the side gets the full facade (windows, balconies, cornice, a
+        /// hipped roof side with dormers) inside the lot. Rects are never made narrower than 4 m.</summary>
+        internal static List<RectXZ> RowFootprints(BuildingConfig config, LotLayout layout)
+        {
+            var rects = Footprints(layout, LotEdgeInset, LotEdgeInset, 0f);
+            var (left, right) = DecoratedSides(config);
+            if (!left && !right) return rects;
+            var lot = layout.Bounds;
+            for (var i = 0; i < rects.Count; i++)
+            {
+                var r = rects[i];
+                float l = left && r.MinX <= lot.MinX + 1e-3f ? DecoratedSideInset : 0f;
+                float rr = right && r.MaxX >= lot.MaxX - 1e-3f ? DecoratedSideInset : 0f;
+                if (r.Width - l - rr < 4f) continue;
+                rects[i] = RectOps.Inset(r, l, 0f, rr, 0f);
+            }
+            return rects;
         }
 
         /// <summary>Storeys (0 = ground) with the continuous balcony: the 2nd floor and the top floor once there are five
@@ -77,14 +100,16 @@ namespace Architecte.Core.Styles
         /// else homes with the entrance), then runs of upper storeys, those in <paramref name="alt"/> drawn with
         /// <paramref name="altPattern"/> (all bays alternate = continuous balcony). The top volume carries the roof.</summary>
         internal static void AddRow(BuildingMassing m, RectXZ r, int floors, ZoneKind zone, string roof, HashSet<int> alt, FacadePattern altPattern,
-            float groundH = GroundStorey, float upperH = UpperStorey, FacadePattern basePattern = FacadePattern.Windowed, bool blankParty = true)
+            float groundH = GroundStorey, float upperH = UpperStorey, FacadePattern basePattern = FacadePattern.Windowed, bool blankParty = true,
+            bool streetLeft = false, bool streetRight = false)
         {
+            string Id(FacadeKind k, FacadePattern p) => new FacadeSpec(k, p, false, blankParty) { StreetLeft = streetLeft, StreetRight = streetRight }.ToId();
             floors = System.Math.Max(1, floors);
             var zp = ZoneProfile.For(zone, upperH);
             var shops = zone == ZoneKind.Commercial || zone == ZoneKind.MixedUse || zone == ZoneKind.Office;
             var groundUse = zone == ZoneKind.Office ? FloorUse.Office : shops ? FloorUse.Commercial : FloorUse.Residential;
             var ground = Volume(r, 0f, 1, groundH, groundH, VolumeRole.Base, groundUse,
-                new FacadeSpec(shops ? FacadeKind.Shop : FacadeKind.Residential, FacadePattern.Windowed, false, blankParty).ToId(), floors == 1 ? roof : RoofIds.None);
+                Id(shops ? FacadeKind.Shop : FacadeKind.Residential, FacadePattern.Windowed), floors == 1 ? roof : RoofIds.None);
             m.Volumes.Add(ground);
             var y = ground.TopY;
             var f = 1;
@@ -95,7 +120,7 @@ namespace Architecte.Core.Styles
                 while (f + n < floors && alt.Contains(f + n) == isAlt) n++;
                 var last = f + n >= floors;
                 var v = Volume(r, y, n, upperH, upperH, VolumeRole.Base, zp.Use,
-                    new FacadeSpec(FacadeKind.Residential, isAlt ? altPattern : basePattern, false, blankParty).ToId(), last ? roof : RoofIds.None);
+                    Id(FacadeKind.Residential, isAlt ? altPattern : basePattern), last ? roof : RoofIds.None);
                 m.Volumes.Add(v);
                 y = v.TopY;
                 f += n;
@@ -111,6 +136,7 @@ namespace Architecte.Core.Styles
     {
         public const string StyleId = "altbau";
         public override string Id => StyleId;
+        public override bool UsesPartyWalls => true;
         public override string DisplayName => "Altbau (German)";
         public override string Description => "Gründerzeit blocks: pastel render, stucco window surrounds, iron balconies, steep tiled roofs with dormers.";
 
@@ -131,7 +157,7 @@ namespace Architecte.Core.Styles
             var b = rng.Fork(1);
             var frac = rng.Fork(2).NextFloat();
             var pick = b.NextFloat();
-            var rects = Footprints(layout, LotEdgeInset, LotEdgeInset, 0f);
+            var rects = HaussmannStyle.RowFootprints(config, layout);
             var floors = HaussmannStyle.CapFloors(config, ChooseFloors(envelope, frac), 6);
             var m = new BuildingMassing();
             // balconies: corner bays on every upper floor, every third bay, or a continuous run on the 2nd floor only
@@ -139,7 +165,8 @@ namespace Architecte.Core.Styles
             if (pick < 0.4f) { alt = new HashSet<int>(); altPattern = FacadePattern.Windowed; basePattern = FacadePattern.AltEnds; }
             else if (pick < 0.75f) { alt = new HashSet<int>(); altPattern = FacadePattern.Windowed; basePattern = FacadePattern.AltColumns3; }
             else { alt = new HashSet<int> { System.Math.Min(2, System.Math.Max(1, floors - 1)) }; altPattern = FacadePattern.AltColumns2; basePattern = FacadePattern.Windowed; }
-            foreach (var r in rects) HaussmannStyle.AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, alt, altPattern, 4.2f, 3.4f, basePattern);
+            var (sl, sr) = DecoratedSides(config);
+            foreach (var r in rects) HaussmannStyle.AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, alt, altPattern, 4.2f, 3.4f, basePattern, streetLeft: sl, streetRight: sr);
             return m;
         }
     }
@@ -151,6 +178,7 @@ namespace Architecte.Core.Styles
     {
         public const string StyleId = "georgian";
         public override string Id => StyleId;
+        public override bool UsesPartyWalls => true;
         public override string DisplayName => "Georgian (London)";
         public override string Description => "London terraces: stock brick, white stucco ground floors, sash windows, iron balconettes, slate roofs and chimneys.";
 
@@ -169,12 +197,13 @@ namespace Architecte.Core.Styles
         {
             if (config.Zone == ZoneKind.Industrial) return VanillaMassing.BuildMassing(config, layout, envelope, rng);
             var frac = rng.Fork(2).NextFloat();
-            var rects = Footprints(layout, LotEdgeInset, LotEdgeInset, 0f);
+            var rects = HaussmannStyle.RowFootprints(config, layout);
             var floors = HaussmannStyle.CapFloors(config, ChooseFloors(envelope, frac), 5);
             var m = new BuildingMassing();
             var alt = new HashSet<int>();
             if (floors >= 2) alt.Add(1);
-            foreach (var r in rects) HaussmannStyle.AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, alt, FacadePattern.AltAll, 3.7f, 3.1f);
+            var (sl, sr) = DecoratedSides(config);
+            foreach (var r in rects) HaussmannStyle.AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, alt, FacadePattern.AltAll, 3.7f, 3.1f, streetLeft: sl, streetRight: sr);
             return m;
         }
     }

@@ -6,6 +6,8 @@ using System.Security.Cryptography;
 using Architecte.Core.Config;
 using Architecte.Core.Generation;
 using Architecte.Core.Geometry;
+using Architecte.Core.Layout;
+using Architecte.Core.Styles;
 using Architecte.Core.Textures;
 
 namespace Architecte.Core.Tests.Styles
@@ -121,6 +123,94 @@ namespace Architecte.Core.Tests.Styles
             var diffs = actual.Where(a => !exp.TryGetValue(a.Item1, out var h) || h != a.Item2).Select(a => a.Item1).ToList();
             Assert.True(diffs.Count == 0, "changed: " + string.Join(", ", diffs));
         }
+
+        /// <summary>The street-row styles (1.3): themes, designs over zones and two lot shapes, plus street-row lots with
+        /// decorated sides (corner buildings). Regenerate with ARCHITECTE_DUMP_GOLDEN_ROWS=&lt;file&gt; after an intended
+        /// change.</summary>
+        [Fact]
+        public void StreetRowStyles_AreStable()
+        {
+            var actual = new List<(string, string)>();
+            foreach (var t in new[] { "haussmann", "altbau", "georgian" }) actual.Add(("theme:" + t, ThemeHash(t)));
+            var gen = new BuildingGenerator();
+            foreach (var s in new[] { "haussmann", "altbau", "georgian" })
+            {
+                foreach (ZoneKind z in Enum.GetValues(typeof(ZoneKind)))
+                    foreach (var (w, dp, d) in new[] { (3, 4, Density.Medium), (8, 6, Density.High) })
+                    {
+                        var c = new BuildingConfig { Id = "golden", StyleId = s, Zone = z, Density = d, Width = w, Depth = dp, Seed = (ulong)(w * 31 + (int)z) };
+                        actual.Add(($"{s}_{z}_{d}_{w}x{dp}", BuildingHash(gen.Generate(c))));
+                    }
+                foreach (var sides in new[] { "left", "right", "both" })
+                    foreach (var z in new[] { ZoneKind.Residential, ZoneKind.MixedUse })
+                    {
+                        var c = new BuildingConfig { Id = "golden", StyleId = s, Zone = z, Density = Density.Medium, Width = 3, Depth = 4, Seed = 7, LayoutMode = LayoutMode.Manual };
+                        c.Cells = Enumerable.Repeat(CellFunction.Building, 12).ToArray();
+                        c.StyleOptions[StyleBase.SidesOptionKey] = sides;
+                        actual.Add(($"{s}_{z}_row3x4_sides-{sides}", BuildingHash(gen.Generate(c))));
+                    }
+            }
+            var dump = Environment.GetEnvironmentVariable("ARCHITECTE_DUMP_GOLDEN_ROWS");
+            if (!string.IsNullOrEmpty(dump)) { File.WriteAllLines(dump, actual.Select(a => a.Item1 + " " + a.Item2)); return; }
+            var exp = new Dictionary<string, string>();
+            foreach (var line in GoldenRows.Split('\n')) { var t = line.Trim(); if (t.Length > 0) exp[t.Split(' ')[0]] = t.Split(' ')[1]; }
+            var diffs = actual.Where(a => !exp.TryGetValue(a.Item1, out var h) || h != a.Item2).Select(a => a.Item1).ToList();
+            Assert.True(diffs.Count == 0, "changed: " + string.Join(", ", diffs));
+        }
+
+        private const string GoldenRows = @"
+theme:haussmann 8C7499C0167D5363
+theme:altbau AC5B8E716A4318E9
+theme:georgian 50245A93414B2454
+haussmann_Residential_Medium_3x4 2F47E84E73372CCB
+haussmann_Residential_High_8x6 2AE0091D7DD9CE6C
+haussmann_Commercial_Medium_3x4 FA8ABD970C13673E
+haussmann_Commercial_High_8x6 257B98034869730D
+haussmann_Office_Medium_3x4 0787DC828D17BEE1
+haussmann_Office_High_8x6 A365BFFB593AAD03
+haussmann_Industrial_Medium_3x4 BC23E8FA2471CACC
+haussmann_Industrial_High_8x6 B38A66772B9A34AE
+haussmann_MixedUse_Medium_3x4 2105B84044063553
+haussmann_MixedUse_High_8x6 F9FE6D94F45B4FF6
+haussmann_Residential_row3x4_sides-left 641777F605283FEF
+haussmann_MixedUse_row3x4_sides-left 31661DAC8098B36B
+haussmann_Residential_row3x4_sides-right E226D79FE3D9D5AE
+haussmann_MixedUse_row3x4_sides-right D721514E9544731D
+haussmann_Residential_row3x4_sides-both A9C477DF75F99EF4
+haussmann_MixedUse_row3x4_sides-both 12E28295167E8A3C
+altbau_Residential_Medium_3x4 770ABF73A8637552
+altbau_Residential_High_8x6 514FD687568D9EEF
+altbau_Commercial_Medium_3x4 EC0D821AA3A014B3
+altbau_Commercial_High_8x6 C5901BAD4C81F81C
+altbau_Office_Medium_3x4 5CF8C61F7B6D1F92
+altbau_Office_High_8x6 52A8EBCEBDE918F5
+altbau_Industrial_Medium_3x4 2A15DB8275E03B76
+altbau_Industrial_High_8x6 9AEB15687B397FD5
+altbau_MixedUse_Medium_3x4 8B4E23C6C4C1F0C2
+altbau_MixedUse_High_8x6 F06C2738C4E836C2
+altbau_Residential_row3x4_sides-left 0B2FD3B1C170F482
+altbau_MixedUse_row3x4_sides-left EAC4B5091AAE24E9
+altbau_Residential_row3x4_sides-right 757415C2DA07DD0F
+altbau_MixedUse_row3x4_sides-right D7548A22198E3F54
+altbau_Residential_row3x4_sides-both 1F4059E3D32CCB6F
+altbau_MixedUse_row3x4_sides-both EA9286D194B07F2D
+georgian_Residential_Medium_3x4 6E20B66592FDBDA3
+georgian_Residential_High_8x6 F36115332FD11248
+georgian_Commercial_Medium_3x4 C2D9908698755EEC
+georgian_Commercial_High_8x6 78AEFCE6772FB408
+georgian_Office_Medium_3x4 A56CAA119BFA6534
+georgian_Office_High_8x6 1F30E20694BE7F13
+georgian_Industrial_Medium_3x4 0381BCB99FE2F982
+georgian_Industrial_High_8x6 228F542E0431C2EB
+georgian_MixedUse_Medium_3x4 4C182ACBE670587D
+georgian_MixedUse_High_8x6 143F612878A1C0EC
+georgian_Residential_row3x4_sides-left BFD66348B37A6C04
+georgian_MixedUse_row3x4_sides-left 09E89FD04222749C
+georgian_Residential_row3x4_sides-right 39BF7246AF7254EE
+georgian_MixedUse_row3x4_sides-right D7A3019706FFAAD4
+georgian_Residential_row3x4_sides-both 35E7F7D2072C7218
+georgian_MixedUse_row3x4_sides-both 38A149E8410AF772
+";
 
         private const string Golden11 = @"
 theme:brick A210FBE082D8B77A

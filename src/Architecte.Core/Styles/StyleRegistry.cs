@@ -8,11 +8,14 @@ namespace Architecte.Core.Styles
     public sealed class StyleRegistry
     {
         private readonly List<IBuildingStyle> _ordered = new List<IBuildingStyle>();
+        private readonly List<IBuildingStyle> _listed = new List<IBuildingStyle>();
         private readonly Dictionary<string, IBuildingStyle> _byId = new Dictionary<string, IBuildingStyle>(StringComparer.Ordinal);
 
         public const string DefaultStyleId = VanillaStyle.StyleId;
 
-        /// <summary>Registry with the built-in styles: vanilla (default), metro-podium, metro-terrace, brick, glass, haussmann, altbau, swiss (the last three: styles study).</summary>
+        /// <summary>Registry with the built-in styles: vanilla (default), metro-podium, metro-terrace, brick, glass, haussmann,
+        /// altbau, georgian. Swiss is registered unlisted (not shipped yet: designs using it still generate, but the
+        /// style picker never offers it).</summary>
         public static StyleRegistry CreateDefault()
         {
             var r = new StyleRegistry();
@@ -23,22 +26,28 @@ namespace Architecte.Core.Styles
             r.Register(new GlassStyle());
             r.Register(new HaussmannStyle());
             r.Register(new AltbauStyle());
-            r.Register(new SwissStyle());
             r.Register(new GeorgianStyle());
+            r.Register(new SwissStyle(), listed: false);
             return r;
         }
 
         /// <summary>Shared default instance (styles are stateless).</summary>
         public static StyleRegistry Default { get; } = CreateDefault();
 
-        public IReadOnlyList<IBuildingStyle> Styles => _ordered;
+        /// <summary>The styles offered to players (the style picker), in registration order.</summary>
+        public IReadOnlyList<IBuildingStyle> Styles => _listed;
 
-        public void Register(IBuildingStyle style)
+        /// <summary>Every registered style, unlisted (unshipped) ones included.</summary>
+        public IReadOnlyList<IBuildingStyle> AllStyles => _ordered;
+
+        /// <param name="listed">False: the style resolves by id but is left out of <see cref="Styles"/> (not shipped yet).</param>
+        public void Register(IBuildingStyle style, bool listed = true)
         {
             if (style == null) throw new ArgumentNullException(nameof(style));
             if (_byId.ContainsKey(style.Id)) throw new ArgumentException($"Style '{style.Id}' is already registered", nameof(style));
             _byId.Add(style.Id, style);
             _ordered.Add(style);
+            if (listed) _listed.Add(style);
         }
 
         public bool TryGet(string id, out IBuildingStyle style)

@@ -32,13 +32,21 @@ namespace Architecte.Core.Styles
     /// Every exterior wall gets windows by default: front, sides, back and courtyard faces (a lot side may face a
     /// side street on a corner, the back a rear street).
     /// +wrap: ground-floor shopfronts on every face, courtyard / inner faces too (default: front and lot-edge faces).
-    /// +blankparty: opt-in blank walls on the lot sides / back (old default; "+partywin" is accepted and ignored).</summary>
+    /// +blankparty: opt-in blank walls on the lot sides / back (old default; "+partywin" is accepted and ignored).
+    /// +streetl / +streetr: the left / right face standing near that lot side (within <see cref="SideStreetReach"/>) is a
+    /// side-street face of a corner building: ground floor like a lot-edge face (shopfronts and an entrance for shops),
+    /// never blank (the "decorate sides" option of street-row styles).</summary>
     public sealed class FacadeSpec
     {
         public FacadeKind Kind { get; set; }
         public FacadePattern Pattern { get; set; }
         public bool Wrap { get; set; }
         public bool BlankParty { get; set; }
+        public bool StreetLeft { get; set; }
+        public bool StreetRight { get; set; }
+
+        /// <summary>How far from the lot side a face may stand and still count as the side-street face (+streetl/r).</summary>
+        public const float SideStreetReach = 1f;
 
         public FacadeSpec() { }
         public FacadeSpec(FacadeKind kind, FacadePattern pattern = FacadePattern.Windowed, bool wrap = false, bool blankParty = false)
@@ -53,6 +61,8 @@ namespace Architecte.Core.Styles
             if (Pattern != FacadePattern.Windowed) sb.Append(':').Append(PatternIds[(int)Pattern]);
             if (Wrap) sb.Append("+wrap");
             if (BlankParty) sb.Append("+blankparty");
+            if (StreetLeft) sb.Append("+streetl");
+            if (StreetRight) sb.Append("+streetr");
             return sb.ToString();
         }
 
@@ -76,6 +86,8 @@ namespace Architecte.Core.Styles
             {
                 if (parts[i] == "wrap") spec.Wrap = true;
                 else if (parts[i] == "blankparty") spec.BlankParty = true;
+                else if (parts[i] == "streetl") spec.StreetLeft = true;
+                else if (parts[i] == "streetr") spec.StreetRight = true;
                 // "partywin": windows on party walls, the default now
             }
             return spec;

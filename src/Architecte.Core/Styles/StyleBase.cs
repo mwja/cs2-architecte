@@ -79,6 +79,39 @@ namespace Architecte.Core.Styles
         public static bool IsVertical(BuildingConfig config)
             => config.StyleOptions != null && config.StyleOptions.TryGetValue(MassingOptionKey, out var v) && v == MassingVertical;
 
+        /// <summary>StyleOptions key of the "decorate sides" choice of party-wall styles (<see cref="UsesPartyWalls"/>):
+        /// <see cref="SidesLeft"/>, <see cref="SidesRight"/> or <see cref="SidesBoth"/>; absent (or <see cref="SidesNone"/>)
+        /// = blank party walls on both lot sides. Left and right as seen from the street.</summary>
+        public const string SidesOptionKey = "sides";
+        public const string SidesNone = "none";
+        public const string SidesLeft = "left";
+        public const string SidesRight = "right";
+        public const string SidesBoth = "both";
+        /// <summary>The choices in editor order (<see cref="SidesNone"/> first: the default).</summary>
+        public static readonly IReadOnlyList<string> SidesChoices = new[] { SidesNone, SidesLeft, SidesRight, SidesBoth };
+
+        /// <summary>Wall inset from a decorated lot side: room for the cornice, balconies and relief in front of the
+        /// side facade (all of it stays inside the lot).</summary>
+        public const float DecoratedSideInset = 0.65f;
+
+        /// <summary>True for street-row styles whose lot-side walls are blank party walls; they offer the "decorate sides"
+        /// option (corner buildings: full facade on the street side).</summary>
+        public virtual bool UsesPartyWalls => false;
+
+        /// <summary>The design's decorated lot sides (left = lot -X edge, right = +X edge; the street is at -Z).
+        /// Unknown values read as none.</summary>
+        public static (bool left, bool right) DecoratedSides(BuildingConfig config)
+        {
+            if (config.StyleOptions == null || !config.StyleOptions.TryGetValue(SidesOptionKey, out var v)) return (false, false);
+            switch (v)
+            {
+                case SidesLeft: return (true, false);
+                case SidesRight: return (false, true);
+                case SidesBoth: return (true, true);
+                default: return (false, false);
+            }
+        }
+
         public abstract BuildingMassing BuildMassing(BuildingConfig config, LotLayout layout, LevelEnvelope envelope, DeterministicRandom rng);
 
         public virtual MeshData BuildMesh(BuildingMassing massing, LotLayout layout, IAtlasLayout atlas, DeterministicRandom rng)
