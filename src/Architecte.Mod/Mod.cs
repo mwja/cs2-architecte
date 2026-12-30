@@ -74,6 +74,8 @@ namespace Architecte.Mod
                 Log.Error(e, "[Architecte] Settings setup failed (continuing with defaults)");
             }
 
+            Systems.Plots.PlotSizeInput.Register(); // Ctrl / Alt + wheel resize the plot being placed
+
             GameManager.instance.onWorldReady += OnWorldReady;
             Assets.DesignThumbnails.RegisterHost();
 

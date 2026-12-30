@@ -9,14 +9,15 @@ namespace Architecte.Mod
     /// <summary>Options > Architecte. Only player-facing settings live here; developer switches are files in
     /// ModsData/Architecte (see <see cref="Mod.DevMode"/>).</summary>
     [FileLocation(nameof(Architecte))]
-    [SettingsUIGroupOrder(new[] { kGroupBuildings, kGroupUninstall, kGroupAbout })]
-    [SettingsUIShowGroupName(new[] { kGroupBuildings, kGroupUninstall, kGroupAbout })]
+    [SettingsUIGroupOrder(new[] { kGroupBuildings, kGroupPlacing, kGroupUninstall, kGroupAbout })]
+    [SettingsUIShowGroupName(new[] { kGroupBuildings, kGroupPlacing, kGroupUninstall, kGroupAbout })]
     public class Setting : ModSetting
     {
         public const string kSection = "Main";
         public const string kGroupBuildings = "Buildings";
         public const string kGroupAbout = "About";
         public const string kGroupUninstall = "Uninstall";
+        public const string kGroupPlacing = "Placing";
 
         public Setting(IMod mod) : base(mod) { SetDefaults(); }
 
@@ -28,6 +29,14 @@ namespace Architecte.Mod
         /// sub-objects of our buildings, planned from the lot layout (Props/PropPlanner, Prefabs/PropAttacher).</summary>
         [SettingsUISection(kSection, kGroupBuildings)]
         public bool GenerateProps { get; set; }
+
+        /// <summary>Read-only: the wheel shortcuts while placing a plot (Systems/Plots/PlotSizeInput). The wheel can't be
+        /// bound through mod key bindings, so they are fixed (as Platter's) and listed here.</summary>
+        [SettingsUISection(kSection, kGroupPlacing)]
+        public string PlotDepthWheel => "Ctrl + mouse wheel";
+
+        [SettingsUISection(kSection, kGroupPlacing)]
+        public string PlotWidthWheel => "Alt + mouse wheel";
 
         /// <summary>Button (write-only bool) with the game's own confirmation dialog: deletes every Architecte building
         /// and plot in the loaded city (<see cref="Systems.RemoveAllSystem"/>). Disabled outside a city.</summary>
@@ -69,6 +78,13 @@ namespace Architecte.Mod
                 { m_Setting.GetOptionGroupLocaleID(Setting.kGroupBuildings), "Buildings" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kGroupAbout), "About" },
                 { m_Setting.GetOptionGroupLocaleID(Setting.kGroupUninstall), "Uninstall" },
+                { m_Setting.GetOptionGroupLocaleID(Setting.kGroupPlacing), "Placing plots" },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.PlotDepthWheel)), "Plot depth" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.PlotDepthWheel)),
+                    "While placing an Architecte plot, hold Ctrl and turn the mouse wheel to make the plot deeper (wheel up) or shallower (wheel down), one cell per notch. The plot keeps following the cursor. The size grid in the placing card does the same with a click." },
+                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.PlotWidthWheel)), "Plot width" },
+                { m_Setting.GetOptionDescLocaleID(nameof(Setting.PlotWidthWheel)),
+                    "While placing an Architecte plot, hold Alt and turn the mouse wheel to make the plot wider (wheel up) or narrower (wheel down), one cell per notch. Shift + wheel stays the game's precise rotation." },
                 { m_Setting.GetOptionLabelLocaleID(nameof(Setting.RemoveAllBuildings)), "Remove all Architecte buildings from this city" },
                 { m_Setting.GetOptionDescLocaleID(nameof(Setting.RemoveAllBuildings)),
                     "Before removing the mod: bulldozes every Architecte building in the loaded city (growables, city services and buildings still under construction) and every plot, like the bulldozer does, so residents and companies move out normally. Then save the city. A city saved without this keeps grey placeholder buildings where Architecte buildings stood until the mod is added again. Only available while a city is loaded." },

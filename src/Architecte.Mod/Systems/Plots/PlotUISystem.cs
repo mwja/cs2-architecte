@@ -52,6 +52,8 @@ namespace Architecte.Mod.Systems.Plots
         public string PlaceThumb { get; set; } = "";
         /// <summary>The picker was opened from a service menu's shortcut tile: new plots start as this service type.</summary>
         public string ServiceType { get; set; } = "";
+        /// <summary>Placing: a new size was chosen (wheel / grid) and its plot type is not placed yet.</summary>
+        public bool Resizing { get; set; }
     }
 
     /// <summary>Bindings and flow of the lot-first Platter route (group "Architecte"):
@@ -77,6 +79,10 @@ namespace Architecte.Mod.Systems.Plots
         public const int WriteBackFrames = 20;
         /// <summary>Give up waiting for a plot prefab after this many frames.</summary>
         public const int PrepareTimeoutFrames = 600;
+        /// <summary>Wheel resizing to a size whose plot type doesn't exist yet waits this many quiet frames before
+        /// creating it, so spinning the wheel through sizes doesn't create (and remember in plot-sizes.txt) every
+        /// size passed on the way.</summary>
+        public const int ResizeSettleFrames = 12;
 
 #nullable disable
         private ValueBindingHelper<PlotToolDto> _state;
@@ -107,6 +113,8 @@ namespace Architecte.Mod.Systems.Plots
         private int _seenOpen;
         private PlotFlow _lastFlow;
         private string _placeId = "", _placeName = "";
+        private int2 _resizeTarget;
+        private int _resizeQuiet;
 
         /// <summary>Last picked size (session).</summary>
         public static int2 LastSize => s_LastSize;
@@ -162,11 +170,30 @@ namespace Architecte.Mod.Systems.Plots
         {
             if (!PlotPrefabFactory.IsValidSize(w, d)) { Mod.Log.Warn($"[Architecte] Plot picker: invalid size {w}x{d}"); return false; }
             if (remember) { s_LastSize = new int2(w, d); ClearPlaceDesign(); }
+            _resizeTarget = default;
             _request = new int2(w, d);
             _requestWait = 0;
             PlotPrefabFactory.Request(w, d);
-            Mod.Log.Info($"[Architecte] Plot picker: {w}x{d} picked");
+            Mod.Log.Info($"[Architecte] Plot picker: {w}x{d} picked{(IsPlacingPlots(out _) ? " while placing (the object tool keeps placing, with the new size)" : "")}");
             ServeRequest();
+            Publish();
+            return true;
+        }
+
+        /// <summary>While placing plain plots: changes the size by (dw, dd) cells (Ctrl / Alt + wheel). The object tool
+        /// stays active and only its prefab changes (ObjectToolSystem.prefab setter: no OnStartRunning, so the cursor
+        /// position, rotation and snapping carry over). A size whose plot type exists is swapped in at once; a new one
+        /// is created when the wheel has been quiet for <see cref="ResizeSettleFrames"/>. False when not placing plain
+        /// plots or the size wouldn't change.</summary>
+        public bool Resize(int dw, int dd)
+        {
+            if (_placeId != "" || !IsPlacingPlots(out var placing)) return false;
+            var from = _resizeTarget.x > 0 ? _resizeTarget : _request.x > 0 ? _request : placing;
+            var to = new int2(math.clamp(from.x + dw, 1, PlotPrefabFactory.MaxWidth), math.clamp(from.y + dd, 1, PlotPrefabFactory.MaxDepth));
+            if (to.Equals(from)) return false;
+            if (PlotPrefabFactory.Exists(to.x, to.y)) return Pick(to.x, to.y);
+            _resizeTarget = to;
+            _resizeQuiet = 0;
             Publish();
             return true;
         }
@@ -249,6 +276,9 @@ namespace Architecte.Mod.Systems.Plots
         private void ServeRequest()
         {
             if (_request.x <= 0) return;
+            // Requests come from the picker or from a resize while placing; once neither is active (Escape, another
+            // tool) the request is stale and must not re-activate the object tool.
+            if (_toolSystem.activeTool != _picker && !IsPlacingPlots(out _)) { _request = default; return; }
             var prefab = PlotPrefabFactory.Request(_request.x, _request.y);
             var ready = prefab != null && _prefabSystem.TryGetEntity(prefab, out var e) && EntityManager.HasComponent<BuildingData>(e)
                         && EntityManager.HasComponent<ObjectGeometryData>(e) && EntityManager.GetComponentData<ObjectGeometryData>(e).m_Size.y > 0f;
@@ -415,6 +445,16 @@ namespace Architecte.Mod.Systems.Plots
             ServeRequest();
             var placing = IsPlacingPlots(out var placingSize);
             if (placing) _placingSize = placingSize;
+            // Ctrl / Alt + wheel resize plain plots while placing (Place existing has the design's size).
+            var resizable = placing && _placeId == "";
+            PlotSizeInput.SetEnabled(resizable);
+            if (resizable)
+            {
+                var step = PlotSizeInput.Read();
+                if (step.Any) Resize(step.Width, step.Depth);
+                else if (_resizeTarget.x > 0 && ++_resizeQuiet >= ResizeSettleFrames) Pick(_resizeTarget.x, _resizeTarget.y);
+            }
+            else _resizeTarget = default;
             // A plot was placed by the plot flow's object tool: Place existing builds the design on it and keeps placing;
             // otherwise stop placing and open it in the editor.
             if (placing && PlotSystem.PlacedCount != _seenPlaced && _placeId != "") BuildPlacedAsDesign();
@@ -438,8 +478,9 @@ namespace Architecte.Mod.Systems.Plots
             }
             _wasPlacing = placing;
             _suppressReturn = false;
-            // The picker was closed while its prefab was being prepared: drop the request.
-            if (_request.x > 0 && _toolSystem.activeTool != _picker) _request = default;
+            // The picker was closed while its prefab was being prepared: drop the request (a resize while placing
+            // keeps it: the object tool swaps to the new size when it is ready).
+            if (_request.x > 0 && _toolSystem.activeTool != _picker && !placing) _request = default;
 
             var flow = _toolSystem.activeTool == _picker ? (_request.x > 0 ? PlotFlow.Preparing : PlotFlow.Picking) : placing ? PlotFlow.Placing : PlotFlow.Closed;
             Flow = flow;
@@ -466,11 +507,18 @@ namespace Architecte.Mod.Systems.Plots
             var plot = PlotSystem.EditingPlot;
             var editingLive = PlotSystem.IsLivePlot(EntityManager, plot);
             var p = editingLive ? EntityManager.GetComponentData<ArchitectePlot>(plot) : default;
+            // While placing, a size being prepared (wheel / grid) is shown as the size.
+            var resizing = Flow == PlotFlow.Placing && (_resizeTarget.x > 0 || _request.x > 0);
+            var shown = Flow == PlotFlow.Preparing ? _request
+                : Flow == PlotFlow.Placing && _resizeTarget.x > 0 ? _resizeTarget
+                : Flow == PlotFlow.Placing && _request.x > 0 ? _request
+                : _placingSize;
             var dto = new PlotToolDto
             {
                 Flow = (int)Flow,
-                Width = Flow == PlotFlow.Preparing ? _request.x : _placingSize.x,
-                Depth = Flow == PlotFlow.Preparing ? _request.y : _placingSize.y,
+                Width = shown.x,
+                Depth = shown.y,
+                Resizing = resizing,
                 LastWidth = s_LastSize.x,
                 LastDepth = s_LastSize.y,
                 MaxWidth = PlotPrefabFactory.MaxWidth,
@@ -489,7 +537,7 @@ namespace Architecte.Mod.Systems.Plots
                 PlaceThumb = _placeId == "" ? "" : Assets.DesignThumbnails.CardUrl(_placeId),
                 ServiceType = _picker.IsOpen || Flow == PlotFlow.Placing ? PlotSystem.NextServiceType : "",
             };
-            var key = $"{dto.Flow}|{dto.Width}|{dto.Depth}|{dto.LastWidth}|{dto.LastDepth}|{dto.Placed}|{dto.Editing}|{dto.EditWidth}|{dto.EditDepth}|{dto.Building}|{dto.BuildingName}|{dto.MessageSeq}|{dto.PlaceId}|{dto.ServiceType}";
+            var key = $"{dto.Flow}|{dto.Width}|{dto.Depth}|{dto.LastWidth}|{dto.LastDepth}|{dto.Placed}|{dto.Editing}|{dto.EditWidth}|{dto.EditDepth}|{dto.Building}|{dto.BuildingName}|{dto.MessageSeq}|{dto.PlaceId}|{dto.ServiceType}|{dto.Resizing}";
             if (key == _lastKey) return;
             _lastKey = key;
             _state.Value = dto;

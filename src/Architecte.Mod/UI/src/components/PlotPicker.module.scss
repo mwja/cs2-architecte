@@ -160,6 +160,7 @@ $cell: 20rem;
   padding: 10rem 12rem;
 }
 
+.placingGrid { display: flex; flex-direction: column; align-items: center; margin: 6rem 0 4rem 0; }
 .placingTitle { font-size: 15rem; font-weight: bold; margin-bottom: 4rem; }
 .placingLine { font-size: 13rem; color: rgba(255, 255, 255, 0.75); margin-bottom: 2rem; }
 .placingDesign { display: flex; flex-direction: row; align-items: center; margin-bottom: 4rem; }
