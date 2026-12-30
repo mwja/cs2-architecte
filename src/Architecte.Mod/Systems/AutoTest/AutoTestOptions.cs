@@ -33,6 +33,10 @@ namespace Architecte.Mod.Systems.AutoTest
         public bool CloseUps = true;
         /// <summary>Turn the experimental site lanes on for this boot (read at registration, before the run).</summary>
         public bool SiteLanes;
+        /// <summary>"colorTest": every design's ColorProperties hold one set, channel 0 pure red, 1 pure green, 2 pure
+        /// blue, no jitter (read at registration, Assets/ColorMasks). The verify step logs each placed building's
+        /// MeshColor buffer. Shows in the shots which surfaces each control-mask channel tints.</summary>
+        public bool ColorTest;
         /// <summary>Minimum frames to wait after each camera move before capturing (meshes stream in async).</summary>
         public int ShotMinFrames = 150;
         public int ShotMaxFrames = 1200;
@@ -218,6 +222,14 @@ namespace Architecte.Mod.Systems.AutoTest
             return o.Enabled && o.SiteLanes;
         }
 
+        /// <summary>True if an enabled autotest.json asks for the red/green/blue colour test.</summary>
+        public static bool WantsColorTest()
+        {
+            if (!Exists()) return false;
+            var o = Load(out _);
+            return o.Enabled && o.ColorTest;
+        }
+
         public static bool Exists()
         {
             try { return File.Exists(FilePath); }
@@ -263,6 +275,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.VanillaComparison = Bool(root, "vanillaComparison", o.VanillaComparison);
                 o.CloseUps = Bool(root, "closeUps", o.CloseUps);
                 o.SiteLanes = Bool(root, "siteLanes", o.SiteLanes);
+                o.ColorTest = Bool(root, "colorTest", o.ColorTest);
                 o.ShotMinFrames = Math.Max(10, (int)(Num(root, "shotMinFrames", o.ShotMinFrames) ?? o.ShotMinFrames));
                 o.ShotMaxFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "shotMaxFrames", o.ShotMaxFrames) ?? o.ShotMaxFrames));
                 o.FirstShotMinFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "firstShotMinFrames", o.FirstShotMinFrames) ?? o.FirstShotMinFrames));
@@ -348,7 +361,7 @@ namespace Architecte.Mod.Systems.AutoTest
         public override string ToString() =>
             $"enabled={Enabled} map={(Map ?? "<first vanilla>")} designs={(Designs == null || Designs.Count == 0 ? "<all>" : string.Join(",", Designs))} " +
             $"levels=[{string.Join(",", Levels)}] quitWhenDone={QuitWhenDone} saveLoadTest={SaveLoadTest} timeOfDay={(TimeOfDay?.ToString() ?? "-")} " +
-            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
+            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} colorTest={ColorTest} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} zoneSpawns={ZoneSpawns} serviceStyle={BuildNewStyle} " +
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +

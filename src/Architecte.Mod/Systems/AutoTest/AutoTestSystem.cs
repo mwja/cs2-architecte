@@ -515,7 +515,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 foreach (var p in row.Items)
                     AutoTestResult.Info((p.Building != Entity.Null ? "  found   " : "  MISSING ") + AutoTestWorld.DescribePrefab(EntityManager, p)
                         + (p.Building != Entity.Null ? " | " + AutoTestLanes.Describe(EntityManager, p.Building) + " | " + AutoTestProps.Describe(EntityManager, m_PrefabSystem, p.Building)
-                           + " | " + AutoTestParking.Describe(EntityManager, m_PrefabSystem, p.Building) : ""));
+                           + " | " + AutoTestParking.Describe(EntityManager, m_PrefabSystem, p.Building)
+                           + " | " + AutoTestColors.Describe(EntityManager, m_PrefabSystem, p.Building) : ""));
             int parkingLanes = 0, linked = 0, slots = 0, garageLanes = 0, garageCap = 0, garageExpected = 0, basementMismatch = 0;
             foreach (var row in m_Rows)
                 foreach (var p in row.Items)

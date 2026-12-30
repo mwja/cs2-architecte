@@ -119,7 +119,10 @@ namespace Architecte.Mod.Prefabs
             DesignThumbnails.Write(cfg, gen);
 
             sw.Restart();
-            var surface = ThemeAssets.GetSurface(gen.TextureThemeId, cfg.StyleOptions != null && cfg.StyleOptions.TryGetValue(ThemeAssets.VariantOption, out var mv) ? mv : "");
+            var materialVariant = cfg.StyleOptions != null && cfg.StyleOptions.TryGetValue(ThemeAssets.VariantOption, out var mv) ? mv : "";
+            var surface = ThemeAssets.GetSurface(gen.TextureThemeId, materialVariant);
+            // Colour variation: the design's colour sets on every mesh (Assets/ColorMasks); null = painted albedo as in 1.1.0.
+            var themeTints = ThemeAssets.UsesColorMask(materialVariant) ? ThemeAssets.DefaultTints(gen.TextureThemeId, materialVariant) : null;
             s_Revisions.TryGetValue(cfg.Id, out var rev);
             var isUpdate = PrefabRegistry.ForConfigAll(cfg.Id).Count > 0;
             if (isUpdate) rev++;
@@ -135,6 +138,7 @@ namespace Architecte.Mod.Prefabs
                 var windows = WindowSurfaceFor(cfg);
                 var render = RuntimeAssetFactory.CreateRenderPrefab(folder, $"{cfg.Id}_G{kv.Key}{suffix}", g.Lod0, space,
                     Surfaces(surface, windows, g.Lod0), g.Lods, null, interiorWindows: windows != null);
+                if (themeTints != null) ColorMasks.Apply(render, cfg, gen.TextureThemeId, themeTints);
                 if (render.TryGet<LodProperties>(out var lp) && lp.m_LodMeshes != null)
                     foreach (var lod in lp.m_LodMeshes)
                         if (!prefabSystem.AddPrefab(lod)) throw new InvalidOperationException($"AddPrefab rejected {lod.name}");

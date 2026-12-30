@@ -17,6 +17,8 @@ namespace Architecte.Mod.Assets
 
         private static readonly Dictionary<string, SurfaceAsset> s_Surfaces = new Dictionary<string, SurfaceAsset>(StringComparer.Ordinal);
         private static readonly ProceduralTextureThemes s_Themes = new ProceduralTextureThemes();
+        /// <summary>Default colour set per surface cache key, for surfaces drawn with the colour mask.</summary>
+        private static readonly Dictionary<string, TintSet> s_Tints = new Dictionary<string, TintSet>(StringComparer.Ordinal);
 
         public static int Count => s_Surfaces.Count;
 
@@ -24,13 +26,29 @@ namespace Architecte.Mod.Assets
         /// channel interpretations can be compared side by side in game (see ApplyVariant). Empty = shipping look.</summary>
         public const string VariantOption = "dev.mask";
 
+        /// <summary>True when designs drawn with this variant use the colour mask (neutral albedo + _ControlMask) and
+        /// so need ColorProperties: the switch is on (<see cref="ColorMasks.Enabled"/>) and the dev variant has no "nocv".</summary>
+        public static bool UsesColorMask(string variant) => ColorMasks.Enabled && !HasToken(variant, "nocv");
+
+        /// <summary>Default colours (walls, trim, roof) of a theme surface that uses the colour mask; null otherwise.
+        /// Creates the surface if needed.</summary>
+        public static TintSet DefaultTints(string themeId, string variant = "")
+        {
+            GetSurface(themeId, variant);
+            return s_Tints.TryGetValue(CacheKey(themeId, variant ?? ""), out var t) ? t : null;
+        }
+
+        private static string CacheKey(string themeId, string variant) => variant.Length == 0 ? themeId : themeId + "#" + variant;
+        private static bool HasToken(string variant, string token) => !string.IsNullOrEmpty(variant) && Array.IndexOf(variant.Split('+'), token) >= 0;
+
         public static SurfaceAsset GetSurface(string themeId, string variant = "")
         {
             variant = variant ?? "";
-            var cacheKey = variant.Length == 0 ? themeId : themeId + "#" + variant;
+            var cacheKey = CacheKey(themeId, variant);
             if (s_Surfaces.TryGetValue(cacheKey, out var existing)) return existing;
             var sw = Stopwatch.StartNew();
-            var set = s_Themes.Generate(themeId, TileSize);
+            var colorMask = UsesColorMask(variant);
+            var set = s_Themes.Generate(themeId, TileSize, colorMask);
             if (variant.Length > 0) ApplyVariant(set, variant);
             var tokens = new HashSet<string>(variant.Split('+'), StringComparer.Ordinal);
             // Game shader layout (GameMaterial): mask G is the clear coat, not AO -> 0; matte surfaces less smooth;
@@ -48,14 +66,20 @@ namespace Architecte.Mod.Assets
                 { "_NormalMap", RuntimeAssetFactory.CreateTexture(folder, key + "_Normal", set.Normal, linear: true, compress: true) },
                 // Mask (SG_DefaultShader): R metallic, G clear coat (0), B 0, A smoothness.
                 { "_MaskMap", RuntimeAssetFactory.CreateTexture(folder, key + "_Mask", mask, linear: true, compress: true) },
-                // Not in TextureSet yet: game-layer defaults (no colour-variation channel, no emission).
-                { "_ControlMask", RuntimeAssetFactory.CreateTexture(folder, key + "_Control", Solid(16, new Rgba32(0, 0, 0, 0)), linear: true) },
+                // Colour variation: R walls, G trim/frames, B roof (A 255; dev variant "ca0" = A 0). Uncompressed: the
+                // neutral albedo was computed against exactly these values (Core ColorVariation). Without the colour
+                // mask: black (no channel), as in 1.1.0.
+                { "_ControlMask", colorMask
+                    ? RuntimeAssetFactory.CreateTexture(folder, key + "_Control", tokens.Contains("ca0") ? WithAlpha(set.Control, 0) : set.Control, linear: true)
+                    : RuntimeAssetFactory.CreateTexture(folder, key + "_Control", Solid(16, new Rgba32(0, 0, 0, 0)), linear: true) },
                 { "_EmissiveColorMap", RuntimeAssetFactory.CreateTexture(folder, key + "_Emissive", Solid(16, new Rgba32(0, 0, 0, 255)), linear: false) },
             };
             var template = WithFloats(ArchitectePrefabSystem.MainTemplate ?? SurfaceTemplate.FromLibrary("Default"), tokens);
             var surface = RuntimeAssetFactory.CreateSurface(folder, key + "_Main", template, textures);
             s_Surfaces[cacheKey] = surface;
-            Mod.LogVerbose($"[Architecte] Theme '{cacheKey}': atlas {set.Albedo.Width}px generated in {genMs} ms, uploaded+saved in {sw.ElapsedMilliseconds - genMs} ms");
+            if (colorMask && set.DefaultTints != null) s_Tints[cacheKey] = set.DefaultTints;
+            Mod.LogVerbose($"[Architecte] Theme '{cacheKey}': atlas {set.Albedo.Width}px generated in {genMs} ms, uploaded+saved in {sw.ElapsedMilliseconds - genMs} ms"
+                + (colorMask ? $"; colour mask {set.Control?.Width}px, default colours {set.DefaultTints}" : "; no colour mask"));
             return surface;
         }
 
@@ -79,12 +103,13 @@ namespace Architecte.Mod.Assets
         /// <summary>Material experiments. Tokens joined by '+': g0 (mask G=0), b0 (mask B=0), r0 (mask R=0),
         /// s50 (smoothness x0.5), s25, dark (albedo x0.8), darker (albedo x0.65); applied to the core maps before
         /// the game conversion. Conversion/float tokens: coat (old mask with G = AO, template coat strength),
-        /// bright (no albedo darkening), sm&lt;value&gt; (_Smoothness float).</summary>
+        /// bright (no albedo darkening), sm&lt;value&gt; (_Smoothness float). Colour mask tokens: nocv (this design without
+        /// the colour mask: painted albedo, black control, no ColorProperties), ca0 (control mask alpha 0 instead of 255).</summary>
         private static void ApplyVariant(TextureSet set, string variant)
         {
             foreach (var token in variant.Split('+'))
             {
-                if (token == "coat" || token == "bright" || token.StartsWith("sm", StringComparison.Ordinal)) continue;
+                if (token == "coat" || token == "bright" || token == "nocv" || token == "ca0" || token.StartsWith("sm", StringComparison.Ordinal)) continue;
                 switch (token)
                 {
                     case "g0": Channel(set.Mask, 1, v => 0); break;
@@ -103,6 +128,14 @@ namespace Architecte.Mod.Assets
         {
             var px = img.Pixels;
             for (var i = channel; i < px.Length; i += 4) px[i] = (byte)Math.Max(0, Math.Min(255, f(px[i])));
+        }
+
+        private static TextureImage WithAlpha(TextureImage src, byte a)
+        {
+            var o = new TextureImage(src.Width, src.Height);
+            Array.Copy(src.Pixels, o.Pixels, src.Pixels.Length);
+            for (var i = 3; i < o.Pixels.Length; i += 4) o.Pixels[i] = a;
+            return o;
         }
 
         private static TextureImage Solid(int size, Rgba32 c)
