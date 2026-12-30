@@ -96,9 +96,9 @@ remove all Architecte buildings in the options in the settings menu (Options →
 Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
 
 <!-- BEGIN:ChangeLog -->
-- Fixed panel colours that the game ignored: the active tab, ticked boxes, the hovered size in the plot size picker, section backgrounds and level labels now show, in the game's own UI colours where it has them.
-- Removes thousands of "Unable to resolve custom variable" warnings from the game log.
-- Safer saving: the designs stored in your save are prepared before the game writes it, and Architecte's own files (design library, variants.txt, plot-sizes.txt) can no longer be left half-written by a crash or a forced quit.
+- Fixed panel colours.
+- Remove excessive logging.
+- Design saving more resilient to crashes.
 <!-- END:ChangeLog -->
 
 ## Game version
