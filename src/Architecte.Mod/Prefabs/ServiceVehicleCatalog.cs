@@ -63,7 +63,7 @@ namespace Architecte.Mod.Prefabs
             return e != null && e.Footprint.IsValid ? e.Footprint : BayFootprint.Default(c);
         }
 
-        public static void Read(EntityManager em)
+        public static void Read(EntityManager em, PrefabSystem prefabs = null)
         {
             s_Entries.Clear();
             SpecialLanes.Clear();
@@ -81,7 +81,7 @@ namespace Architecte.Mod.Prefabs
             {
                 if (c == ServiceVehicleClass.None) continue;
                 var e = new Entry { Class = c };
-                try { Measure(em, c, e); }
+                try { Measure(em, prefabs, c, e); }
                 catch (Exception ex) { e.Note = "measure failed: " + ex.Message; }
                 Choose(e);
                 s_Entries[c] = e;
@@ -94,7 +94,7 @@ namespace Architecte.Mod.Prefabs
         private static float2 Slot(NetLanePrefab p) => p.TryGet<Game.Prefabs.ParkingLane>(out var pl) ? pl.m_SlotSize : default;
         private static float Area(NetLanePrefab p) { var s = Slot(p); return s.x * s.y; }
 
-        private static void Measure(EntityManager em, ServiceVehicleClass c, Entry e)
+        private static void Measure(EntityManager em, PrefabSystem prefabs, ServiceVehicleClass c, Entry e)
         {
             ComponentType kind;
             switch (c)
@@ -110,14 +110,38 @@ namespace Architecte.Mod.Prefabs
                 None = new[] { ComponentType.ReadOnly<HelicopterData>(), ComponentType.ReadOnly<AircraftData>() },
             });
             using var geos = q.ToComponentDataArray<ObjectGeometryData>(Allocator.Temp);
+            using var ents = q.ToEntityArray(Allocator.Temp);
             var max = float2.zero;
-            foreach (var g in geos)
+            var measured = 0;
+            for (var i = 0; i < geos.Length; i++)
             {
-                var size = MathUtils.Size(g.m_Bounds.xz); // (width, length): what VehicleUtils.GetParkingSize compares
+                var size = MathUtils.Size(geos[i].m_Bounds.xz); // (width, length): what VehicleUtils.GetParkingSize compares
+                // At WorldReady the vehicles' ObjectGeometryData bounds can still be empty (mesh bounds are filled in
+                // later): fall back to the serialized RenderPrefab bounds of the prefab's meshes.
+                if ((size.x < 0.5f || size.y < 0.5f) && prefabs != null) size = MeshSize(prefabs, ents[i]);
+                if (size.x < 0.5f || size.y < 0.5f) continue;
                 max = math.max(max, size);
+                measured++;
             }
             e.Vehicle = max;
-            e.Measured = geos.Length;
+            e.Measured = measured;
+            if (measured == 0 && geos.Length > 0) e.Note = $"{geos.Length} prefab(s) without bounds: default slot";
+        }
+
+        private static float2 MeshSize(PrefabSystem prefabs, Entity e)
+        {
+            if (!(prefabs.GetPrefab<PrefabBase>(e) is ObjectGeometryPrefab og) || og.m_Meshes == null) return float2.zero;
+            var any = false;
+            var b = default(Colossal.Mathematics.Bounds3);
+            foreach (var m in og.m_Meshes)
+            {
+                if (!(m?.m_Mesh is RenderPrefab r)) continue;
+                var mb = r.bounds;
+                mb.min += m.m_Position; mb.max += m.m_Position;
+                b = any ? b | mb : mb;
+                any = true;
+            }
+            return any ? MathUtils.Size(b.xz) : float2.zero;
         }
 
         /// <summary>Smallest special lane that fits the measured vehicle (perpendicular slot: width x (depth + 0.4));

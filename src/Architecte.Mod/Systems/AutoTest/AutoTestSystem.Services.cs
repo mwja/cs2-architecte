@@ -240,6 +240,8 @@ namespace Architecte.Mod.Systems.AutoTest
                     s.Expected = t.m_Position;
                     s.Rotation = t.m_Rotation;
                     m_ServicePlotsBefore = Plots.PlotSystem.PlacedCount;
+                    // PlotUISystem clears NextServiceType the frame after the picker closes (stage 1): set it again.
+                    Plots.PlotSystem.NextServiceType = s.Type.Id;
                     LotSpawner.CreateDefinition(EntityManager, pe, t.m_Position, t.m_Rotation, 4800 + m_ServiceIndex, construction: false);
                     m_ServiceStage = 3;
                     m_ServiceFrames = 0;

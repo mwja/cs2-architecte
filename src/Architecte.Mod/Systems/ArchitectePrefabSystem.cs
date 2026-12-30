@@ -172,7 +172,7 @@ namespace Architecte.Mod.Systems
             {
                 if (!VanillaPrefabIndex.Built) VanillaPrefabIndex.Build(EntityManager, m_PrefabSystem);
                 ServicePrefabBuilder.LogTemplates();
-                try { ServiceVehicleCatalog.Read(EntityManager); }
+                try { ServiceVehicleCatalog.Read(EntityManager, m_PrefabSystem); }
                 catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading service vehicle bay prefabs failed; service bays get no parking lanes"); }
                 ShortcutTiles.Register(m_PrefabSystem);
                 PlotTiles.Register(m_PrefabSystem); // Zones menu → Architecte tab → plot size picker
