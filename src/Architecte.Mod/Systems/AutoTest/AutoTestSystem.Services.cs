@@ -475,7 +475,8 @@ namespace Architecte.Mod.Systems.AutoTest
             var t = EntityManager.GetComponentData<Transform>(building);
             var fwd = math.rotate(t.m_Rotation, new float3(0, 0, 1));
             var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z));
-            // Aim at the parked fleet (the bays), else the lot centre.
+            // Straight down on the parked fleet (the bays), else the lot centre: from an angle, neighbouring towers lean
+            // over the lot in perspective and hide the bays.
             var sum = float3.zero;
             var n = 0;
             if (EntityManager.HasBuffer<Game.Vehicles.OwnedVehicle>(building))
@@ -483,7 +484,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (EntityManager.Exists(ov.m_Vehicle) && EntityManager.HasComponent<Game.Vehicles.ParkedCar>(ov.m_Vehicle) && EntityManager.HasComponent<Transform>(ov.m_Vehicle))
                     { sum += EntityManager.GetComponentData<Transform>(ov.m_Vehicle).m_Position; n++; }
             var pivot = n > 0 ? sum / n : t.m_Position;
-            m_Shots.Enqueue(new Shot { Name = name, Pivot = pivot, Yaw = yaw - 15f, Pitch = 78f, Zoom = 85f });
+            m_Shots.Enqueue(new Shot { Name = name, Pivot = pivot, Yaw = yaw, Pitch = 89f, Zoom = 110f });
         }
 
         /// <summary>The vanilla Education menu open (ToolbarUISystem.SelectUIObject on the category, what its tab
