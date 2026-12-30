@@ -85,7 +85,8 @@ namespace Architecte.Mod.Systems.AutoTest
         /// is still being written (exit hang investigation); -1 = off.</summary>
         public int QuitDuringSaveFrames = -1;
         /// <summary>With "loadSave": only check that the load-time design migration rebuilt this design's placed
-        /// copies (missing-prefab placeholders) and take shots of them (AutoTestSystem.Migration.cs). "" = off.</summary>
+        /// copies (missing-prefab placeholders) and take shots of them (AutoTestSystem.Migration.cs). Several config ids
+        /// separated by commas: shots of up to 3 copies of each (and their colour buffers in the log). "" = off.</summary>
         public string MigrationDesign = "";
         /// <summary>With "migrationDesign": expect the reload safety net instead of a rebuild (a variant the design
         /// still matches but that isn't registered): exactly one reload dialog and no rebuild order, then the harness

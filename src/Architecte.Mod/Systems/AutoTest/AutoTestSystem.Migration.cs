@@ -38,13 +38,17 @@ namespace Architecte.Mod.Systems.AutoTest
             if (!settled && !TimedOut(60f)) return;
             if (m_PhaseFrames < 120) return; // let the rebuilt construction site and its sub-objects appear
 
-            var prefabs = new HashSet<Entity>();
-            foreach (var v in PrefabRegistry.ForConfig(m_Options.MigrationDesign))
-                for (var level = 1; level <= 5; level++)
-                {
-                    var p = PrefabRegistry.GetLevelEntity(m_PrefabSystem, v, level);
-                    if (p != Entity.Null) prefabs.Add(p);
-                }
+            // "migrationDesign" may list several config ids separated by commas (shots of each design's first copies).
+            var prefabs = new Dictionary<Entity, string>();
+            foreach (var id in MigrationDesignIds())
+                foreach (var v in PrefabRegistry.ForConfig(id))
+                    for (var level = 1; level <= 5; level++)
+                    {
+                        var p = PrefabRegistry.GetLevelEntity(m_PrefabSystem, v, level);
+                        if (p != Entity.Null) prefabs[p] = id;
+                    }
+            var shotsPerDesign = new Dictionary<string, int>();
+            var shotBuildings = new List<Entity>();
             var lines = new List<string>();
             var placeholders = new List<string>();
             m_MigBuildings.Clear();
@@ -54,9 +58,11 @@ namespace Architecte.Mod.Systems.AutoTest
                 for (var i = 0; i < es.Length; i++)
                 {
                     var prefab = refs[i].m_Prefab;
-                    if (prefabs.Contains(prefab))
+                    if (prefabs.TryGetValue(prefab, out var designId))
                     {
                         m_MigBuildings.Add(es[i]);
+                        shotsPerDesign.TryGetValue(designId, out var taken);
+                        if (taken < 3) { shotBuildings.Add(es[i]); shotsPerDesign[designId] = taken + 1; }
                         var t = EntityManager.GetComponentData<Transform>(es[i]).m_Position;
                         lines.Add($"{es[i].Index}:{es[i].Version} '{PrefabName(es[i])}' L{Level(es[i])} underConstruction={EntityManager.HasComponent<UnderConstruction>(es[i])} " +
                                   $"condemned={EntityManager.HasComponent<Condemned>(es[i])} at ({t.x:0.0},{t.z:0.0})");
@@ -72,10 +78,14 @@ namespace Architecte.Mod.Systems.AutoTest
                 $"migration orders issued {issued}, spawned {DesignMigrationSystem.Spawned}, failed {DesignMigrationSystem.Failed}; buildings of '{m_Options.MigrationDesign}': {m_MigBuildings.Count}: {string.Join("; ", lines)}");
             m_Result.Step("migration.noPlaceholders", placeholders.Count == 0, $"{placeholders.Count} Architecte placeholder building(s) left: {string.Join("; ", placeholders.Take(20))}");
             m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "migrationShots";
-            foreach (var b in m_MigBuildings.Take(3)) AddBuildingShots("migrated", b);
+            foreach (var b in shotBuildings) AddBuildingShots("migrated", b);
+            foreach (var b in shotBuildings) AutoTestResult.Info($"{PrefabName(b)} {b.Index}:{b.Version} {AutoTestColors.Describe(EntityManager, m_PrefabSystem, b)}");
             m_AfterShots = () => Enter(Phase.Finish);
             Enter(Phase.Shots);
         }
+
+        private IEnumerable<string> MigrationDesignIds() =>
+            m_Options.MigrationDesign.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0);
 
         /// <summary>"migrationReload": the save uses a variant of the design that isn't registered but still fits it. Load 1:
         /// one dialog, no rebuild, the buildings are placeholders. Then the save is loaded again: the buildings are back
