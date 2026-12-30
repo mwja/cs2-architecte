@@ -2,7 +2,6 @@
 // node per element.
 $pitch: 24rem;
 $cell: 20rem;
-$accent: #3d8dd6;
 
 .host {
   position: absolute;
@@ -70,8 +69,9 @@ $accent: #3d8dd6;
   border-color: rgba(124, 184, 255, 0.6);
 }
 
+// Translucent (not the solid accent): a 16 x 12 hover would otherwise be one loud block.
 .hot {
-  background-color: $accent;
+  background-color: rgba(61, 141, 214, 0.6);
   border-color: #b8d7ff;
 }
 
