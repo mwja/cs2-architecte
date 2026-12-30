@@ -47,6 +47,12 @@ namespace Architecte.Mod.Systems.AutoTest
             public float3 Pivot;
             public float Yaw, Pitch, Zoom;
             public float? Hour;
+            /// <summary>Runs when the camera is set (stage 0), e.g. select a building.</summary>
+            public System.Action Before;
+            /// <summary>Runs right before the grab, e.g. log what the UI shows.</summary>
+            public System.Action AtCapture;
+            /// <summary>Grab with the Gameface UI (selected-building panel).</summary>
+            public bool KeepUI;
         }
 
         private AutoTestOptions m_Options;
@@ -541,6 +547,11 @@ namespace Architecte.Mod.Systems.AutoTest
             if (!reload && RoadsWanted) { AfterVerify(); return; } // build tool / lot test first, then the shots
             if (reload && m_Options.Protected && m_ProtFinalPrefabName != null && !m_ProtReloadDone) { Enter(Phase.ProtectedReload); return; }
             QueueShots(reload);
+            if (m_Options.ColorPanel)
+            {
+                var first = m_Rows.SelectMany(r => r.Items).FirstOrDefault(i => i.Ours && i.Building != Entity.Null);
+                if (first != null) { if (reload) QueueColorReloadShot(first.Building); else QueueColorPanelShots(first.Building); }
+            }
             Enter(Phase.Shots);
         }
 
@@ -618,6 +629,8 @@ namespace Architecte.Mod.Systems.AutoTest
                     var cam = GetCamera();
                     if (cam == null) { ShotFailed("gameplay camera not found"); return; }
                     if (m_Shot.Hour.HasValue) ApplyEnvironment(m_Shot.Hour);
+                    try { m_Shot.Before?.Invoke(); }
+                    catch (Exception e) { AutoTestResult.Warn($"shot {m_Shot.Name}: before-action failed: {e.Message}"); }
                     cam.pivot = new Vector3(m_Shot.Pivot.x, m_Shot.Pivot.y, m_Shot.Pivot.z);
                     cam.zoom = m_Shot.Zoom;
                     cam.rotation = new Vector3(m_Shot.Pitch, m_Shot.Yaw, 0f); // CameraController: rotation = (tilt, yaw, 0)
@@ -643,14 +656,16 @@ namespace Architecte.Mod.Systems.AutoTest
                     var cam = GetCamera();
                     AutoTestResult.Info($"shot {m_Shot.Name}: waited {m_ShotFrames} frames, meshes loadingRemaining={streaming} loaded={m_BatchMeshSystem.loadedMeshCount}; " +
                                         $"camera pivot={cam?.pivot} zoom={cam?.zoom:0} rotation={cam?.rotation} hour={m_PlanetarySystem.time:0.0}");
-                    AutoTestCapture.SetUIVisible(false); // one frame before the grab
+                    try { m_Shot.AtCapture?.Invoke(); }
+                    catch (Exception e) { AutoTestResult.Warn($"shot {m_Shot.Name}: capture-action failed: {e.Message}"); }
+                    AutoTestCapture.SetUIVisible(m_Shot.KeepUI); // one frame before the grab
                     m_ShotStage = 2;
                     break;
                 }
                 case 2:
                 {
                     var file = $"{m_Result.RunId}_{Sanitize(m_Shot.Name)}.png";
-                    m_Capture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, file));
+                    m_Capture = AutoTestCapture.Capture(Path.Combine(AutoTestOptions.OutputFolder, file), m_Shot.KeepUI);
                     m_ShotStage = 3;
                     break;
                 }

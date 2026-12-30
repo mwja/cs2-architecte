@@ -79,6 +79,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Step("migration.noPlaceholders", placeholders.Count == 0, $"{placeholders.Count} Architecte placeholder building(s) left: {string.Join("; ", placeholders.Take(20))}");
             m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "migrationShots";
             foreach (var b in shotBuildings) AddBuildingShots("migrated", b);
+            if (m_Options.ColorPanel && shotBuildings.Count > 0) QueueColorPanelShots(shotBuildings[0]);
             foreach (var b in shotBuildings) AutoTestResult.Info($"{PrefabName(b)} {b.Index}:{b.Version} {AutoTestColors.Describe(EntityManager, m_PrefabSystem, b)}");
             m_AfterShots = () => Enter(Phase.Finish);
             Enter(Phase.Shots);

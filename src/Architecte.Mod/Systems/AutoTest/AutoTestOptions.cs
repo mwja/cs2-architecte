@@ -37,6 +37,11 @@ namespace Architecte.Mod.Systems.AutoTest
         /// blue, no jitter (read at registration, Assets/ColorMasks). The verify step logs each placed building's
         /// MeshColor buffer. Shows in the shots which surfaces each control-mask channel tints.</summary>
         public bool ColorTest;
+        /// <summary>"colorPanel": after the shots, select the first of our buildings (UI shot of the selected-building
+        /// panel: vanilla "customize colours" section, Recolor), then set its custom wall colour (channel 0) to magenta the
+        /// way the vanilla section does (CustomMeshColor) and shoot it again (AutoTestSystem.Colors.cs). With
+        /// saveLoadTest the custom colour must survive the reload.</summary>
+        public bool ColorPanel;
         /// <summary>Minimum frames to wait after each camera move before capturing (meshes stream in async).</summary>
         public int ShotMinFrames = 150;
         public int ShotMaxFrames = 1200;
@@ -277,6 +282,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.CloseUps = Bool(root, "closeUps", o.CloseUps);
                 o.SiteLanes = Bool(root, "siteLanes", o.SiteLanes);
                 o.ColorTest = Bool(root, "colorTest", o.ColorTest);
+                o.ColorPanel = Bool(root, "colorPanel", o.ColorPanel);
                 o.ShotMinFrames = Math.Max(10, (int)(Num(root, "shotMinFrames", o.ShotMinFrames) ?? o.ShotMinFrames));
                 o.ShotMaxFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "shotMaxFrames", o.ShotMaxFrames) ?? o.ShotMaxFrames));
                 o.FirstShotMinFrames = Math.Max(o.ShotMinFrames, (int)(Num(root, "firstShotMinFrames", o.FirstShotMinFrames) ?? o.FirstShotMinFrames));
@@ -362,7 +368,7 @@ namespace Architecte.Mod.Systems.AutoTest
         public override string ToString() =>
             $"enabled={Enabled} map={(Map ?? "<first vanilla>")} designs={(Designs == null || Designs.Count == 0 ? "<all>" : string.Join(",", Designs))} " +
             $"levels=[{string.Join(",", Levels)}] quitWhenDone={QuitWhenDone} saveLoadTest={SaveLoadTest} timeOfDay={(TimeOfDay?.ToString() ?? "-")} " +
-            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} colorTest={ColorTest} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
+            $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} colorTest={ColorTest} colorPanel={ColorPanel} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} zoneSpawns={ZoneSpawns} serviceStyle={BuildNewStyle} " +
             $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
