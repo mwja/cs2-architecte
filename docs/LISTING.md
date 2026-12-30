@@ -68,7 +68,7 @@ electricity generation), and get building.
 - *Vanilla simulation*: The buildings use the vanilla upgrade logic and autogenerate models for the upgraded levels.
 - *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
 - *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores (rear parking needs a road behind it).
-- *Five themes*: Vanilla, Metro podium, Metro terrace, Brick (historic) and Glass (contemporary).
+- *Eight themes*: Vanilla, Metro podium, Metro terrace, Brick (historic), Glass (contemporary), and the street-row styles Haussmann (Paris), Altbau (German) and Georgian (London), with decorated corner buildings.
 - *Protection*: Buildings designed by you can't be condemned or abandoned.
 
 # How To Use

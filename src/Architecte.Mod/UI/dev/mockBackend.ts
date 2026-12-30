@@ -105,6 +105,9 @@ export function startMockBackend() {
     { Id: "metro-terrace", Name: "Metro terrace", MassingToggle: true },
     { Id: "brick", Name: "Brick (historic)", MassingToggle: false, Variants: ["red", "brown", "dark"] },
     { Id: "glass", Name: "Glass (contemporary)", MassingToggle: true },
+    { Id: "haussmann", Name: "Haussmann (Paris)", MassingToggle: false, PartyWalls: true },
+    { Id: "altbau", Name: "Altbau (German)", MassingToggle: false, PartyWalls: true },
+    { Id: "georgian", Name: "Georgian (London)", MassingToggle: false, PartyWalls: true },
   ]);
   mockSet(G, "ServiceTypes", [
     { Id: "police", Template: "PoliceStation02", Available: true, Category: "Police" },

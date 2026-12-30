@@ -8,7 +8,9 @@ using Architecte.Core.Config;
 using Architecte.Core.Export;
 using Architecte.Core.Generation;
 using Architecte.Core.Geometry;
+using Architecte.Core.Layout;
 using Architecte.Core.Math;
+using Architecte.Core.Styles;
 using Architecte.Core.Textures;
 using Architecte.Preview;
 
@@ -369,6 +371,60 @@ if (args.Length >= 2 && args[0] == "--styles")
             r.DrawGround(-30, -30, totalW + 30, dp * 8f + 30, ThumbnailRenderer.GroundColour);
             foreach (var (m, a, x) in meshes) r.Draw(m, a, new Vec3(x, 0, 0));
             PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"compare_{tag}_L{lvl}.png"));
+        }
+    }
+    // Corner lots ("decorate sides"): a corner building (left side decorated, full lot) with a plain row neighbour on
+    // its right, seen from the front-left corner of the crossing; L3 and L5. corner_haussmann_row: a street row of
+    // Haussmann blocks ending (on the left) in a decorated corner building.
+    BuildingConfig RowCfg(string style, ZoneKind z, Density d, int w, int dp, ulong seed, string? sides)
+    {
+        var c = new BuildingConfig { Id = "corner", StyleId = style, Zone = z, Density = d, Width = w, Depth = dp, Seed = seed, LayoutMode = LayoutMode.Manual };
+        c.Cells = Enumerable.Repeat(CellFunction.Building, w * dp).ToArray();
+        if (sides != null) c.StyleOptions[StyleBase.SidesOptionKey] = sides;
+        return c;
+    }
+    foreach (var look in new[] { "haussmann", "altbau", "georgian" })
+    {
+        if (!Want("corner_" + look)) continue;
+        foreach (var lvl in new[] { 3, 5 })
+        {
+            var corner = gen.Generate(RowCfg(look, ZoneKind.MixedUse, Density.Medium, 3, 4, 42, StyleBase.SidesLeft), gopts);
+            var next = gen.Generate(RowCfg(look, ZoneKind.Residential, Density.Medium, 2, 4, 9, null), gopts);
+            var a = TexS(corner.TextureThemeId).Albedo;
+            var r = new SoftwareRenderer(1600, 1100, 2);
+            var h = corner.ForLevel(lvl).HeightMeters;
+            var ctr = new Vec3(14f, h * 0.45f, 12f);
+            r.LookAt(ctr + new Vec3(-1f, 0.45f, -1f).Normalized * (h * 1.2f + 40f), ctr, 40f);
+            r.DrawGround(-40, -40, 70, 70, ThumbnailRenderer.GroundColour);
+            r.Draw(corner.ForLevel(lvl).Lod0!, a, Vec3.Zero);
+            r.Draw(next.ForLevel(lvl).Lod0!, a, new Vec3(24f, 0, 0));
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"corner_{look}_L{lvl}.png"));
+        }
+    }
+    if (Want("corner_haussmann_row"))
+    {
+        var row = new (ZoneKind z, Density d, int w, int dp, ulong seed, int level, string? sides)[]
+        {
+            (ZoneKind.MixedUse, Density.High, 4, 4, 42, 5, StyleBase.SidesLeft), (ZoneKind.Residential, Density.High, 2, 4, 9, 5, null),
+            (ZoneKind.MixedUse, Density.Medium, 3, 4, 77, 3, null), (ZoneKind.Commercial, Density.High, 3, 4, 13, 5, null),
+            (ZoneKind.Residential, Density.Medium, 2, 4, 5, 3, null), (ZoneKind.Residential, Density.High, 3, 4, 31, 5, null),
+        };
+        var meshes = new List<(MeshData m, TextureImage a, float x)>();
+        var x0 = 0f;
+        foreach (var (z, d, w, dp, seed, level, sides) in row)
+        {
+            var b = gen.Generate(RowCfg("haussmann", z, d, w, dp, seed, sides), gopts);
+            meshes.Add((b.ForLevel(level).Lod0!, TexS(b.TextureThemeId).Albedo, x0));
+            x0 += w * 8f;
+        }
+        foreach (var (tag, eyeDir, dist) in new[] { ("corner_haussmann_row", new Vec3(-1.1f, 0.6f, -1f), 0.6f), ("corner_haussmann_row_low", new Vec3(-1.4f, 0.2f, -1f), 0.55f) })
+        {
+            var r = new SoftwareRenderer(1800, 1000, 2);
+            var ctr = new Vec3(x0 * 0.33f, 10f, 14f);
+            r.LookAt(ctr + eyeDir.Normalized * (x0 * dist + 20f), ctr, 40f);
+            r.DrawGround(-40, -30, x0 + 20, 60, ThumbnailRenderer.GroundColour);
+            foreach (var (m, a, x) in meshes) r.Draw(m, a, new Vec3(x, 0, 0));
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"{tag}.png"));
         }
     }
     // Street rows.
