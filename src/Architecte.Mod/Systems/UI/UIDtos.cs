@@ -38,6 +38,13 @@ namespace Architecte.Mod.Systems.UI
         /// <summary>Growables: floors at L1 / L5 (core BuildingConfig.MinFloors/MaxFloors); 0 / 0 = automatic.</summary>
         public int MinFloors { get; set; }
         public int MaxFloors { get; set; }
+        /// <summary>Colour variety between the design's buildings (core DesignColors): "off", "subtle", "varied";
+        /// "?" = not sent (keep).</summary>
+        public string ColorVariety { get; set; } = "?";
+        /// <summary>The design's own wall / trim / roof colour "#rrggbb", "" = the style's colour, "?" = not sent (keep).</summary>
+        public string WallColor { get; set; } = "?";
+        public string TrimColor { get; set; } = "?";
+        public string RoofColor { get; set; } = "?";
     }
 
     /// <summary>One line of a service design's stats (Key = localization suffix "Service.Stat.{Key}").</summary>

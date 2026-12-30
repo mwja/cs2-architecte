@@ -50,6 +50,12 @@ namespace Architecte.Mod.Assets
             {
                 Directory.CreateDirectory(Dir);
                 var albedo = Albedo(gen.TextureThemeId);
+                if (ColorMasks.Enabled && HasOwnColours(cfg))
+                {
+                    // the design's own wall / trim / roof colours on the neutral albedo, as the game shows them
+                    var set = ColorSet(gen.TextureThemeId);
+                    albedo = ColorVariation.Apply(set.Albedo, set.Control, Architecte.Core.Styles.DesignColors.ForDesign(cfg, set.DefaultTints));
+                }
                 var levels = new List<int>(gen.Geometries.Keys);
                 PngWriter.WriteFile(ThumbnailRenderer.Render(gen, albedo, levels, 132 * Math.Max(1, levels.Count), 160), Path.Combine(Dir, cfg.Id + ".png"));
                 PngWriter.WriteFile(ThumbnailRenderer.Render(gen, albedo, new[] { levels[levels.Count - 1] }, 128, 128), Path.Combine(Dir, cfg.Id + "_icon.png"));
@@ -75,6 +81,26 @@ namespace Architecte.Mod.Assets
         {
             s_Versions[key] = Version(key) + 1;
             Generation++;
+        }
+
+        private static readonly Dictionary<string, TextureSet> s_ColorSets = new Dictionary<string, TextureSet>(StringComparer.Ordinal);
+
+        private static bool HasOwnColours(BuildingConfig cfg)
+        {
+            for (var ch = 0; ch < 3; ch++) if (Architecte.Core.Styles.DesignColors.Override(cfg, ch).HasValue) return true;
+            return false;
+        }
+
+        /// <summary>Colour-variation form of a theme (neutral albedo + control), only for designs with their own colours.</summary>
+        private static TextureSet ColorSet(string themeId)
+        {
+            if (!s_ColorSets.TryGetValue(themeId, out var s))
+            {
+                s = s_Themes.Generate(themeId, ThemeAssets.TileSize, true);
+                s.LegacyAlbedo = null; s.Normal = null; s.Mask = null; // keep only what the thumbnails need
+                s_ColorSets[themeId] = s;
+            }
+            return s;
         }
 
         // One CPU copy of each theme's albedo (1024² RGBA = 4 MB) for texturing previews.

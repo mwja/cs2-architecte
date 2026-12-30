@@ -12,7 +12,7 @@ import { designs$ } from "bindings";
 import { CellFunction, DesignSummaryDto, ParkingMode, isLargeLot, isService } from "domain";
 import { useT } from "l10n";
 import { PlotToolDto, plotBuild, plotBuildDesign, plotOpenPicker, plotPlaceDesign, plotStopEditing } from "plotTool";
-import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
+import { Collapsible, ColorsPicker, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
 import { LevelsStrip } from "./LevelsStrip";
 import { TextField } from "./TextField";
@@ -109,6 +109,7 @@ export const PlotEditor = ({ s }: { s: PlotToolDto }) => {
             >
               <SeedRow m={m} />
               {!isService(draft) && <GrowthPicker m={m} />}
+              <ColorsPicker m={m} />
               {!isService(draft) && <div className={styles.subTitle}>{t("Section.Levels")}</div>}
               {!isService(draft) && (
                 <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} parkingMode={draft.ParkingMode} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />

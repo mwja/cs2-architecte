@@ -111,6 +111,12 @@ export interface DraftDto {
   /** Growables: floors at L1 / L5 (core BuildingConfig.MinFloors / MaxFloors); 0 / 0 or absent = automatic. */
   MinFloors?: number;
   MaxFloors?: number;
+  /** Colour variety between the design's buildings: "off" (default), "subtle", "varied" (StyleOptions color.variety). */
+  ColorVariety?: string;
+  /** The design's own wall / trim / roof colour "#rrggbb"; "" = the style's colour (StyleOptions color.wall etc.). */
+  WallColor?: string;
+  TrimColor?: string;
+  RoofColor?: string;
 }
 
 export enum BuildingKind {

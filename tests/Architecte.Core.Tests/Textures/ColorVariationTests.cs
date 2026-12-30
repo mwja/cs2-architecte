@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using Architecte.Core.Config;
 using Architecte.Core.Math;
+using Architecte.Core.Styles;
 using Architecte.Core.Textures;
 using Xunit.Abstractions;
 
@@ -232,5 +234,51 @@ namespace Architecte.Core.Tests.Textures
             Assert.False(TintColor.TryParseHex("#12345", out _));
             Assert.False(TintColor.TryParseHex(null, out _));
         }
-    }
+    
+        [Fact]
+        public void DesignColors_DefaultIsTheThemeColoursWithoutVariety()
+        {
+            var cfg = new BuildingConfig();
+            var t = Get("vanilla").DefaultTints!;
+            Assert.Equal(ColorVariety.Off, DesignColors.VarietyOf(cfg));
+            Assert.Same(t, DesignColors.ForDesign(cfg, t));
+            Assert.Single(DesignColors.VariationSets(cfg, "vanilla", t));
+            Assert.Equal((0, 0, 0), DesignColors.Ranges(cfg));
+        }
+
+        [Fact]
+        public void DesignColors_OverridesAndVariety_RoundTripThroughShareJson()
+        {
+            var cfg = new BuildingConfig();
+            DesignColors.SetVariety(cfg, DesignColors.VarietySubtle);
+            DesignColors.SetOverride(cfg, 0, "#336699");
+            DesignColors.SetOverride(cfg, 2, "nope");
+            var back = BuildingConfigSerializer.FromJson(BuildingConfigSerializer.ToJson(cfg));
+            Assert.Equal(ColorVariety.Subtle, DesignColors.VarietyOf(back));
+            var t = Get("vanilla").DefaultTints!;
+            var set = DesignColors.ForDesign(back, t);
+            Assert.Equal("#336699", set.Wall.ToHex());
+            Assert.Equal(t.Trim, set.Trim);
+            Assert.Equal(t.Roof, set.Roof);
+            Assert.Equal(5, DesignColors.VariationSets(back, "vanilla", t).Count);
+            DesignColors.SetVariety(back, DesignColors.VarietyOff);
+            DesignColors.SetOverride(back, 0, null);
+            Assert.False(back.StyleOptions.ContainsKey(DesignColors.VarietyOptionKey));
+            Assert.False(back.StyleOptions.ContainsKey(DesignColors.WallOptionKey));
+        }
+
+        [Fact]
+        public void DesignColors_DebugRgb_IsOneSetWithoutJitter()
+        {
+            var cfg = new BuildingConfig();
+            cfg.StyleOptions[DesignColors.DebugOptionKey] = "rgb";
+            cfg.StyleOptions[DesignColors.VarietyOptionKey] = DesignColors.VarietyVaried;
+            var sets = DesignColors.VariationSets(cfg, "glass", Get("glass").DefaultTints!);
+            Assert.Single(sets);
+            Assert.Equal("#ff0000", sets[0].Wall.ToHex());
+            Assert.Equal("#00ff00", sets[0].Trim.ToHex());
+            Assert.Equal("#0000ff", sets[0].Roof.ToHex());
+            Assert.Equal((0, 0, 0), DesignColors.Ranges(cfg));
+        }
+}
 }

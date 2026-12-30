@@ -282,6 +282,89 @@ if (args.Length >= 2 && args[0] == "--themes")
     Console.WriteLine($"Output: {Path.GetFullPath(dir)}");
     return;
 }
+// Colour variation: Architecte.Preview --recolor <outDir>
+//   per theme: recolor_<theme>.png = [before (painted albedo) | after (neutral x default colours) | |difference| x8 |
+//   red/green/blue channel check] and variety_<theme>.png (the same design with the first 8 "varied" colour sets, as
+//   the game would pick them per building); plus the control mask atlases.
+if (args.Length >= 2 && args[0] == "--recolor")
+{
+    var dir = args[1];
+    Directory.CreateDirectory(dir);
+    var gen = new BuildingGenerator();
+    var gopts = new GenerationOptions { AtlasTileSize = 256 };
+    var themesR = new ProceduralTextureThemes();
+    var designs = new (string theme, BuildingConfig cfg)[]
+    {
+        ("vanilla", new BuildingConfig { Id = "rc", StyleId = "vanilla", Zone = ZoneKind.MixedUse, Density = Density.Medium, Width = 4, Depth = 4, Seed = 42 }),
+        ("metro-podium", new BuildingConfig { Id = "rc", StyleId = "metro-podium", Zone = ZoneKind.Office, Density = Density.High, Width = 4, Depth = 4, Seed = 42 }),
+        ("metro-terrace", new BuildingConfig { Id = "rc", StyleId = "metro-terrace", Zone = ZoneKind.Residential, Density = Density.Medium, Width = 4, Depth = 4, Seed = 17 }),
+        ("brick", WithTone(new BuildingConfig { Id = "rc", StyleId = "brick", Zone = ZoneKind.MixedUse, Density = Density.Medium, Width = 3, Depth = 4, Seed = 42 }, "red")),
+        ("brick-brown", WithTone(new BuildingConfig { Id = "rc", StyleId = "brick", Zone = ZoneKind.Commercial, Density = Density.Low, Width = 3, Depth = 3, Seed = 9 }, "brown")),
+        ("brick-dark", WithTone(new BuildingConfig { Id = "rc", StyleId = "brick", Zone = ZoneKind.MixedUse, Density = Density.Medium, Width = 4, Depth = 4, Seed = 77 }, "dark")),
+        ("glass", new BuildingConfig { Id = "rc", StyleId = "glass", Zone = ZoneKind.Residential, Density = Density.High, Width = 4, Depth = 4, Seed = 17 }),
+    };
+    foreach (var (theme, cfg) in designs)
+    {
+        var b = gen.Generate(cfg, gopts);
+        if (b.TextureThemeId != theme) throw new InvalidOperationException($"{theme}: design drew {b.TextureThemeId}");
+        var set = themesR.Generate(theme, 256, true);
+        PngWriter.WriteFile(set.Control!, Path.Combine(dir, $"control_{theme}.png"));
+        var mesh = b.ForLevel(3).Lod0!;
+        var after = ColorVariation.Apply(set.Albedo, set.Control!, set.DefaultTints!);
+        var rgb = ColorVariation.Apply(set.Albedo, set.Control!, Architecte.Core.Styles.DesignColors.DebugRgb);
+        var shots = new List<TextureImage> { Shot(mesh, set.LegacyAlbedo!), Shot(mesh, after) };
+        shots.Add(Diff(shots[0], shots[1], 8));
+        shots.Add(Shot(mesh, rgb));
+        PngWriter.WriteFile(Grid(shots, 4), Path.Combine(dir, $"recolor_{theme}.png"));
+        var sets = ColorVariation.VariationSets(set.DefaultTints!, ColorVariety.Varied, theme);
+        var variety = sets.Take(8).Select(t => Shot(mesh, ColorVariation.Apply(set.Albedo, set.Control!, t), 560, 420)).ToList();
+        PngWriter.WriteFile(Grid(variety, 4), Path.Combine(dir, $"variety_{theme}.png"));
+        long maxD = 0, sum = 0; var a0 = shots[0].Pixels; var a1 = shots[1].Pixels;
+        for (int i = 0; i < a0.Length; i += 4) { int d = System.Math.Max(System.Math.Abs(a0[i] - a1[i]), System.Math.Max(System.Math.Abs(a0[i + 1] - a1[i + 1]), System.Math.Abs(a0[i + 2] - a1[i + 2]))); sum += d; maxD = System.Math.Max(maxD, d); }
+        Console.WriteLine($"{theme,-14} default {set.DefaultTints}  render before/after: mean |d| {(double)sum / (a0.Length / 4):0.000}, max {maxD}; {sets.Count} varied sets");
+    }
+    Console.WriteLine($"Output: {Path.GetFullPath(dir)}");
+    return;
+
+    static BuildingConfig WithTone(BuildingConfig c, string tone) { c.StyleOptions[Architecte.Core.Styles.BrickStyle.ToneOptionKey] = tone; return c; }
+
+    static TextureImage Shot(MeshData m, TextureImage albedo, int w = 700, int h = 520)
+    {
+        var (a0, a1) = m.Bounds();
+        var ctr = (a0 + a1) * 0.5f;
+        var size = System.Math.Max(a1.X - a0.X, System.Math.Max(a1.Z - a0.Z, a1.Y));
+        var r = new SoftwareRenderer(w, h, 2);
+        r.LookAt(ctr + new Vec3(-0.7f, 0.55f, -1.0f).Normalized * (size * 1.3f + 10f), ctr, 40f);
+        r.DrawGround(a0.X - 15, a0.Z - 15, a1.X + 15, a1.Z + 15, ThumbnailRenderer.GroundColour);
+        r.Draw(m, albedo, Vec3.Zero);
+        return r.Resolve();
+    }
+
+    static TextureImage Diff(TextureImage a, TextureImage b, int gain)
+    {
+        var o = new TextureImage(a.Width, a.Height);
+        for (int i = 0; i < a.Pixels.Length; i += 4)
+        {
+            for (int c = 0; c < 3; c++) o.Pixels[i + c] = (byte)System.Math.Min(255, System.Math.Abs(a.Pixels[i + c] - b.Pixels[i + c]) * gain);
+            o.Pixels[i + 3] = 255;
+        }
+        return o;
+    }
+
+    static TextureImage Grid(List<TextureImage> imgs, int cols)
+    {
+        int w = imgs[0].Width, h = imgs[0].Height, rows = (imgs.Count + cols - 1) / cols, gap = 6;
+        var o = new TextureImage(cols * w + (cols - 1) * gap, rows * h + (rows - 1) * gap);
+        o.Fill(new Rgba32(255, 255, 255, 255));
+        for (int k = 0; k < imgs.Count; k++)
+        {
+            int ox = (k % cols) * (w + gap), oy = (k / cols) * (h + gap);
+            for (int y = 0; y < h; y++)
+                Buffer.BlockCopy(imgs[k].Pixels, y * w * 4, o.Pixels, ((oy + y) * o.Width + ox) * 4, w * 4);
+        }
+        return o;
+    }
+}
 var outDir = "preview-out";
 var writeObj = false;
 var closeup = false;

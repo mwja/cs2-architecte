@@ -598,6 +598,10 @@ namespace Architecte.Mod.Systems.UI
                 ServiceType = Architecte.Core.Generation.BuildingProfile.ServiceTypeOf(c)?.Id ?? "",
                 MinFloors = c.MinFloors,
                 MaxFloors = c.MaxFloors,
+                ColorVariety = Architecte.Core.Styles.DesignColors.VarietyId(Architecte.Core.Styles.DesignColors.VarietyOf(c)),
+                WallColor = Architecte.Core.Styles.DesignColors.Override(c, 0)?.ToHex() ?? "",
+                TrimColor = Architecte.Core.Styles.DesignColors.Override(c, 1)?.ToHex() ?? "",
+                RoofColor = Architecte.Core.Styles.DesignColors.Override(c, 2)?.ToHex() ?? "",
             };
         }
 
@@ -617,6 +621,10 @@ namespace Architecte.Mod.Systems.UI
             }
 
             ApplyVariant(c, dto.Variant);
+            if (dto.ColorVariety != null && dto.ColorVariety != "?") Architecte.Core.Styles.DesignColors.SetVariety(c, dto.ColorVariety);
+            var picked = new[] { dto.WallColor, dto.TrimColor, dto.RoofColor };
+            for (var ch = 0; ch < picked.Length; ch++)
+                if (picked[ch] != null && picked[ch] != "?") Architecte.Core.Styles.DesignColors.SetOverride(c, ch, picked[ch]);
             if (dto.Stepped) c.StyleOptions.Remove(Architecte.Core.Styles.StyleBase.MassingOptionKey);
             else c.StyleOptions[Architecte.Core.Styles.StyleBase.MassingOptionKey] = Architecte.Core.Styles.StyleBase.MassingVertical;
             Architecte.Core.Placement.GrowthPolicy.Set(c, dto.GrowNaturally);

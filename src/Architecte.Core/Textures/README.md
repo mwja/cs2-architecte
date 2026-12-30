@@ -65,6 +65,16 @@ All images are RGBA8, **top row first** (PNG order; Unity's row 0 is the bottom,
     detail mask, so the game integration may move this into an emissive map.)
   * A = smoothness (HDRP smoothness = 1 − roughness).
 
+* **Control** (colour variation, only with `Generate(theme, size, colorVariation: true)`, `ColorVariation.cs`):
+  RGB = weight of the game's colour channel 0 (walls: `Wall`/`Ground` when the ground floor is the same material,
+  brick but not its mortar), 1 (trim and window frames: cornices, slab edges, sills, lintels, frames, mullions) and
+  2 (roofs); 0 = untinted (glass, paving, asphalt, grass, mechanical, shopfront paint, sign plates, awnings, mortar,
+  railings). A = 255. Half the atlas resolution (512² at 256 px tiles, RGBA32 uncompressed with mips, ~1.3 MB VRAM
+  per theme). With it, **Albedo becomes neutral**: old albedo ÷ (default colours mixed by the mask as the GPU samples
+  it), in linear space, so `DefaultTints` on the neutral albedo reproduce the old albedo (mean error < 0.1/255; tested
+  in `ColorVariationTests`). `LegacyAlbedo` keeps the painted one. The colour pipeline uses `Math.Pow` (sRGB ↔ linear),
+  so it is deterministic per runtime, not bit-identical across runtimes like the painted maps.
+
 Glass is drawn as a perfectly flat, recessed plane, so its normals are exactly flat. Blinds and curtains
 only tint the colour. Per-pane tint and brightness vary everywhere. Blinds and curtains appear only in
 `FarFacade`, which has 16 distinct windows. Near-detail window tiles repeat on every bay, so a blind

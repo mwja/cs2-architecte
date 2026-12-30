@@ -7,7 +7,7 @@ import { CellFunction, MAX_DEPTH, MAX_WIDTH, MIN_DEPTH, MIN_WIDTH, ParkingMode, 
 import { useT } from "l10n";
 import { NewBuildingStart, PlaceExistingTab, PlotEditor, PlotPlaceTab } from "./PlotEditor";
 import { plotTool$ } from "plotTool";
-import { Collapsible, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
+import { Collapsible, ColorsPicker, GrowthPicker, ParkingPicker, PreviewCard, SeedRow, WarningsList, ZonePickers, useEditorModel } from "./EditorParts";
 import { GridPainter } from "./GridPainter";
 import { LevelsStrip } from "./LevelsStrip";
 import { LibraryList } from "./LibraryList";
@@ -224,6 +224,7 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
         <Collapsible title={t("Build.MoreOptions")} tourKey="more">
           <SeedRow m={m} />
           {!isService(draft) && <GrowthPicker m={m} />}
+          <ColorsPicker m={m} />
           {!isService(draft) && (
 <Section title={t("Section.Levels")}>
             <LevelsStrip levels={preview?.Levels ?? []} surface={preview?.ParkingSpots ?? 0} parkingMode={draft.ParkingMode} geometryLevels={draft.GeometryLevels} onToggleGeometry={toggleGeometry} />

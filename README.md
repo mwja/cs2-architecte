@@ -14,6 +14,9 @@ building cell by cell, and Architecte generates a zoned building that grows from
    zone, density, style, massing, minimum/maximum floors and parking. Styles: **Vanilla**, **Metro podium**,
    **Metro terrace**, **Brick (historic)** (old main-street brick with shopfronts; colour: red, brown, dark or
    auto) and **Glass (contemporary)** (glass and concrete, podium towers).
+   Under **More options**, **Colours** sets the design's own wall, trim and roof colours and the **colour variety**
+   between its copies (off, subtle, varied). Single buildings can be recoloured with the game's colour panel or the
+   Recolor mod.
 4. Press **Build**. The building replaces the plot, starts as a construction site and levels up like any
    growable, with its own shape at each level. It is never abandoned or condemned.
 

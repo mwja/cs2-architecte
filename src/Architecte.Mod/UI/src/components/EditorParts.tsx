@@ -144,6 +144,46 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
   );
 };
 
+/** Preset colours per channel ("" = the style's own colour). Simple Select lists: the game tints the building's
+ * neutral texture with the chosen colour (Assets/ColorMasks), so these read as paint / brick / roofing colours. */
+const COLOR_PRESETS: Record<"WallColor" | "TrimColor" | "RoofColor", string[]> = {
+  WallColor: ["", "#e8dcc0", "#efede6", "#e9d9a0", "#cfcfca", "#d9c29a", "#e0b8a0", "#c5cfb2", "#c4d0d8", "#a35944", "#99714e", "#5d3b35", "#c4c2bc"],
+  TrimColor: ["", "#f4f1ea", "#f0e4c8", "#d9cdb2", "#9a9c9e", "#303234", "#2f4a3a", "#6a5038"],
+  RoofColor: ["", "#b4b3af", "#8f8b85", "#5e5e62", "#3a3a3c", "#9a5040", "#6f9a88"],
+};
+
+/** Colours: per-building variety (off / subtle / varied) and the design's own wall, trim and roof colours. */
+export const ColorsPicker = ({ m }: { m: EditorModel }) => {
+  const { t, draft, set } = m;
+  if (!draft) return null;
+  const channel = (key: "WallColor" | "TrimColor" | "RoofColor") => {
+    const value = (draft[key] ?? "").toLowerCase();
+    const presets = COLOR_PRESETS[key].includes(value) ? COLOR_PRESETS[key] : [...COLOR_PRESETS[key], value];
+    return (
+      <Select<string>
+        label={t(`Colors.${key}`)}
+        value={value}
+        options={presets.map((c) => ({ value: c, label: c === "" ? t("Colors.Style") : hasEnglish(`Colors.${c}`) ? t(`Colors.${c}`) : c }))}
+        onChange={(v) => set({ [key]: v } as Partial<typeof draft>)}
+      />
+    );
+  };
+  return (
+    <>
+      <Select<string>
+        label={t("Colors.Variety")}
+        value={draft.ColorVariety ?? "off"}
+        options={["off", "subtle", "varied"].map((v) => ({ value: v, label: t(`Colors.Variety.${v}`) }))}
+        onChange={(v) => set({ ColorVariety: v })}
+      />
+      {channel("WallColor")}
+      {channel("TrimColor")}
+      {channel("RoofColor")}
+      <div className={styles.hint}>{t("Colors.Hint")}</div>
+    </>
+  );
+};
+
 export const GrowthPicker = ({ m }: { m: EditorModel }) => {
   const { t, draft, set } = m;
   if (!draft) return null;
