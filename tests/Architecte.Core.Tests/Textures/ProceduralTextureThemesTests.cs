@@ -10,7 +10,7 @@ namespace Architecte.Core.Tests.Textures
     public class ProceduralTextureThemesTests
     {
         private const int Small = 64;
-        private static readonly string[] Themes = { "vanilla", "metro-podium", "metro-terrace", "brick", "brick-brown", "brick-dark", "glass" };
+        private static readonly string[] Themes = { "vanilla", "metro-podium", "metro-terrace", "brick", "brick-brown", "brick-dark", "glass", "haussmann", "altbau", "swiss" };
 
         // Generation is pure, so share results between tests.
         private static readonly Dictionary<(string, int), TextureSet> Cache = new Dictionary<(string, int), TextureSet>();
@@ -180,13 +180,25 @@ namespace Architecte.Core.Tests.Textures
             var s = Get(theme, 128);
             var layout = (StandardAtlasLayout)s.Atlas;
             int pad = StandardAtlasLayout.PaddingPixels, ts = layout.TileSize;
+            // Themes with continuous (whole-bay) balconies: the alternate tile's slab and railing run across its edges
+            // (it is laid out in whole storeys of its own, FacadePattern.AltAll); the wall must still match above and below.
+            var palette = ProceduralTextureThemes.PaletteFor(theme);
+            var continuous = palette.BalconyFullBay;
+            var th = layout.TileWorldSize(SurfaceKind.WallWindowedAlt).Y;
+            bool InBalconyBand(int y)
+            {
+                if (!continuous) return false;
+                var m = (1f - (y - pad + 0.5f) / (ts - 2 * pad)) * th; // metres up the tile (rows are top-first)
+                return m > palette.Alt.Sill - 0.4f && m < palette.Alt.Sill + 1.1f;
+            }
             foreach (var other in new[] { SurfaceKind.WallWindowed, SurfaceKind.WallWindowedAlt })
             {
                 var (ax, ay, _) = layout.TilePixels(SurfaceKind.WallPlain);
                 var (bx, by, _) = layout.TilePixels(other);
                 foreach (int col in new[] { pad, ts - pad - 1 })
                     for (int y = pad; y < ts - pad; y++)
-                        Assert.Equal(s.Albedo.Get(ax + col, ay + y), s.Albedo.Get(bx + col, by + y));
+                        if (other != SurfaceKind.WallWindowedAlt || !InBalconyBand(y))
+                            Assert.Equal(s.Albedo.Get(ax + col, ay + y), s.Albedo.Get(bx + col, by + y));
             }
         }
 

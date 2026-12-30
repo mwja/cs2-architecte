@@ -15,7 +15,7 @@ namespace Architecte.Core.Tests.Textures
         private readonly ITestOutputHelper _out;
         public ColorVariationTests(ITestOutputHelper o) { _out = o; }
 
-        private static readonly string[] Themes = { "vanilla", "metro-podium", "metro-terrace", "brick", "brick-brown", "brick-dark", "glass" };
+        private static readonly string[] Themes = { "vanilla", "metro-podium", "metro-terrace", "brick", "brick-brown", "brick-dark", "glass", "haussmann", "altbau", "swiss" };
         public static IEnumerable<object[]> ThemeData() => Themes.Select(t => new object[] { t });
 
         private static readonly Dictionary<(string, int), TextureSet> Cache = new Dictionary<(string, int), TextureSet>();

@@ -162,5 +162,10 @@ namespace Architecte.Core.Styles
         public const string Hip = "hip";          // pitched on all four sides
         public const string Terrace = "terrace";  // paved roof terrace with railing
         public const string None = "none";        // nothing: covered by a volume above (exposed parts still get a flat roof)
+        /// <summary>One pitched roof over all touching volumes of equal eaves height (union of their footprints, hips on
+        /// every free end; MesherOptions.Pitched gives pitch, cap, overhang: a steep pitch with a low cap is a mansard).</summary>
+        public const string HipUnion = "hip-u";
+        /// <summary>Same as <see cref="HipUnion"/> with gable walls on free wing ends.</summary>
+        public const string GableUnion = "gable-u";
     }
 }

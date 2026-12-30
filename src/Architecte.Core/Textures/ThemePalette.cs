@@ -1,7 +1,7 @@
 namespace Architecte.Core.Textures
 {
     // New values go at the END of each enum (existing themes must paint exactly as before).
-    internal enum WallMaterial { Plaster, Brick, StonePanels, BoardConcrete, SmoothConcrete }
+    internal enum WallMaterial { Plaster, Brick, StonePanels, BoardConcrete, SmoothConcrete, Ashlar, Rusticated, Clapboard }
     internal enum AltWindowKind { JulietBalcony, RibbonSpandrel, PlanterTerrace, ArchedTall }
     internal enum TrimKind { Cornice, SlabEdge, RibbedCap, BrickCorbel }
     internal enum RoofKind { Gravel, Membrane }
@@ -96,6 +96,25 @@ namespace Architecte.Core.Textures
         /// <summary>Membrane roof sheets start half a sheet in, so no sheet edge lies on the tile edge.</summary>
         public bool MembraneMidSheetEdge;
 
+        // Options added with the styles study (Haussmann, Altbau, Swiss); defaults keep every older theme unchanged.
+        /// <summary>Wooden louvred shutters (Fensterläden) folded open beside the main windows.</summary>
+        public bool Shutters;
+        public Col ShutterColor;
+        /// <summary>Main windows are French windows with a wrought-iron guard rail across their lower part.</summary>
+        public bool MainRailing;
+        /// <summary>Railings painted as ornate wrought iron (balusters with scroll rings) instead of plain balusters.</summary>
+        public bool IronRailing;
+        /// <summary>Juliet balconies span the whole bay, so neighbouring bays join into one continuous balcony.</summary>
+        public bool BalconyFullBay;
+        /// <summary>Moulded stucco / stone surround (Faschen, chambranle) around the windows, in the Lintel colour.</summary>
+        public bool WindowSurround;
+        /// <summary>A small cornice (window hood) over each main window head, in the Lintel colour.</summary>
+        public bool WindowHood;
+        /// <summary>Surrounds and hoods are carved from the wall material (stone fronts): wall colour channel, not trim.</summary>
+        public bool SurroundInWall;
+        /// <summary>Pitched roofs in zinc / standing-seam metal instead of tiles (PitchedTile = the metal colour).</summary>
+        public bool StandingSeam;
+
         /// <summary>Brick tones of the historic brick theme (one atlas each, loaded only when a design uses it). A tone
         /// changes only the wall field (Wall / Ground / Mortar) and the shopfront paint (Fascia / Pilaster / Canopy),
         /// so it maps onto colourways of one wall field if the game's colour variation is used later.</summary>
@@ -183,6 +202,89 @@ namespace Architecte.Core.Textures
             GlassBalustrade = true, BalustradeGlass = Col.Hex(0x9DB4BF), BalconyDepth = 1.1f,
             CurtainSlab = true, SlabLines = true, MembraneMidSheetEdge = true,
         };
+
+        /// <summary>Parisian Haussmann block: cream limestone ashlar over a rusticated stone base, tall French windows
+        /// with wrought-iron guard rails, continuous wrought-iron balconies (the alternate tile), window hoods, a stone
+        /// cornice and a zinc mansard roof.</summary>
+        public static ThemePalette Haussmann() => new ThemePalette
+        {
+            Id = "haussmann",
+            UpperWall = WallMaterial.Ashlar, Wall = Col.Hex(0xDCCFB4), WallVariation = 0.04f,
+            GroundWall = WallMaterial.Rusticated, Ground = Col.Hex(0xD4C6AA), Mortar = Col.Hex(0xB9AC92),
+            Dirt = 0.9f,
+            Main = new WindowSpec { Width = 1.25f, Height = 2.35f, Sill = 0.3f, Columns = 2, TransomFromTop = 0.55f, FrameWidth = 0.07f, BarWidth = 0.05f, Reveal = 0.16f },
+            Alt = new WindowSpec { Width = 1.25f, Height = 2.4f, Sill = 0.25f, Columns = 2, TransomFromTop = 0.55f, FrameWidth = 0.07f, BarWidth = 0.05f, Reveal = 0.16f },
+            AltKind = AltWindowKind.JulietBalcony,
+            Frame = Col.Hex(0xE6E2D8), FrameMetallic = 0f, FrameSmoothness = 0.4f,
+            Sills = false, Lintels = false, Sill = Col.Hex(0xD6C9AE), Lintel = Col.Hex(0xE3D8C0),
+            GlassDark = Col.Hex(0x272F35), GlassSky = Col.Hex(0x7A8B95),
+            BlindA = Col.Hex(0xEAE2D0), BlindB = Col.Hex(0xBDB3A0), BlindChance = 0.55f,
+            Railing = Col.Hex(0x1E2022), Accent = Col.Hex(0x6E4E36), Planting = Col.Hex(0x50703A),
+            Fascia = Col.Hex(0x23303A), SignBand = Col.Hex(0xD9CDB2), Riser = Col.Hex(0x4A443C), Canopy = Col.Hex(0x7A2A2E),
+            ShopGlassDark = Col.Hex(0x272E33), ShopGlassSky = Col.Hex(0x828F95),
+            CurtainDark = Col.Hex(0x283238), CurtainSky = Col.Hex(0x7A8B93), Mullion = Col.Hex(0x2E3230), Spandrel = Col.Hex(0x4A443C),
+            Trim = TrimKind.Cornice, TrimColor = Col.Hex(0xE4DAC6),
+            Roof = RoofKind.Membrane, RoofColor = Col.Hex(0x7E868C),
+            PitchedTile = Col.Hex(0x8A9399), TileCurve = 0f,
+            PaverW = 0.6f, PaverH = 0.3f, Paving = Col.Hex(0xB2ABA0), PavingJoint = Col.Hex(0x857F75),
+            Asphalt = Col.Hex(0x4A4A4C), ParkingLine = Col.Hex(0xD2CEC2),
+            GrassA = Col.Hex(0x6B8746), GrassB = Col.Hex(0x58733A), GrassDry = Col.Hex(0x9A9458), Shrubs = false,
+            Mechanical = Col.Hex(0x9EA3A6), MechMetallic = 0.6f,
+            Shop = ShopfrontKind.Historic, Pilaster = Col.Hex(0x23303A), StripedCanopy = false, CanopyStripe = Col.Hex(0xE2DCC8),
+            MembraneMidSheetEdge = true, BalconyDepth = 0.75f,
+            MainRailing = true, IronRailing = true, BalconyFullBay = true, WindowSurround = true, WindowHood = true, StandingSeam = true,
+        };
+
+        /// <summary>German Gründerzeit Altbau: smooth pastel render over a rusticated plaster base, tall two-light windows with
+        /// a transom, stucco surrounds and hoods, a few iron balconies, a moulded cornice and a red tiled roof.</summary>
+        public static ThemePalette Altbau() => new ThemePalette
+        {
+            Id = "altbau",
+            UpperWall = WallMaterial.Plaster, Wall = Col.Hex(0xE3CFA4), WallVariation = 0.04f,
+            GroundWall = WallMaterial.Rusticated, Ground = Col.Hex(0xC9B796), Mortar = Col.Hex(0xA89878),
+            Dirt = 0.85f,
+            Main = new WindowSpec { Width = 1.2f, Height = 1.95f, Sill = 0.8f, Columns = 2, TransomFromTop = 0.5f, FrameWidth = 0.07f, BarWidth = 0.055f, Reveal = 0.15f },
+            Alt = new WindowSpec { Width = 1.25f, Height = 2.4f, Sill = 0.25f, Columns = 2, TransomFromTop = 0.55f, FrameWidth = 0.07f, BarWidth = 0.055f, Reveal = 0.15f },
+            AltKind = AltWindowKind.JulietBalcony,
+            Frame = Col.Hex(0xF0EEE8), FrameMetallic = 0f, FrameSmoothness = 0.4f,
+            Sills = true, Lintels = false, Sill = Col.Hex(0xEDE6D6), Lintel = Col.Hex(0xF1EBDD),
+            GlassDark = Col.Hex(0x293137), GlassSky = Col.Hex(0x7D8E97),
+            BlindA = Col.Hex(0xE6DECB), BlindB = Col.Hex(0xB2A992), BlindChance = 0.5f,
+            Railing = Col.Hex(0x26282A), Accent = Col.Hex(0x6E4E36), Planting = Col.Hex(0x50703A),
+            Fascia = Col.Hex(0x2D3B33), SignBand = Col.Hex(0xE6DCC2), Riser = Col.Hex(0x4D463E), Canopy = Col.Hex(0x3E4A44),
+            ShopGlassDark = Col.Hex(0x293034), ShopGlassSky = Col.Hex(0x839096),
+            CurtainDark = Col.Hex(0x283238), CurtainSky = Col.Hex(0x7A8B93), Mullion = Col.Hex(0x2E3230), Spandrel = Col.Hex(0x4D463E),
+            Trim = TrimKind.Cornice, TrimColor = Col.Hex(0xF0EADC),
+            Roof = RoofKind.Membrane, RoofColor = Col.Hex(0x7A6A62),
+            PitchedTile = Col.Hex(0x9A4A36), TileCurve = 1f,
+            PaverW = 0.25f, PaverH = 0.25f, Paving = Col.Hex(0xA8A39A), PavingJoint = Col.Hex(0x7E7970),
+            Asphalt = Col.Hex(0x4A4A4C), ParkingLine = Col.Hex(0xD2CEC2),
+            GrassA = Col.Hex(0x6B8746), GrassB = Col.Hex(0x58733A), GrassDry = Col.Hex(0x9A9458), Shrubs = false,
+            Mechanical = Col.Hex(0x9EA3A6), MechMetallic = 0.6f,
+            Shop = ShopfrontKind.Historic, Pilaster = Col.Hex(0x2D3B33), StripedCanopy = false, CanopyStripe = Col.Hex(0xE2DCC8),
+            MembraneMidSheetEdge = true, BalconyDepth = 0.9f,
+            IronRailing = true, WindowSurround = true, WindowHood = true,
+        };
+
+        /// <summary>Swiss Mehrfamilienhaus: off-white render on a grey plinth, two-light windows with grey sills, green
+        /// louvred shutters, French windows with slim balconies, clay pan tiles.</summary>
+        public static ThemePalette Swiss()
+        {
+            var p = Vanilla();
+            p.Id = "swiss";
+            p.UpperWall = WallMaterial.Plaster; p.Wall = Col.Hex(0xEAE4D3); p.WallVariation = 0.03f;
+            p.GroundWall = WallMaterial.Plaster; p.Ground = Col.Hex(0xB9B4AA); p.Dirt = 0.6f;
+            p.Main = new WindowSpec { Width = 1.25f, Height = 1.45f, Sill = 0.95f, Columns = 2, TransomFromTop = 0f, FrameWidth = 0.07f, BarWidth = 0.05f, Reveal = 0.14f };
+            p.Alt = new WindowSpec { Width = 1.6f, Height = 2.25f, Sill = 0.15f, Columns = 2, TransomFromTop = 0f, FrameWidth = 0.07f, BarWidth = 0.05f, Reveal = 0.14f };
+            p.Frame = Col.Hex(0xF2F0EA); p.Lintels = false; p.Sill = Col.Hex(0x8E9295);
+            p.BlindA = Col.Hex(0xA7ABAD); p.BlindB = Col.Hex(0x84898C); p.BlindChance = 0.8f;
+            p.Railing = Col.Hex(0x4A4F52);
+            p.TrimColor = Col.Hex(0xF0ECE2);
+            p.RoofColor = Col.Hex(0x9C8F84);
+            p.PitchedTile = Col.Hex(0x9C4D36); p.TileCurve = 1f;
+            p.Shutters = true; p.ShutterColor = Col.Hex(0x6B7F5E);
+            return p;
+        }
 
         public static ThemePalette Vanilla() => new ThemePalette
         {

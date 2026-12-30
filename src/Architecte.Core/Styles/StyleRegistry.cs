@@ -12,7 +12,7 @@ namespace Architecte.Core.Styles
 
         public const string DefaultStyleId = VanillaStyle.StyleId;
 
-        /// <summary>Registry with the built-in styles: vanilla (default), metro-podium, metro-terrace, brick, glass.</summary>
+        /// <summary>Registry with the built-in styles: vanilla (default), metro-podium, metro-terrace, brick, glass, haussmann, altbau, swiss (the last three: styles study).</summary>
         public static StyleRegistry CreateDefault()
         {
             var r = new StyleRegistry();
@@ -21,6 +21,9 @@ namespace Architecte.Core.Styles
             r.Register(new MetroTerraceStyle());
             r.Register(new BrickStyle());
             r.Register(new GlassStyle());
+            r.Register(new HaussmannStyle());
+            r.Register(new AltbauStyle());
+            r.Register(new SwissStyle());
             return r;
         }
 
