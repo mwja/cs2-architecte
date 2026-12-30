@@ -147,6 +147,7 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             var ui = World.GetOrCreateSystemManaged<ArchitecteUISystem>();
             if (m_ShowStage > StoryStart + 1) StoryCamera();
+            if (m_ShowStage >= GuideStart) { TickGuide(ui); return; }
             switch (m_ShowStage)
             {
                 case StoryStart: // the design
@@ -243,6 +244,13 @@ namespace Architecte.Mod.Systems.AutoTest
                         cur.Cells = m_StorySrc.Cells == null ? null : (CellFunction[])m_StorySrc.Cells.Clone();
                         cur.StyleOptions = new System.Collections.Generic.Dictionary<string, string>(m_StorySrc.StyleOptions);
                         if (m_Options.StoryMinFloors > 0 && m_Options.StoryMaxFloors >= m_Options.StoryMinFloors) { cur.MinFloors = m_Options.StoryMinFloors; cur.MaxFloors = m_Options.StoryMaxFloors; }
+                        if (!string.IsNullOrEmpty(m_Options.StoryStyle)) cur.StyleId = m_Options.StoryStyle;
+                        if (!string.IsNullOrEmpty(m_Options.StoryName)) cur.Name = m_Options.StoryName;
+                        foreach (var kv in (m_Options.StoryOptions ?? "").Split(';'))
+                        {
+                            var i = kv.IndexOf('=');
+                            if (i > 0) cur.StyleOptions[kv.Substring(0, i).Trim()] = kv.Substring(i + 1).Trim();
+                        }
                         ui.ApplyUiEditForTest(cur);
                         m_Result.Step("story.editorOpened", PlotUi.AutoOpened == m_StoryPlot && ui.IsPanelOpen, $"auto-opened={PlotUi.AutoOpened == m_StoryPlot}, panel {ui.IsPanelOpen}; draft set to '{cur.Name}' {cur.Zone}/{cur.Density} {cur.StyleId} floors {cur.MinFloors}-{cur.MaxFloors}");
                         return;
@@ -267,7 +275,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (m_ShowCapture == null) { StoryCapture("editor_settings"); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("story.editorSettingsShot");
-                    NextShow(StoryStart + 8);
+                    NextShow(m_Options.StoryGuide ? GuideStart : StoryStart + 8);
                     return;
                 }
                 case StoryStart + 8: // Build
@@ -343,13 +351,14 @@ namespace Architecte.Mod.Systems.AutoTest
                 {
                     DismissUnlockPopups();
                     if (m_ShowFrames == 1) { ProtectedUiOn(m_StoryBuilding); return; }
-                    HoldCamera(m_StoryBuilding);
+                    if (m_Options.StoryGuide) { var ts = World.GetOrCreateSystemManaged<ToolSystem>(); if (ts.selected != m_StoryBuilding) ts.selected = m_StoryBuilding; }
+                    else HoldCamera(m_StoryBuilding);
                     UiMouse(0.17f, 0.93f);
                     if (m_ShowFrames < 240) return;
                     if (m_ShowCapture == null) { StoryCapture("infopanel"); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("story.infoPanelShot");
-                    NextShow(StoryStart + 13);
+                    NextShow(m_Options.StoryGuide ? GuideStart + 10 : StoryStart + 13);
                     return;
                 }
                 case StoryStart + 13: // the Library editor on the saved design (the info panel's Edit design), the building next to it
@@ -366,7 +375,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (m_ShowCapture == null) { StoryCapture("library_editor"); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("story.libraryEditorShot");
-                    NextShow(StoryStart + 14);
+                    NextShow(m_Options.StoryGuide ? GuideStart + 20 : StoryStart + 14);
                     return;
                 }
                 case StoryStart + 14: // scrolled to the settings, the Style dropdown open
@@ -426,6 +435,121 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (m_ShowCapture == null) { StoryCapture("library_editor_small"); return; }
                     if (!m_ShowCapture.Done) return;
                     ShowCaptured("story.smallEditorShot");
+                    StoryFinish();
+                    return;
+                }
+            }
+        }
+            private const int GuideStart = 150;
+
+        /// <summary>Opens the dropdown of the field with this label (Select.tsx: fieldLabel + dropdownToggle in one field).</summary>
+        private static string OpenDropdownByLabelJs(string label) =>
+            "(function(){var ls=document.querySelectorAll('[class*=\"arch_fieldLabel_\"]');for(var i=0;i<ls.length;i++){if(ls[i].textContent.trim()!=='" + label + "')continue;" +
+            "var e=ls[i].parentElement.querySelector('[class*=\"arch_dropdownToggle_\"]');if(!e)continue;var r=e.getBoundingClientRect();" +
+            "var o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};" +
+            "['mouseover','mouseenter','mousedown','mouseup','click'].forEach(function(n){e.dispatchEvent(new MouseEvent(n,o));});return 'ok';}return 'no field';})();";
+
+        /// <summary>storyGuide: the extra shots of the player guide (see <see cref="AutoTestOptions.StoryGuide"/>).</summary>
+        private void TickGuide(ArchitecteUISystem ui)
+        {
+            switch (m_ShowStage)
+            {
+                case GuideStart: // plot editor: the Style dropdown open
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames < 60) { AutoTestCapture.RunScript(AutoTestCapture.ScrollToEndJs); return; }
+                    if (m_ShowFrames == 70) AutoTestResult.Info("guide: open the Style dropdown: " + AutoTestCapture.RunScript(OpenDropdownByLabelJs("Style")));
+                    if (m_ShowFrames < 140) return;
+                    if (m_ShowCapture == null) { StoryCapture("guide_style_dropdown"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("guide.styleDropdownShot");
+                    NextShow(GuideStart + 1);
+                    return;
+                }
+                case GuideStart + 1: // More options open (growth, colours)
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames == 1) { AutoTestCapture.RunScript(CloseDropdownJs); return; }
+                    if (m_ShowFrames == 20) { ui.SetUiTourForTest("open=more"); return; }
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null) { StoryCapture("guide_more_options"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("guide.moreOptionsShot");
+                    NextShow(GuideStart + 2);
+                    return;
+                }
+                case GuideStart + 2: // the Colour variety dropdown open
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames == 10) AutoTestResult.Info("guide: open the Colour variety dropdown: " + AutoTestCapture.RunScript(OpenDropdownByLabelJs("Colour variety")));
+                    if (m_ShowFrames < 80) return;
+                    if (m_ShowCapture == null) { StoryCapture("guide_color_variety"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("guide.colorVarietyShot");
+                    NextShow(GuideStart + 3);
+                    return;
+                }
+                case GuideStart + 3: // back to the story: Build
+                {
+                    if (m_ShowFrames == 1) { AutoTestCapture.RunScript(CloseDropdownJs); return; }
+                    if (m_ShowFrames == 10) { ui.SetUiTourForTest(""); return; }
+                    if (m_ShowFrames < 40) return;
+                    NextShow(StoryStart + 8);
+                    return;
+                }
+                case GuideStart + 10: // info panel: the colour tab (vanilla "customize colours" / Recolor)
+                {
+                    DismissUnlockPopups();
+                    var ts = World.GetOrCreateSystemManaged<ToolSystem>();
+                    if (ts.selected != m_StoryBuilding) ts.selected = m_StoryBuilding;
+                    UiMouse(0.5f, 0.97f);
+                    if (m_ShowFrames == 10) { AutoTestCapture.RunScript(ClickVisualTabJs); return; }
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null) { StoryCapture("guide_color_tab"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("guide.colorTabShot");
+                    NextShow(StoryStart + 13);
+                    return;
+                }
+                case GuideStart + 20: // Place existing tab (no plot being edited)
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames == 10) { ui.SetUiTourForTest("tab=place"); return; }
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null) { StoryCapture("guide_place_existing"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("guide.placeExistingShot");
+                    NextShow(GuideStart + 21);
+                    return;
+                }
+                case GuideStart + 21: // Library tab
+                {
+                    UiMouse(0.1f, 0.885f);
+                    if (m_ShowFrames == 10) { ui.SetUiTourForTest("tab=library"); return; }
+                    if (m_ShowFrames < 150) return;
+                    if (m_ShowCapture == null) { StoryCapture("guide_library"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("guide.libraryShot");
+                    NextShow(GuideStart + 22);
+                    return;
+                }
+                case GuideStart + 22: // a saved design being placed (Place existing card + the object tool's preview)
+                {
+                    if (m_ShowFrames == 1)
+                    {
+                        ui.SetUiTourForTest("");
+                        AutoTestResult.Info($"guide: place existing {m_StoryOrder.ConfigId}: {PlotUi.PlaceDesign(m_StoryOrder.ConfigId)}");
+                        return;
+                    }
+                    var site = m_Story.Site;
+                    var right = math.rotate(site.m_Rotation, new float3(1, 0, 0));
+                    var aim = site.m_Position - right * (m_Story.W * 8f + 20f) - math.rotate(site.m_Rotation, new float3(0, 0, 1)) * 3f;
+                    if (!PlotUi.IsPlacingPlots(out _)) { if (m_ShowFrames > 600) { m_Result.Step("guide.placeDesign", false, "no object tool"); StoryFinish(); } return; }
+                    InjectCursor(aim, false);
+                    if (m_ShowFrames < 200) return;
+                    if (m_ShowCapture == null) { StoryCapture("guide_place_design"); return; }
+                    if (!m_ShowCapture.Done) return;
+                    ShowCaptured("guide.placeDesignShot");
                     StoryFinish();
                     return;
                 }

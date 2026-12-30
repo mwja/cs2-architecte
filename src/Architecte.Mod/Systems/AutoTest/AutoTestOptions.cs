@@ -210,6 +210,13 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>Showcase: the UI flow as one story on one plot (AutoTestSystem.Story.cs), for this design id.</summary>
         public string ShowcaseStory = "";
         public int StoryMinFloors, StoryMaxFloors;
+        /// <summary>Story: overrides of the design's style id / name ("" = the design's own) and extra style options
+        /// ("key=value;key=value", e.g. "color.variety=subtle").</summary>
+        public string StoryStyle = "", StoryName = "", StoryOptions = "";
+        /// <summary>Story: the shots of the player guide (docs/GUIDE.md) on top of the story: the Style dropdown and
+        /// More options (growth, colours) in the plot editor, the colour tab of the info panel, the Place existing and
+        /// Library tabs and a design being placed; the library zone/dropdown/small-editor shots are skipped.</summary>
+        public bool StoryGuide;
         public float StoryPitch = 42f;
         /// <summary>Story camera: pivot moved toward the road by this fraction of the lot size (the lot higher on screen).</summary>
         public float StoryLift = 0.35f;
@@ -335,6 +342,10 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ShowcaseDuskHour = Num(root, "showcaseDuskHour", o.ShowcaseDuskHour);
                 o.ShowcaseGap = Math.Max(0f, Num(root, "showcaseGap", o.ShowcaseGap) ?? o.ShowcaseGap);
                 o.ShowcaseStory = Str(root, "showcaseStory") ?? o.ShowcaseStory;
+                o.StoryStyle = Str(root, "storyStyle") ?? o.StoryStyle;
+                o.StoryName = Str(root, "storyName") ?? o.StoryName;
+                o.StoryOptions = Str(root, "storyOptions") ?? o.StoryOptions;
+                o.StoryGuide = Bool(root, "storyGuide", o.StoryGuide);
                 o.StoryMinFloors = (int)(Num(root, "storyMinFloors", o.StoryMinFloors) ?? o.StoryMinFloors);
                 o.StoryMaxFloors = (int)(Num(root, "storyMaxFloors", o.StoryMaxFloors) ?? o.StoryMaxFloors);
                 o.StoryPitch = Num(root, "storyPitch", o.StoryPitch) ?? o.StoryPitch;
