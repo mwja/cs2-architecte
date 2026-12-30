@@ -99,6 +99,56 @@ namespace Architecte.Core.Tests.Styles
             Assert.Equal(exp.Count, actual.Count);
         }
 
+        /// <summary>Brick and glass (1.1): pinned too, so they stay stable once shipped. Regenerate with
+        /// ARCHITECTE_DUMP_GOLDEN_11=&lt;file&gt; only for an intended change before release.</summary>
+        [Fact]
+        public void BrickAndGlass_AreStable()
+        {
+            var actual = new List<(string, string)>();
+            foreach (var t in new[] { "brick", "brick-brown", "brick-dark", "glass" }) actual.Add(("theme:" + t, ThemeHash(t)));
+            var gen = new BuildingGenerator();
+            foreach (var s in new[] { "brick", "glass" })
+                foreach (ZoneKind z in Enum.GetValues(typeof(ZoneKind)))
+                    foreach (var (w, dp, d) in new[] { (3, 4, Density.Medium), (8, 6, Density.High) })
+                    {
+                        var c = new BuildingConfig { Id = "golden", StyleId = s, Zone = z, Density = d, Width = w, Depth = dp, Seed = (ulong)(w * 31 + (int)z) };
+                        actual.Add(($"{s}_{z}_{d}_{w}x{dp}", BuildingHash(gen.Generate(c))));
+                    }
+            var dump = Environment.GetEnvironmentVariable("ARCHITECTE_DUMP_GOLDEN_11");
+            if (!string.IsNullOrEmpty(dump)) { File.WriteAllLines(dump, actual.Select(a => a.Item1 + " " + a.Item2)); return; }
+            var exp = new Dictionary<string, string>();
+            foreach (var line in Golden11.Split('\n')) { var t = line.Trim(); if (t.Length > 0) exp[t.Split(' ')[0]] = t.Split(' ')[1]; }
+            var diffs = actual.Where(a => !exp.TryGetValue(a.Item1, out var h) || h != a.Item2).Select(a => a.Item1).ToList();
+            Assert.True(diffs.Count == 0, "changed: " + string.Join(", ", diffs));
+        }
+
+        private const string Golden11 = @"
+theme:brick A210FBE082D8B77A
+theme:brick-brown B72CBFEF9438EAF6
+theme:brick-dark E4AADA69A65E2D14
+theme:glass 65DD0BCBDDC206D3
+brick_Residential_Medium_3x4 E61801186BA5C5F7
+brick_Residential_High_8x6 077E0A118B7526C4
+brick_Commercial_Medium_3x4 8E4417F0622777D7
+brick_Commercial_High_8x6 B184F6C87916742A
+brick_Office_Medium_3x4 63C955520CDD91C1
+brick_Office_High_8x6 95F59165065764F0
+brick_Industrial_Medium_3x4 1C08CF7D6BA3CFFE
+brick_Industrial_High_8x6 2969AF3529AFFBF9
+brick_MixedUse_Medium_3x4 9F9B7B4AA288C825
+brick_MixedUse_High_8x6 0CE0C8C2E5B01954
+glass_Residential_Medium_3x4 6E181A6F1A59C760
+glass_Residential_High_8x6 DB015E22DEDC3A72
+glass_Commercial_Medium_3x4 A9C5FBE22290F059
+glass_Commercial_High_8x6 0A4CD2E552FC01EF
+glass_Office_Medium_3x4 F931DBDC7AE04BB4
+glass_Office_High_8x6 D07179E539A72E27
+glass_Industrial_Medium_3x4 A6A2D61113350E9B
+glass_Industrial_High_8x6 8ADBFC6847C2E9DE
+glass_MixedUse_Medium_3x4 FD2B70B69F7B1A58
+glass_MixedUse_High_8x6 FD379B58CAAFFCBF
+";
+
         private const string Golden = @"
 theme:vanilla 9DC4CC4D17A1CBF4
 theme:metro-podium C076433C815178A3
