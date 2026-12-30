@@ -7,6 +7,6 @@
     <Deterministic>true</Deterministic>
     <!-- Release version of the mod (Architecte.dll and Architecte.Core.dll). Keep in step with
          src/Architecte.Mod/UI/mod.json, UI/package.json and ModVersion in src/Architecte.Mod/Properties/PublishConfiguration.xml. -->
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
 </Project>
