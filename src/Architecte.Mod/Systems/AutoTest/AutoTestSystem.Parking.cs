@@ -220,6 +220,9 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             var elapsed = Now - m_ParkRunStart;
             if (++m_PedFrame % 8 == 0) SamplePedestrians();
+            // A signature-building / milestone unlock popup pauses the simulation (Benchmark unlocks one within a
+            // minute): close it the way the game does (Showcase.cs), or the city stands still for the whole run.
+            if (m_PedFrame % 60 == 0) DismissUnlockPopups();
             if (Now - m_ParkLastLog >= 60f)
             {
                 m_ParkLastLog = Now;
