@@ -30,10 +30,10 @@ namespace Architecte.Mod.Systems.AutoTest
             var h = EntityManager.HasComponent<ObjectGeometryData>(prefab) ? EntityManager.GetComponentData<ObjectGeometryData>(prefab).m_Size.y : 20f;
             var lot = EntityManager.HasComponent<BuildingData>(prefab) ? EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize : new int2(4, 4);
             var fwd = math.rotate(t.m_Rotation, new float3(0, 0, 1));
-            var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z)) - 30f;
+            var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z)) - 15f;
             return new Shot
             {
-                Name = $"{name}_{PrefabName(b)}", Pivot = t.m_Position + new float3(0f, h * 0.4f, 0f), Yaw = yaw, Pitch = 30f,
+                Name = $"{name}_{PrefabName(b)}", Pivot = t.m_Position + new float3(0f, h * 0.4f, 0f), Yaw = yaw, Pitch = 40f,
                 Zoom = math.clamp(math.max(lot.x * 8f, h) * 2.2f + 30f, 60f, 400f), KeepUI = keepUI,
             };
         }
@@ -43,7 +43,10 @@ namespace Architecte.Mod.Systems.AutoTest
         private const string ClickVisualTabJs =
             "(function(){var bs=document.querySelectorAll('button');var rows={};for(var i=0;i<bs.length;i++){var r=bs[i].getBoundingClientRect();" +
             "if(r.top>=100&&r.bottom<=180&&r.left<800&&r.width>20&&r.width<90){var k=Math.round(r.top);(rows[k]=rows[k]||[]).push({b:bs[i],x:r.left});}}" +
-            "for(var k in rows){var a=rows[k];if(a.length>=2){a.sort(function(p,q){return p.x-q.x;});a[1].b.click();return;}}})();";
+            "function fire(el,t){var ev;try{ev=new MouseEvent(t,{bubbles:true,cancelable:true,button:0});}catch(e){ev=document.createEvent('MouseEvents');" +
+            "ev.initMouseEvent(t,true,true,window,0,0,0,0,0,false,false,false,false,0,null);}el.dispatchEvent(ev);}" +
+            "for(var k in rows){var a=rows[k];if(a.length>=2){a.sort(function(p,q){return p.x-q.x;});var b=a[1].b;" +
+            "fire(b,'mousedown');fire(b,'mouseup');fire(b,'click');return;}}})();";
 
         private void QueueColorPanelShots(Entity b)
         {
