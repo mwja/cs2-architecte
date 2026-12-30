@@ -188,7 +188,13 @@ namespace Architecte.Mod.Systems.AutoTest
                 if (m_Phase >= Phase.Settle && m_Phase < Phase.Quit && GameManager.instance.gameMode == GameMode.Game && m_Phase != Phase.LoadingSave)
                 {
                     if (!m_SimWindow) m_SimulationSystem.selectedSpeed = 0f;
-                    else if (m_SimForce) m_SimulationSystem.selectedSpeed = m_SimSpeed;
+                    else if (m_SimForce)
+                    {
+                        m_SimulationSystem.selectedSpeed = m_SimSpeed;
+                        // A "New signature building available" dialog holds TimeUISystem's pause barrier (it sets speed 0
+                        // after us every frame): dismiss it during simulation windows.
+                        if (m_PhaseFrames % 30 == 0) DismissSignatureDialogs();
+                    }
                 }
                 if (m_Phase >= Phase.Settle && m_Phase <= Phase.VerifyReload && m_Phase != Phase.Saving && m_Phase != Phase.LoadingSave
                     && !GameManager.instance.isGameLoading && GameManager.instance.gameMode != GameMode.Game)
@@ -601,6 +607,24 @@ namespace Architecte.Mod.Systems.AutoTest
             var c = m_CameraUpdateSystem.gamePlayController;
             if (c != null) return c;
             return CameraController.TryGet(out var cc) ? cc : null;
+        }
+
+        private int m_SignatureDismissed;
+
+        private void DismissSignatureDialogs()
+        {
+            var sig = World.GetExistingSystemManaged<Game.UI.InGame.SignatureBuildingUISystem>();
+            if (sig == null) return;
+            try
+            {
+                var f = typeof(Game.UI.InGame.SignatureBuildingUISystem).GetField("m_UnlockSignaturesBinding", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var n = (f?.GetValue(sig) as Colossal.UI.Binding.ValueBinding<List<Entity>>)?.value?.Count ?? 0;
+                if (n == 0) return;
+                sig.ClearUnlockedSignature();
+                m_SignatureDismissed += n;
+                AutoTestResult.Info($"dismissed {n} 'new signature building' dialog(s) (they pause the simulation); {m_SignatureDismissed} so far");
+            }
+            catch (Exception e) { AutoTestResult.Warn("signature dialog dismiss failed: " + e.Message); }
         }
 
         private void TickShots()

@@ -8,6 +8,7 @@ using Game.Buildings;
 using Game.Common;
 using Game.Events;
 using Game.Prefabs;
+using Game.SceneFlow;
 using Game.Simulation;
 using Game.Tools;
 using Game.Zones;
@@ -287,7 +288,7 @@ namespace Architecte.Mod.Systems.AutoTest
         {
             var clock = GameClock(out var hours);
             var head = $"services.city {(Now - m_CityRunStart) / 60f:0.0}/{m_Options.ServicesMinutes:0.#} min, game {clock} (+{hours * 60f:0} game min)";
-            if (log) AutoTestResult.Info(head + $": {CityContext()}");
+            if (log) AutoTestResult.Info(head + $" [sim frame {m_SimulationSystem.frameIndex} selectedSpeed {m_SimulationSystem.selectedSpeed} smooth {m_SimulationSystem.smoothSpeed:0.##} loading {m_SimulationSystem.loadingProgress:0.###} gameLoading {GameManager.instance.isGameLoading}]: {CityContext()}");
             foreach (var kv in m_CityTrackers)
             {
                 var s = kv.Key;

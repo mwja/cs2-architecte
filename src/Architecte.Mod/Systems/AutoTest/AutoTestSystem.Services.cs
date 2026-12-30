@@ -480,7 +480,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Shots.Enqueue(new Shot
             {
                 Name = "education_menu", Pivot = pivot, Yaw = cam != null ? cam.rotation.y : 0f, Pitch = 45f, Zoom = 300f, KeepUI = true,
-                Before = () => World.GetOrCreateSystemManaged<Game.UI.InGame.ToolbarUISystem>().SelectUIObject(cat),
+                Before = () => { DismissSignatureDialogs(); World.GetOrCreateSystemManaged<Game.UI.InGame.ToolbarUISystem>().SelectUIObject(cat); },
                 AtCapture = () => AutoTestResult.Info($"education menu: active tool '{World.GetOrCreateSystemManaged<ToolSystem>().activeTool?.toolID}', tiles: " +
                     string.Join(", ", ShortcutTiles.Tiles.Select(t => DescribeToolbarEntry(t, out _)))),
                 After = () =>
@@ -677,10 +677,10 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void QueueServiceShots()
         {
+            if (m_ServicesInCity) { QueueCityServiceShots(); return; }
             foreach (var s in m_Services)
                 if (s.Type.HasVehicles && s.Building != Entity.Null && EntityManager.Exists(s.Building)) AddBayShot($"bays_{s.Type.Id}", s.Building);
             AddEducationMenuShot();
-            if (m_ServicesInCity) { QueueCityServiceShots(); return; }
             foreach (var s in m_Services)
                 if (m_Options.Stills) AddStillShots("service_" + s.Type.Id, s.Building);
                 else AddBuildingShots("service_" + s.Type.Id, s.Building);
