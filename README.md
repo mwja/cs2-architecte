@@ -21,7 +21,10 @@ building cell by cell, and Architecte generates a zoned building that grows from
    growable, with its own shape at each level. It is never abandoned or condemned.
 
 Every building stands on a plot. The Architecte panel's **New building** opens the same size picker, and the
-Architecte tile in a service menu (police, fire, health, electricity) opens it for that kind of service building.
+Architecte tile in a service menu (police, fire, health, electricity, education) opens it for that kind of service
+building. The Education menu has one tile per level (elementary school, high school, college, university). Police,
+fire and clinic designs can have **Service bay** cells beside a Road cell: the station's vehicles park there, two per
+cell (fire engines need bays two cells deep), and the number of bays sets the size of the fleet.
 **Place existing** places a saved design: pick it, then place it like a plot (snapping, right-click rotates); each
 copy is built right away.
 
