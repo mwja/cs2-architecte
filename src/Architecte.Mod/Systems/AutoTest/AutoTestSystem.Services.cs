@@ -472,7 +472,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     if (EntityManager.Exists(ov.m_Vehicle) && EntityManager.HasComponent<Game.Vehicles.ParkedCar>(ov.m_Vehicle) && EntityManager.HasComponent<Transform>(ov.m_Vehicle))
                     { sum += EntityManager.GetComponentData<Transform>(ov.m_Vehicle).m_Position; n++; }
             var pivot = n > 0 ? sum / n : t.m_Position;
-            m_Shots.Enqueue(new Shot { Name = name, Pivot = pivot, Yaw = yaw - 25f, Pitch = 55f, Zoom = 75f });
+            m_Shots.Enqueue(new Shot { Name = name, Pivot = pivot, Yaw = yaw - 15f, Pitch = 78f, Zoom = 85f });
         }
 
         /// <summary>The vanilla Education menu open (ToolbarUISystem.SelectUIObject on the category, what its tab
