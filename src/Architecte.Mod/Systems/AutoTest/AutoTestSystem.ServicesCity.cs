@@ -457,6 +457,20 @@ namespace Architecte.Mod.Systems.AutoTest
                         detail = "no vehicles for this type";
                         break;
                 }
+                if (s.Type.Kind == Architecte.Core.Config.ServiceKind.Education)
+                {
+                    m_Result.Step($"services.city.{id}.students", t.MaxStudents > 0 && t.EducationLevel == s.Type.EducationLevel,
+                        $"ours: max {t.MaxStudents}/{t.StudentCapacity} student(s), {t.Students.Count} distinct, level {t.EducationLevel} (want {s.Type.EducationLevel}){(vt != null ? $"; vanilla max {vt.MaxStudents}/{vt.StudentCapacity}" : "")}");
+                }
+                var design = PrefabRegistry.ServiceFor(s.ConfigId);
+                if (design?.Figures != null && design.Figures.Bays.Count > 0)
+                {
+                    var own = ParkedOnOwnLanes(s.Building, out var parkedNow, out var ownedNow);
+                    // Returning vehicles park again in the bays (PoliceCarAISystem etc.: ParkingSpaceReached → ParkCar).
+                    var bayOk = t.Moving.Count == 0 || t.Returned.Count > 0 || own > 0;
+                    m_Result.Step($"services.city.{id}.baysReturn", bayOk,
+                        $"{design.Figures.Bays.Count} bay slot(s); now owned {ownedNow}, parked {parkedNow} ({own} on our bay lanes); during the window parked max {t.MaxParked}, {t.Moving.Count} went out, {t.Returned.Count} came back and parked again");
+                }
                 m_Result.Step($"services.city.{id}.dispatch", ok, detail);
                 m_Result.Step($"services.city.{id}.compare", true, $"ours: {t}{vs}");
                 m_Result.Fact($"serviceCity.{id}", $"ours {t.Moving.Count} vehicle(s) out, workers {t.MaxWorkers}/{t.Workplaces}, eff {t.LastEfficiency:0.00}" + (vt != null ? $"; vanilla {vt.Moving.Count}, workers {vt.MaxWorkers}/{vt.Workplaces}, eff {vt.LastEfficiency:0.00}" : ""));
@@ -477,6 +491,9 @@ namespace Architecte.Mod.Systems.AutoTest
         private void QueueCityServiceShots()
         {
             foreach (var s in m_Services) AddStationShot($"city_{s.Type.Id}_ours", s.Building);
+            foreach (var s in m_Services)
+                if (s.Type.HasVehicles && s.Building != Entity.Null && EntityManager.Exists(s.Building)) AddBayShot($"city_bays_{s.Type.Id}", s.Building);
+            AddEducationMenuShot();
             foreach (var c in m_CityControls) AddStationShot($"city_{c.Type.Id}_vanilla", c.Building);
         }
 

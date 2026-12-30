@@ -77,6 +77,10 @@ namespace Architecte.Mod.Prefabs
                 case "clinic": return "medical clinic";
                 case "power-solar": return "solar power plant";
                 case "power-gas": return "gas power plant";
+                case "school-elementary": return "elementary school";
+                case "school-high": return "high school";
+                case "school-college": return "college";
+                case "school-university": return "university";
                 default: return "service building";
             }
         }

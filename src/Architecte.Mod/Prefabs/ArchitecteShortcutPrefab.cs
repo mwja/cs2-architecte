@@ -52,14 +52,14 @@ namespace Architecte.Mod.Prefabs
                     p.m_ServiceType = type.Id;
                     var ui = p.AddComponent<UIObject>();
                     ui.m_Group = group;
-                    ui.m_Priority = Priority;
+                    ui.m_Priority = type.ShortcutPriority ?? Priority; // schools: after their level's vanilla tiles
                     ui.m_Icon = IconUrl;
                     if (!prefabSystem.AddPrefab(p)) { lines.Add($"{type.Id}: AddPrefab rejected"); continue; }
                     s_Tiles.Add(p);
                     var what = PrefabLocale.TypeName(type);
                     PrefabLocale.Set(PrefabLocale.NameKey(p.name), $"Architecte {what}");
                     PrefabLocale.Set(PrefabLocale.DescriptionKey(p.name), $"Design your own {what} with Architecte: pick a plot size, place the plot along a road, then shape the building in the editor that opens and Build.");
-                    lines.Add($"{type.Id}: '{p.name}' in '{group.name}'");
+                    lines.Add($"{type.Id}: '{p.name}' in '{group.name}' prio {ui.m_Priority}");
                 }
                 catch (Exception e) { lines.Add($"{type.Id}: FAILED {e.Message}"); }
             }

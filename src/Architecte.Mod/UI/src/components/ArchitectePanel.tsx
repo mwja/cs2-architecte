@@ -211,6 +211,7 @@ const DesignEditor = ({ onBack }: { onBack: () => void }) => {
               onBrushChange={setBrush}
               onPaint={paint}
               hideParking={draft.ParkingMode === ParkingMode.Underground}
+              serviceType={isService(draft) ? draft.ServiceType : ""}
               compact
             />
           </div>

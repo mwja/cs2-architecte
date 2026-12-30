@@ -7,6 +7,7 @@ import iconCourtyard from "images/CellCourtyard.svg";
 import iconGarden from "images/CellGarden.svg";
 import iconPlaza from "images/CellPlaza.svg";
 import iconRoad from "images/CellRoad.svg";
+import iconServiceBay from "images/CellServiceBay.svg";
 
 export interface CellStyle {
   fn: CellFunction;
@@ -20,6 +21,7 @@ export const CELL_STYLES: CellStyle[] = [
   { fn: CellFunction.Walkway, color: "#b9b4a6", icon: iconWalkway },
   { fn: CellFunction.Road, color: "#3b4048", icon: iconRoad },
   { fn: CellFunction.Parking, color: "#5d6673", icon: iconParking },
+  { fn: CellFunction.ServiceBay, color: "#9a4b3c", icon: iconServiceBay },
   { fn: CellFunction.Courtyard, color: "#8aa65f", icon: iconCourtyard },
   { fn: CellFunction.Garden, color: "#3f9150", icon: iconGarden },
   { fn: CellFunction.Plaza, color: "#c7a64a", icon: iconPlaza },

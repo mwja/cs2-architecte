@@ -153,6 +153,9 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>Start one building fire next to our fire station and one next to the vanilla control (the vanilla
         /// fire-event path: an event entity of a Building fire prefab with a TargetElement) at a quarter of the run.</summary>
         public bool ServicesIgnite = true;
+        /// <summary>"servicesBays": vehicle services (police, fire, clinic) get a manual layout with a Road column
+        /// and Service bay cells beside it, so their vehicles park visibly on the plot (count = bay slots).</summary>
+        public bool ServicesBays;
         /// <summary>servicesWidth/servicesDepth were given: in the city, use them instead of the template's lot.</summary>
         public bool ServicesLotExplicit;
 
@@ -329,6 +332,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ServicesSampleSeconds = Math.Max(5f, Num(root, "servicesSampleSeconds", o.ServicesSampleSeconds) ?? o.ServicesSampleSeconds);
                 o.ServicesCityControls = Bool(root, "servicesCityControls", o.ServicesCityControls);
                 o.ServicesIgnite = Bool(root, "servicesIgnite", o.ServicesIgnite);
+                o.ServicesBays = Bool(root, "servicesBays", o.ServicesBays);
                 o.Plot = Bool(root, "plot", o.Plot);
                 o.PlotWidth = Math.Max(1, Math.Min(16, (int)(Num(root, "plotWidth", o.PlotWidth) ?? o.PlotWidth)));
                 o.PlotDepth = Math.Max(1, Math.Min(12, (int)(Num(root, "plotDepth", o.PlotDepth) ?? o.PlotDepth)));
@@ -385,7 +389,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} colorTest={ColorTest} colorPanel={ColorPanel} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} zoneSpawns={ZoneSpawns} serviceStyle={BuildNewStyle} " +
-            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}) " +
+            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}, bays={ServicesBays}) " +
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) " +
             $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +

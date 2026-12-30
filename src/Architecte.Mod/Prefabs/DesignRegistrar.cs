@@ -316,9 +316,14 @@ namespace Architecte.Mod.Prefabs
             var prefab = design.Levels[0];
             if (prefab == null) prefab = ServicePrefabBuilder.Create(RegisteredDesign.ServicePrefabName(cfg.Id), cfg.Width, cfg.Depth, render);
             else ServicePrefabBuilder.SetMesh(prefab, render);
-            var copyLog = ServicePrefabBuilder.ApplyComponents(prefab, template, figures.Ratio);
+            var copyLog = ServicePrefabBuilder.ApplyComponents(prefab, template, figures.Ratio, figures);
             ServicePrefabBuilder.ApplyToolbar(prefab, template, cfg.Id);
             ServicePrefabBuilder.ApplySubNets(prefab, siteLanes, markers);
+            // Bay lanes after the site parking lanes, before PropAttacher's boundary lanes; only with site nets (the
+            // drive pathway they hook onto).
+            var bayLanes = siteLanes != null ? ServiceVehicleCatalog.Apply(prefab, figures.Bays, figures.BayLane, space) : 0;
+            var bayLog = !figures.Bays.HasBays ? "" : $"; service bays: {figures.Bays.BayCells} cells, {figures.Bays.Count} slots {figures.Bays.Footprint} ({figures.Bays.UnusedCells} cells unused), " +
+                         $"{bayLanes} lanes '{figures.BayLane?.name ?? "-"}'{(siteLanes == null ? " (no site nets: bays not built)" : "")}";
             PropAttacher.Apply(prefab, propPlan, 1, space, zone, gen.Service.AppearanceZone);
             PrefabLocale.SetDesign(prefab.name, cfg.Name, gen.Service, template.Name);
             RetireOthers(cfg.Id, new HashSet<string>(StringComparer.Ordinal) { design.DesignId }, r);
@@ -338,7 +343,7 @@ namespace Architecte.Mod.Prefabs
             var g = gen.ForLevel(1);
             Mod.Log.Info($"[Architecte] Service design '{cfg.Id}' ('{cfg.Name}', {gen.Service.Id}, {cfg.StyleId}, {cfg.Width}x{cfg.Depth}, rev {rev}): prefab '{prefab.name}' {(isNew ? "created" : "updated")}; " +
                          $"{g.Floors}fl/{g.HeightMeters:0.#}m floorArea={gen.FloorArea:0} m²{(gen.SolarRows > 0 ? $" solarRows={gen.SolarRows}" : "")}; {figures.Describe()}; {copyLog}; " +
-                         $"toolbar group '{(template.Group != null ? template.Group.name : "-")}' prio {template.Priority + 1}; electricity markers: {markerLog}" +
+                         $"toolbar group '{(template.Group != null ? template.Group.name : "-")}' prio {template.Priority + 1}; electricity markers: {markerLog}{bayLog}" +
                          (gen.LayoutIssues.Count > 0 ? $"; layout issues: {string.Join("; ", gen.LayoutIssues.Select(i => i.Message))}" : ""));
         }
 

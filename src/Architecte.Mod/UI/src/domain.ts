@@ -12,6 +12,9 @@ export enum CellFunction {
   Plaza = 6,
   /** Driveway: real car lanes in game; parking cells next to it become 2 spots each. */
   Road = 7,
+  /** City service vehicle bay: the station's own vehicles park here, facing the adjacent Road cell; their number
+   * sets the vehicle count. Plain asphalt elsewhere. */
+  ServiceBay = 8,
 }
 
 export enum ZoneKind {
@@ -106,7 +109,7 @@ export interface DraftDto {
   ParkingMode?: number;
   /** Core BuildingKind: 0 growable, 1 city service building. Absent/-1 = keep. */
   Kind?: number;
-  /** Service designs: core ServiceType id ("police", "fire", "clinic", "power-solar", "power-gas"), "" otherwise. */
+  /** Service designs: core ServiceType id ("police", "fire", "clinic", "power-solar", "power-gas", "school-elementary", ...), "" otherwise. */
   ServiceType?: string;
   /** Growables: floors at L1 / L5 (core BuildingConfig.MinFloors / MaxFloors); 0 / 0 or absent = automatic. */
   MinFloors?: number;
@@ -143,6 +146,10 @@ export interface ServiceTypeDto {
   Available: boolean;
   /** Vanilla toolbar category. */
   Category: string;
+  /** Ground vehicles parked in Service bay cells (police, fire, clinic): shows the Service bay brush. */
+  Vehicles?: boolean;
+  /** Schools: 1 elementary, 2 high school, 3 college, 4 university; 0 otherwise. */
+  EducationLevel?: number;
 }
 
 export interface LevelPreviewDto {
