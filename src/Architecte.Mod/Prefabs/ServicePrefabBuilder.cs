@@ -235,11 +235,13 @@ namespace Architecte.Mod.Prefabs
             }
         }
 
-        /// <summary>UIObject in the template's toolbar category, right after it, with our thumbnail.</summary>
+        /// <summary>UIObject with our thumbnail but NO toolbar group: built service designs stay out of the vanilla
+        /// service menus (they are placed from Architecte's Place existing tab, or found in Find It). The vanilla menus
+        /// only carry the "Architecte …" shortcut tiles that open the plot picker.</summary>
         public static void ApplyToolbar(BuildingPrefab prefab, ServiceTemplate t, string configId)
         {
             if (!prefab.TryGet<UIObject>(out var ui)) ui = prefab.AddComponent<UIObject>();
-            ui.m_Group = t.Group;
+            ui.m_Group = null;
             ui.m_Priority = t.Priority + 1;
             ui.m_Icon = DesignThumbnails.IconUrl(configId);
         }

@@ -332,9 +332,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 $"'{m_PrefabSystem.GetPrefabName(p)}' {f.Describe()}; ECS: {string.Join(", ", data)}; serviceData={expectService} spawnable={spawnable}");
 
             var menu = DescribeToolbarEntry(m_PrefabSystem.GetPrefab<PrefabBase>(p), out var inMenu);
-            var templateGroup = f.Template?.Group;
-            var groupOk = inMenu && templateGroup != null && m_PrefabSystem.TryGetEntity(templateGroup, out var tg) && EntityManager.GetComponentData<UIObjectData>(p).m_Group == tg;
-            m_Result.Step($"services.{id}.toolbar", groupOk, $"{menu}; template group '{(templateGroup != null ? templateGroup.name : "-")}'");
+            // Built service designs stay out of the vanilla service menus (only the shortcut tiles are there).
+            m_Result.Step($"services.{id}.notInVanillaMenu", !inMenu, menu);
 
             var t = EntityManager.GetComponentData<Transform>(s.Building);
             var dist = math.distance(t.m_Position.xz, s.Expected.xz);
@@ -358,7 +357,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
             var info = PrefabRegistry.TryGetByEntity(p, out var reg, out _) && reg.IsService;
             m_Result.Step($"services.{id}.infoSection", info, $"PrefabRegistry.TryGetByEntity -> {(info ? $"{reg.DesignId} service={reg.ServiceTypeId}" : "not found")} (what ArchitecteInfoSection keys on)");
-            s.Ok = dataOk && expectService && groupOk && road && (zoned == 0 || zoned == s.ZonedBefore) && charged == cost;
+            s.Ok = dataOk && expectService && !inMenu && road && (zoned == 0 || zoned == s.ZonedBefore) && charged == cost;
             m_Result.Fact($"service.{id}", $"{m_PrefabSystem.GetPrefabName(p)} building {s.Building.Index}:{s.Building.Version} {f.Describe()}");
         }
 
