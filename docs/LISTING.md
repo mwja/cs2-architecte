@@ -127,6 +127,7 @@ may be renamed or retaken, so check this list after a screenshot update. Paradox
 
 <!-- BEGIN:Screenshots -->
 docs/screenshots/10_hero_courtyard_blocks_day.jpg
+docs/screenshots/02_how_it_works.jpg
 docs/screenshots/41_city_mixed_use_corner_block_tram.png
 docs/screenshots/01_zones_tab_size_picker_16x12.jpg
 docs/screenshots/03_editor_preview_drawing_rear_parking.png
@@ -135,7 +136,6 @@ docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
 docs/screenshots/16_podium_towers_L5.jpg
 docs/screenshots/18_terrace_court_mixed_use_EU.jpg
 docs/screenshots/40_city_office_block_with_parking.png
-docs/screenshots/08_info_panel_custom_building.jpg
 <!-- END:Screenshots -->
 
 ## Forum link

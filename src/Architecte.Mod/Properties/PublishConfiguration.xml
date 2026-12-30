@@ -37,6 +37,7 @@ remove all Architecte buildings in the options in the settings menu (Options →
 	<!--Thumbnail and screenshots: paths relative to src/Architecte.Mod (the directory ModPublisher runs in)-->
 	<Thumbnail Value="Properties/Thumbnail.png" />
 	<Screenshot Value="../../docs/screenshots/10_hero_courtyard_blocks_day.jpg" />
+	<Screenshot Value="../../docs/screenshots/02_how_it_works.jpg" />
 	<Screenshot Value="../../docs/screenshots/41_city_mixed_use_corner_block_tram.png" />
 	<Screenshot Value="../../docs/screenshots/01_zones_tab_size_picker_16x12.jpg" />
 	<Screenshot Value="../../docs/screenshots/03_editor_preview_drawing_rear_parking.png" />
@@ -45,11 +46,10 @@ remove all Architecte buildings in the options in the settings menu (Options →
 	<Screenshot Value="../../docs/screenshots/16_podium_towers_L5.jpg" />
 	<Screenshot Value="../../docs/screenshots/18_terrace_court_mixed_use_EU.jpg" />
 	<Screenshot Value="../../docs/screenshots/40_city_office_block_with_parking.png" />
-	<Screenshot Value="../../docs/screenshots/08_info_panel_custom_building.jpg" />
 	<Tag Value="Code Mod" />
 	<Disclosure>AI was used in the development of this mod. I am a senior software developer and this is a personal project.</Disclosure>
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/architecte.1958965/" />
-	<ModVersion Value="1.0.1" />
+	<ModVersion Value="1.2.0" />
 	<GameVersion Value="1.7.*" />
 	<!--No mod dependencies: Harmony ships inside the mod-->
 	<Dependency Id="" />
