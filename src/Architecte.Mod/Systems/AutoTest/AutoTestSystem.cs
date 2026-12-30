@@ -844,7 +844,7 @@ namespace Architecte.Mod.Systems.AutoTest
             var status = m_Result.Failures == 0 ? "passed" : "completed with failures";
             m_Result.Finish(status);
             AutoTestResult.Info($"DONE ({status}, {m_Result.Failures} failure(s)); result: {Path.Combine(AutoTestOptions.OutputFolder, "result.json")}");
-            if (m_Options.QuitWhenDone) { AutoTestResult.Info("quitWhenDone: quitting in ~{m_Options.QuitDelay:0.#} s"); Enter(Phase.Quit); }
+            if (m_Options.QuitWhenDone) { AutoTestResult.Info($"quitWhenDone: quitting in ~{m_Options.QuitDelay:0.#} s"); Enter(Phase.Quit); }
             else Enter(Phase.Done);
         }
 
