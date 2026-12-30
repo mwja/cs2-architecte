@@ -86,5 +86,15 @@ namespace Architecte.Core.Textures
         public TextureImage Normal { get; set; } = null!;
         public TextureImage Mask { get; set; } = null!;
         public IAtlasLayout Atlas { get; set; } = null!;
+
+        // Colour variation (only when generated with colorVariation: true; see ColorVariation). Then Albedo is the
+        // neutral albedo the game tints.
+        /// <summary>_ControlMask: RGB = weight of colour channel 0 (walls), 1 (trim, frames), 2 (roof), A = 255;
+        /// 1/<see cref="ColorVariation.ControlDownsample"/> of the atlas resolution. Null without colour variation.</summary>
+        public TextureImage? Control { get; set; }
+        /// <summary>The colours that make the neutral albedo look like <see cref="LegacyAlbedo"/>.</summary>
+        public TintSet? DefaultTints { get; set; }
+        /// <summary>The untinted albedo as painted (what Albedo is without colour variation).</summary>
+        public TextureImage? LegacyAlbedo { get; set; }
     }
 }

@@ -55,7 +55,11 @@ namespace Architecte.Core.Textures
             }
         }
 
-        public TextureSet Generate(string themeId, int tileSize)
+        public TextureSet Generate(string themeId, int tileSize) => Generate(themeId, tileSize, false);
+
+        /// <summary>colorVariation: also emit the control mask and default colours, and make Albedo the neutral albedo
+        /// (see <see cref="ColorVariation"/>). Normal and Mask are the same either way; so is Albedo when false.</summary>
+        public TextureSet Generate(string themeId, int tileSize, bool colorVariation)
         {
             var palette = PaletteFor(themeId);
             var layout = new StandardAtlasLayout(tileSize);
@@ -72,6 +76,7 @@ namespace Architecte.Core.Textures
             ulong h = DeterministicRandom.HashString(themeId);
             uint themeSeed = (uint)(h ^ (h >> 32));
             int inner = tileSize - 2 * StandardAtlasLayout.PaddingPixels;
+            var weights = colorVariation ? new float[size * size * 3] : null;
 
             foreach (SurfaceKind kind in AllKinds)
             {
@@ -82,8 +87,9 @@ namespace Architecte.Core.Textures
                 var ctx = new TileContext(world.X, world.Y, inner, seed);
                 var painter = new SurfacePainter(palette, ctx);
                 var fn = painter.For(kind, out bool wrapY);
-                TileRasterizer.Paint(set, layout, kind, ctx, fn, wrapY);
+                TileRasterizer.Paint(set, layout, kind, ctx, fn, wrapY, weights);
             }
+            if (weights != null) ColorVariation.Build(set, weights, palette);
             return set;
         }
 

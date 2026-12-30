@@ -27,6 +27,18 @@ namespace Architecte.Core.Textures
         /// <summary>1 on window glass that may light up at night.</summary>
         public float Emissive;
         public float Smoothness;
+        /// <summary>Colour-variation channel weights (0..1, sum &lt;= 1): how much of this texel the game tints with
+        /// colour channel 0 (walls), 1 (trim and frames) and 2 (roof). 0 everywhere = untinted (glass, paving...).
+        /// They never change the painted colour; <see cref="ColorVariation"/> turns them into the control mask.</summary>
+        public float C0, C1, C2;
+
+        /// <summary>Copy that belongs entirely to colour channel <paramref name="channel"/> (0..2); -1 = untinted.</summary>
+        public Sample In(int channel)
+        {
+            var o = this;
+            o.C0 = channel == 0 ? 1f : 0f; o.C1 = channel == 1 ? 1f : 0f; o.C2 = channel == 2 ? 1f : 0f;
+            return o;
+        }
 
         public static Sample Make(Col c, float height, float metallic, float smoothness, float emissive = 0f, float occlusion = 1f)
             => new Sample { R = c.R, G = c.G, B = c.B, Height = height, Metallic = metallic, Smoothness = smoothness, Emissive = emissive, Occlusion = occlusion };
@@ -56,6 +68,7 @@ namespace Architecte.Core.Textures
             s.Occlusion += (o.Occlusion - s.Occlusion) * t;
             s.Emissive += (o.Emissive - s.Emissive) * t;
             s.Smoothness += (o.Smoothness - s.Smoothness) * t;
+            s.C0 += (o.C0 - s.C0) * t; s.C1 += (o.C1 - s.C1) * t; s.C2 += (o.C2 - s.C2) * t;
         }
 
         /// <summary>Blend only the colour channels (e.g. a stain or blind seen through glass).</summary>
@@ -154,12 +167,15 @@ namespace Architecte.Core.Textures
         /// <summary>Normal-map strength multiplier applied to metre-space slopes.</summary>
         public const float NormalStrength = 1.0f;
 
-        public static void Paint(TextureSet set, StandardAtlasLayout layout, SurfaceKind kind, TileContext ctx, ShadeFn shade, bool wrapY)
+        /// <param name="weights">Optional full-resolution colour-channel weight planes (3 floats per atlas texel,
+        /// interleaved), filled for this tile like the other maps (padding by edge extension).</param>
+        public static void Paint(TextureSet set, StandardAtlasLayout layout, SurfaceKind kind, TileContext ctx, ShadeFn shade, bool wrapY, float[]? weights = null)
         {
             int n = ctx.N;
             var cr = new float[n * n]; var cg = new float[n * n]; var cb = new float[n * n];
             var h = new float[n * n]; var me = new float[n * n]; var ao = new float[n * n];
             var em = new float[n * n]; var sm = new float[n * n];
+            var w0 = new float[n * n]; var w1 = new float[n * n]; var w2 = new float[n * n];
             for (int j = 0; j < n; j++)
             {
                 float y = ctx.H - (j + 0.5f) * ctx.PxY;
@@ -171,6 +187,7 @@ namespace Architecte.Core.Textures
                     int k = j * n + i;
                     cr[k] = s.R; cg[k] = s.G; cb[k] = s.B; h[k] = s.Height;
                     me[k] = s.Metallic; ao[k] = s.Occlusion; em[k] = s.Emissive; sm[k] = s.Smoothness;
+                    w0[k] = s.C0; w1[k] = s.C1; w2[k] = s.C2;
                 }
             }
 
@@ -213,6 +230,11 @@ namespace Architecte.Core.Textures
                     A[o] = Q(cr[k]); A[o + 1] = Q(cg[k]); A[o + 2] = Q(cb[k]); A[o + 3] = 255;
                     Nm[o] = nr[k]; Nm[o + 1] = ng[k]; Nm[o + 2] = nb[k]; Nm[o + 3] = 255;
                     M[o] = Q(me[k]); M[o + 1] = Q(ao[k]); M[o + 2] = QFloor(em[k]); M[o + 3] = Q(sm[k]);
+                    if (weights != null)
+                    {
+                        int wo = ((ty + py) * stride + tx + px) * 3;
+                        weights[wo] = w0[k]; weights[wo + 1] = w1[k]; weights[wo + 2] = w2[k];
+                    }
                 }
             }
         }
