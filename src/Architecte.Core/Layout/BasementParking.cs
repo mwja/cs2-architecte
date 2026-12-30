@@ -28,8 +28,11 @@ namespace Architecte.Core.Layout
         public int PerMarker { get; internal set; } = 1;
         /// <summary>Garage markers ("Car Garage Location"), lot space, y = basement depth.</summary>
         public IReadOnlyList<Vec3> Markers { get; internal set; } = Array.Empty<Vec3>();
-        /// <summary>The pedestrian spawn location (lot space, y = 0), or null when the level needs none.</summary>
-        public Vec3? PedestrianSpawn { get; internal set; }
+        /// <summary>The pedestrian spawn locations = the building's doors (lot space, y = 0), main entrance first
+        /// (<see cref="BuildingEntrances"/>); empty when the level needs none.</summary>
+        public IReadOnlyList<Vec3> PedestrianSpawns { get; internal set; } = Array.Empty<Vec3>();
+        /// <summary>The main entrance (first of <see cref="PedestrianSpawns"/>), or null when there is none.</summary>
+        public Vec3? PedestrianSpawn => PedestrianSpawns.Count > 0 ? PedestrianSpawns[0] : (Vec3?)null;
 
         /// <summary>Capacity the game will give the garage lanes: markers × per-marker capacity.</summary>
         public int Capacity => Markers.Count * PerMarker;
@@ -37,7 +40,7 @@ namespace Architecte.Core.Layout
 
         public override string ToString()
             => $"L{Level}: {BasementLevels} basement level(s), target {Target}, surface {SurfaceSpots}, max {MaxCapacity}, wanted {WantedCapacity}, " +
-               $"{Markers.Count} markers x {PerMarker} = {Capacity}{(PedestrianSpawn.HasValue ? $", pedestrian spawn {PedestrianSpawn.Value}" : "")}";
+               $"{Markers.Count} markers x {PerMarker} = {Capacity}{(PedestrianSpawns.Count > 0 ? $", {PedestrianSpawns.Count} pedestrian spawn(s), main {PedestrianSpawns[0]}" : "")}";
     }
 
     /// <summary>Underground (basement) parking: CS2 models a garage as a capacity counter (a GarageLane on a
@@ -45,7 +48,7 @@ namespace Architecte.Core.Layout
     /// linked to the building's nearest pedestrian spawn location. A growable's garage holds
     /// max(1, round(SpaceMultiplier)) cars per marker, is free and private to the building (decomp
     /// ParkingLaneDataSystem.GetParkingStats, RoadConnectionSystem.UpdateLanes). So basement parking = N markers +
-    /// one pedestrian spawn; nothing is modelled or drawn. Pure and deterministic.
+    /// the pedestrian spawns (the building's doors, <see cref="BuildingEntrances"/>); nothing is modelled or drawn. Pure and deterministic.
     /// <para>Whether a design has a basement at all is its <see cref="ParkingMode"/> (<see cref="ParkingModes"/>, "parking"
     /// style option; Surface = none). The level count lives in <see cref="BuildingConfig.StyleOptions"/> ("basementParking"
     /// = "1", "2" or "3"; absent = Auto; "off" is what Surface stores), so the config format is unchanged.</para></summary>
@@ -156,8 +159,11 @@ namespace Architecte.Core.Layout
         /// <summary>Plans levels 1..5. <paramref name="perMarker"/>[i] is the per-marker capacity of level i+1 as the
         /// game will compute it (the game layer reads the prefab's real SpaceMultiplier; previews may pass
         /// <see cref="PerMarker(float)"/> of the core stats). Wanted capacity never decreases with level.
-        /// A pedestrian spawn is planned for every level with markers, and for every level when the site has
-        /// drive lanes (surface lots: it makes the building's private parking reachable for visitors).</summary>
+        /// Pedestrian spawns (the doors, <see cref="BuildingEntrances"/>) are planned for every level whenever the
+        /// building has a facade within the sidewalk's reach: they spread citizens over several entrances instead of
+        /// the single kerbside point, and they make the building's private parking (garage, surface lots) reachable
+        /// for visitors. Without such a facade, levels with markers or drive lanes keep one spawn at
+        /// <see cref="PedestrianSpawnPoint"/>.</summary>
         public static BasementLevelPlan[] Plan(BuildingConfig config, LotLayout layout, SitePlan site, IReadOnlyList<BuildingStats> stats, IReadOnlyList<int> perMarker)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
@@ -178,7 +184,10 @@ namespace Architecte.Core.Layout
             var levels = EffectiveLevels(config, ParkingModes.Resolve(config, layout), perLevel, maxNeed);
             var maxCap = levels * perLevel;
             var anchor = MarkerAnchor(layout, site);
-            var spawnAt = PedestrianSpawnPoint(layout, site);
+            // Doors on the facade (spread over the building clusters); a design whose building is out of the
+            // sidewalk's reach keeps the old single spawn point when it needs one.
+            var doors = BuildingEntrances.Positions(layout, site);
+            var fallback = new[] { PedestrianSpawnPoint(layout, site) };
 
             var result = new BasementLevelPlan[5];
             var prevWanted = 0;
@@ -204,7 +213,7 @@ namespace Architecte.Core.Layout
                     WantedCapacity = wanted,
                     PerMarker = per,
                     Markers = LayoutMarkers(n, anchor, layout),
-                    PedestrianSpawn = n > 0 || site.HasLanes ? spawnAt : (Vec3?)null,
+                    PedestrianSpawns = doors.Count > 0 ? doors : n > 0 || site.HasLanes ? fallback : Array.Empty<Vec3>(),
                 };
             }
             return result;
@@ -262,7 +271,7 @@ namespace Architecte.Core.Layout
             return null;
         }
 
-        /// <summary>Where the pedestrian spawn location goes (y = 0). With a driveway: beside the front-row road
+        /// <summary>Fallback single pedestrian spawn (used only when <see cref="BuildingEntrances"/> finds no door; y = 0). With a driveway: beside the front-row road
         /// cell's drive lane, towards the entrance, 4 m from the street (its nearest pedestrian lane is the drive
         /// pathway's or the sidewalk, both reach the street). Without: 1 m in front of the main entrance, at most
         /// <see cref="MaxSpawnDepth"/> m from the street, so the sidewalk stays within the game's 32 m search.</summary>

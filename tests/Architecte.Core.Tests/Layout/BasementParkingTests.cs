@@ -83,11 +83,23 @@ namespace Architecte.Core.Tests.Layout
         }
 
         [Fact]
-        public void Off_NoMarkers_NoSpawnWithoutSiteLanes()
+        public void Off_NoMarkers_StillGetsDoorsOnTheFacade()
         {
-            var plan = BasementParking.Plan(Cfg(ZoneKind.Residential, Density.High, 3, 3, BasementParking.Off), L("111/111/111"), SitePlan.Empty,
+            var layout = L("111/111/111");
+            var plan = BasementParking.Plan(Cfg(ZoneKind.Residential, Density.High, 3, 3, BasementParking.Off), layout, SitePlan.Empty,
                 Stats((10, 0), (12, 0), (14, 0), (16, 0), (18, 0)), Per1);
-            Assert.All(plan, p => { Assert.Equal(0, p.MarkerCount); Assert.Null(p.PedestrianSpawn); Assert.Equal(0, p.BasementLevels); });
+            var doors = BuildingEntrances.Positions(layout, SitePlan.Empty);
+            Assert.NotEmpty(doors);
+            Assert.All(plan, p => { Assert.Equal(0, p.MarkerCount); Assert.Equal(0, p.BasementLevels); Assert.Equal(doors, p.PedestrianSpawns); });
+            Assert.All(doors, d => Assert.Equal(BuildingEntrances.DoorInset, d.Z)); // front facade, behind the wall
+        }
+
+        [Fact]
+        public void Off_NoMarkers_NoSpawnWithoutSiteLanes_WhenNoFacadeIsInReach()
+        {
+            var plan = BasementParking.Plan(Cfg(ZoneKind.Residential, Density.High, 3, 4, BasementParking.Off), L("555/555/555/111"), SitePlan.Empty,
+                Stats((10, 0), (12, 0), (14, 0), (16, 0), (18, 0)), Per1);
+            Assert.All(plan, p => { Assert.Equal(0, p.MarkerCount); Assert.Null(p.PedestrianSpawn); Assert.Empty(p.PedestrianSpawns); });
         }
 
         [Fact]
@@ -192,10 +204,8 @@ namespace Architecte.Core.Tests.Layout
                     var dx = m.X - road.X; var dz = m.Z - road.Z;
                     Assert.True(System.Math.Sqrt(dx * dx + dz * dz) <= 8.0, $"marker {m} too far from the road cell");
                 }
-                var s = p.PedestrianSpawn!.Value;
-                Assert.Equal(0f, s.Y);
-                Assert.InRange(s.Z, 0.5f, 8f);
-                Assert.InRange(System.Math.Abs(s.X - road.X), 2.5f, 3.5f); // beside the 4 m drive lane
+                // Doors on the street facade, not on the driveway strip: (12, 2) main, (36, 2).
+                Assert.Equal(new[] { new Vec3(12f, 0f, 2f), new Vec3(36f, 0f, 2f) }, p.PedestrianSpawns);
             }
             Assert.Equal(60, plan[4].MarkerCount);
         }
@@ -209,7 +219,7 @@ namespace Architecte.Core.Tests.Layout
             var e = BasementParking.EntrancePoint(layout)!.Value;
             Assert.Equal(new Vec3(20f, 0f, 8f), e);
             var s = plan[0].PedestrianSpawn!.Value;
-            Assert.Equal(new Vec3(20f, 0f, 7f), s);
+            Assert.Equal(new Vec3(20f, 0f, 10f), s); // 2 m behind the front facade of the entrance cell
             Assert.All(plan[0].Markers, m => Assert.InRange(m.Z, 8f, 16f));
         }
 

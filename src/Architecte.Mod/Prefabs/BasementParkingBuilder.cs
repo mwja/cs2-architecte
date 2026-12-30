@@ -69,8 +69,8 @@ namespace Architecte.Mod.Prefabs
                 : $"({p.GetType().Name}, no SpawnLocation)";
     }
 
-    /// <summary>Core <see cref="BasementParking"/> plan -> "Car Garage Location" + "Pedestrian Spawn Location"
-    /// sub-objects APPENDED to the BuildingPrefab's ObjectSubObjects.
+    /// <summary>Core <see cref="BasementParking"/> plan -> "Car Garage Location" markers + one "Pedestrian Spawn Location"
+    /// per door, as sub-objects APPENDED to the BuildingPrefab's ObjectSubObjects.
     /// ORDER MATTERS: PropAttacher.Apply (called just before, in DesignRegistrar) owns ObjectSubObjects and resets it
     /// (or removes it) on every registration, so appending here never doubles up.
     /// Capacity is the game's: per marker max(1, round(BuildingPropertyData.m_SpaceMultiplier))
@@ -86,7 +86,8 @@ namespace Architecte.Mod.Prefabs
         }
 
         /// <summary>Plan for one zone variant (null when the marker prefabs are missing). siteLanesBuilt = the
-        /// prefab gets drive/parking lanes (then every level gets a pedestrian spawn, for visitor access).</summary>
+        /// prefab gets drive/parking lanes. Every level also gets the building's doors as pedestrian spawns
+        /// (core <see cref="BuildingEntrances"/>: spread on the facade, so citizens don't all come and go through one point).</summary>
         public static BasementLevelPlan[] Plan(GeneratedBuilding gen, BuildingStats[] stats, ZoneInfo zone, bool siteLanesBuilt)
         {
             if (gen == null || stats == null || !ParkingMarkerCatalog.Ready) return null;
@@ -94,7 +95,11 @@ namespace Architecte.Mod.Prefabs
             {
                 var per = new int[5];
                 for (var i = 0; i < 5; i++) per[i] = BasementParking.PerMarker(SpaceMultiplierFor(zone, stats[i]));
-                return BasementParking.Plan(gen.Config, gen.Layout, siteLanesBuilt ? gen.Site : SitePlan.Empty, stats, per);
+                var site = siteLanesBuilt ? gen.Site : SitePlan.Empty;
+                var doors = BuildingEntrances.Plan(gen.Layout, site);
+                Mod.LogVerbose($"[Architecte][Doors] Design '{gen.Config?.Id}' zone '{zone?.Name}': {doors.Count} door(s) (lot space, main first): " +
+                               (doors.Count > 0 ? string.Join("; ", doors.Select(d => d.ToString())) : "none in the sidewalk's reach (single fallback spawn if the design needs one)"));
+                return BasementParking.Plan(gen.Config, gen.Layout, site, stats, per);
             }
             catch (Exception e)
             {
@@ -124,9 +129,9 @@ namespace Architecte.Mod.Prefabs
                     m_Probability = 100,
                 });
             }
-            if (plan.PedestrianSpawn.HasValue)
+            foreach (var door in plan.PedestrianSpawns)
             {
-                var g = space.Point(plan.PedestrianSpawn.Value);
+                var g = space.Point(door);
                 add.Add(new ObjectSubObjectInfo
                 {
                     m_Object = ParkingMarkerCatalog.Pedestrian,
@@ -139,7 +144,7 @@ namespace Architecte.Mod.Prefabs
             }
             Mod.LogVerbose($"[Architecte][Basement] {prefab.name}: levels={plan.BasementLevels} target={plan.Target} surface={plan.SurfaceSpots} max={plan.MaxCapacity} " +
                          $"wanted={plan.WantedCapacity} markers={plan.MarkerCount} perMarker={plan.PerMarker} (prefab sm={realSm:0.###} -> {realPer}) " +
-                         $"expectedCapacity={plan.MarkerCount * realPer} pedSpawn={(plan.PedestrianSpawn.HasValue ? "yes" : "no")}" +
+                         $"expectedCapacity={plan.MarkerCount * realPer} doors={plan.PedestrianSpawns.Count} [{string.Join(" ", plan.PedestrianSpawns.Select(d => $"({d.X:0.#},{d.Z:0.#})"))}]" +
                          (realPer != plan.PerMarker ? " WARNING: per-marker capacity differs from the plan" : ""));
             if (add.Count == 0) return;
             if (prefab.TryGet<ObjectSubObjects>(out var so) && so.m_SubObjects != null)
