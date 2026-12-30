@@ -5,7 +5,7 @@ The Paradox Mods page text lives here. `tools/sync-listing.sh` copies every bloc
 and escapes it for XML. Edit only between the markers; the notes outside them are not copied.
 
 - The script refuses to run while a block still contains `TODO` (use `--allow-todo` for a test run).
-- `ModVersion` is not set here: it is read from `<Version>` in `Directory.Build.props` (currently 1.0.0).
+- `ModVersion` is not set here: it is read from `<Version>` in `Directory.Build.props` (currently 1.0.1).
 - The thumbnail is fixed: `src/Architecte.Mod/Properties/Thumbnail.png` (rebuild it with `tools/make-thumbnail.sh`).
 - Publishing steps: [PUBLISHING.md](PUBLISHING.md).
 
@@ -91,12 +91,14 @@ The mod is safe to remove, though related assets will become grey boxes. If you 
 remove all Architecte buildings in the options in the settings menu (Options → Architecte → "Remove all Architecte buildings from this city")
 <!-- END:LongDescription -->
 
-## Changelog (0.0.1)
+## Changelog (1.0.1)
 
 Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
 
 <!-- BEGIN:ChangeLog -->
-First release
+- Fixed panel colours that the game ignored: the active tab, ticked boxes, the hovered size in the plot size picker, section backgrounds and level labels now show, in the game's own UI colours where it has them.
+- Removes thousands of "Unable to resolve custom variable" warnings from the game log.
+- Safer saving: the designs stored in your save are prepared before the game writes it, and Architecte's own files (design library, variants.txt, plot-sizes.txt) can no longer be left half-written by a crash or a forced quit.
 <!-- END:ChangeLog -->
 
 ## Game version
