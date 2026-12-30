@@ -6,6 +6,7 @@ using Game.Net;
 using Game.Prefabs;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Architecte.Mod.Systems.AutoTest
 {
@@ -30,12 +31,25 @@ namespace Architecte.Mod.Systems.AutoTest
             public int ExpectedMarkers, ExpectedPedSpawns, ExpectedCapacity, PerMarker;
             public int GarageResident, GarageVisitor, GarageUnknown;
             public int SurfaceLanes, SurfaceResident, SurfaceVisitor, SurfaceUnknown;
+            /// <summary>Our pedestrian spawns (the doors) in core lot space "(x,z)[cell cx,cz]/own|street|none", and
+            /// the ones the prefab plans (BuildingEntrances via BasementParkingBuilder).</summary>
+            public string Doors, PlannedDoors;
+            public bool DoorsMatchPlan;
+            /// <summary>Live doors in core lot space (for the pedestrian watch).</summary>
+            public List<float2> DoorPoints;
+            /// <summary>The building's SpawnLocationElement buffer (what PathfindTargetSeeker uses): entries of type
+            /// SpawnLocation that are our pedestrian spawns, all SpawnLocation entries, ParkingLane entries.</summary>
+            public int ElemOurPed, ElemSpawn, ElemParkingLane;
+            /// <summary>Notification icons on the building (prefab names); NoPedestrianAccess = the traffic
+            /// configuration's pedestrian connection notification is among them.</summary>
+            public string Icons;
+            public bool NoPedestrianAccess;
             public int GarageParked => GarageResident + GarageVisitor + GarageUnknown;
             public int SurfaceParked => SurfaceResident + SurfaceVisitor + SurfaceUnknown;
 
             public bool StructureOk =>
                 Markers == ExpectedMarkers && PedSpawns == ExpectedPedSpawns && GarageLanes == ExpectedMarkers &&
-                MarkersCarLinked == Markers && PedSpawnsLinked == PedSpawns && Capacity == ExpectedCapacity;
+                MarkersCarLinked == Markers && PedSpawnsLinked == PedSpawns && Capacity == ExpectedCapacity && DoorsMatchPlan;
 
             public override string ToString() =>
                 $"basement: markers={Markers}/{ExpectedMarkers} (carLinked={MarkersCarLinked}: own={MarkersOwnLane} street={MarkersStreetLane}) " +
@@ -43,6 +57,9 @@ namespace Architecte.Mod.Systems.AutoTest
                 $"garageLanes={GarageLanes} restricted={GarageRestricted} capacity={Capacity}/{ExpectedCapacity} (perMarker {PerMarker}) vehicleCount={VehicleCount} fee={Fee} " +
                 $"garageParked={GarageParked} (residents {GarageResident}, visitors {GarageVisitor}, unknown {GarageUnknown}) " +
                 $"surfaceParked={SurfaceParked} on {SurfaceLanes} lanes (residents {SurfaceResident}, visitors {SurfaceVisitor}, unknown {SurfaceUnknown}) " +
+                $"doors=[{Doors}] planned=[{PlannedDoors}] doorsMatchPlan={DoorsMatchPlan} " +
+                $"spawnElements: ourPed={ElemOurPed}/{ExpectedPedSpawns} spawn={ElemSpawn} parkingLane={ElemParkingLane} " +
+                $"icons=[{Icons}]{(NoPedestrianAccess ? " NO-PEDESTRIAN-ACCESS" : "")} " +
                 $"structure={(StructureOk ? "OK" : "MISMATCH")}";
         }
 
@@ -51,8 +68,20 @@ namespace Architecte.Mod.Systems.AutoTest
             var c = new Counts();
             if (building == Entity.Null || !em.Exists(building) || !em.HasComponent<PrefabRef>(building)) return c;
             var prefabEntity = em.GetComponentData<PrefabRef>(building).m_Prefab;
-            if (prefabs.TryGetPrefab<BuildingPrefab>(prefabEntity, out var bp) && bp != null)
+            prefabs.TryGetPrefab<BuildingPrefab>(prefabEntity, out var bp);
+            if (bp != null)
                 c.ExpectedCapacity = BasementParkingBuilder.ExpectedCapacity(bp, out c.ExpectedMarkers, out c.PerMarker, out c.ExpectedPedSpawns);
+
+            // Doors in core lot space (BuildingSpace: core = (W*4 - local.x, D*4 - local.z)), live and planned.
+            var lot = bp != null ? new int2(bp.m_LotWidth, bp.m_LotDepth) : new int2(0, 0);
+            var live = new List<float2>();
+            var planned = new List<float2>();
+            if (bp != null && bp.TryGet<ObjectSubObjects>(out var so) && so.m_SubObjects != null)
+                foreach (var o in so.m_SubObjects)
+                    if (o?.m_Object != null && o.m_Object == ParkingMarkerCatalog.Pedestrian)
+                        planned.Add(new float2(lot.x * 4f - o.m_Position.x, lot.y * 4f - o.m_Position.z));
+            var bt = em.HasComponent<Game.Objects.Transform>(building) ? em.GetComponentData<Game.Objects.Transform>(building) : default;
+            var doorText = new List<string>();
 
             // Our "Pedestrian Spawn Location" prefab only: vanilla benches / picnic tables add their own sit spots.
             var ourPed = ParkingMarkerCatalog.Pedestrian != null && prefabs.TryGetEntity(ParkingMarkerCatalog.Pedestrian, out var pe) ? pe : Entity.Null;
@@ -87,12 +116,55 @@ namespace Architecte.Mod.Systems.AutoTest
                     {
                         if (pf != ourPed) { c.OtherPedSpawns++; continue; }
                         c.PedSpawns++;
+                        if (em.HasComponent<Game.Objects.Transform>(e))
+                        {
+                            var local = math.mul(math.inverse(bt.m_Rotation), em.GetComponentData<Game.Objects.Transform>(e).m_Position - bt.m_Position);
+                            var core = new float2(lot.x * 4f - local.x, lot.y * 4f - local.z);
+                            live.Add(core);
+                            doorText.Add($"({core.x:0.#},{core.y:0.#})[cell {(int)math.floor(core.x / 8f)},{(int)math.floor(core.y / 8f)}]/" +
+                                         (sl.m_ConnectedLane1 == Entity.Null ? "none" : own ? "own" : "street"));
+                        }
                         if (sl.m_ConnectedLane1 == Entity.Null) continue;
                         c.PedSpawnsLinked++;
                         if (own) c.PedSpawnsOwnLane++;
                     }
                 }
             }
+
+            c.Doors = string.Join(" ", doorText);
+            c.PlannedDoors = string.Join(" ", planned.ConvertAll(p => $"({p.x:0.#},{p.y:0.#})"));
+            c.DoorsMatchPlan = live.Count == planned.Count && planned.TrueForAll(p => live.Exists(q => math.distance(p, q) < 0.5f));
+            c.DoorPoints = live;
+
+            if (em.HasBuffer<SpawnLocationElement>(building))
+            {
+                var els = em.GetBuffer<SpawnLocationElement>(building, true);
+                for (var i = 0; i < els.Length; i++)
+                {
+                    if (els[i].m_Type == SpawnLocationType.ParkingLane) { c.ElemParkingLane++; continue; }
+                    if (els[i].m_Type != SpawnLocationType.SpawnLocation) continue;
+                    c.ElemSpawn++;
+                    var s = els[i].m_SpawnLocation;
+                    if (ourPed != Entity.Null && em.Exists(s) && em.HasComponent<PrefabRef>(s) && em.GetComponentData<PrefabRef>(s).m_Prefab == ourPed) c.ElemOurPed++;
+                }
+            }
+            var pedIcon = Entity.Null;
+            using (var tq = em.CreateEntityQuery(ComponentType.ReadOnly<TrafficConfigurationData>()))
+                if (tq.CalculateEntityCount() == 1) pedIcon = tq.GetSingleton<TrafficConfigurationData>().m_PedestrianConnectionNotification;
+            var icons = new List<string>();
+            if (em.HasBuffer<Game.Notifications.IconElement>(building))
+            {
+                var ib = em.GetBuffer<Game.Notifications.IconElement>(building, true);
+                for (var i = 0; i < ib.Length; i++)
+                {
+                    var ic = ib[i].m_Icon;
+                    if (!em.Exists(ic) || !em.HasComponent<PrefabRef>(ic)) continue;
+                    var ipf = em.GetComponentData<PrefabRef>(ic).m_Prefab;
+                    if (ipf == pedIcon && pedIcon != Entity.Null) c.NoPedestrianAccess = true;
+                    icons.Add(prefabs.TryGetPrefab<PrefabBase>(ipf, out var ipb) && ipb != null ? ipb.name : ipf.ToString());
+                }
+            }
+            c.Icons = string.Join(",", icons);
 
             var garage = new HashSet<Entity>();
             var surface = new HashSet<Entity>();
