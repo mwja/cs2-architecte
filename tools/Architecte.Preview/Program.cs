@@ -8,7 +8,9 @@ using Architecte.Core.Config;
 using Architecte.Core.Export;
 using Architecte.Core.Generation;
 using Architecte.Core.Geometry;
+using Architecte.Core.Layout;
 using Architecte.Core.Math;
+using Architecte.Core.Styles;
 using Architecte.Core.Textures;
 using Architecte.Preview;
 
@@ -273,6 +275,188 @@ if (args.Length >= 2 && args[0] == "--themes")
         {
             var r = new SoftwareRenderer(1600, 1000, 2);
             var ctr = new Vec3(x0 * 0.5f, 8f, 14f);
+            r.LookAt(ctr + eyeDir.Normalized * (x0 * dist + 20f), ctr, 40f);
+            r.DrawGround(-20, -15, x0 + 20, 60, ThumbnailRenderer.GroundColour);
+            foreach (var (m, a, x) in meshes) r.Draw(m, a, new Vec3(x, 0, 0));
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"{tag}_{look}.png"));
+        }
+    }
+    Console.WriteLine($"Output: {Path.GetFullPath(dir)}");
+    return;
+}
+// Styles study: Architecte.Preview --styles <outDir> [name-substring ...]
+//   per Samples.Styles design: <name>_levels.png, <name>_street.png, <name>_aerial.png (as --themes);
+//   compare_<lot>_L<level>.png: the same lot and seed in brick, glass, haussmann, altbau and swiss side by side;
+//   street_<style>.png / street_<style>_low.png: a row of designs along one street from the game camera.
+if (args.Length >= 2 && args[0] == "--styles")
+{
+    var dir = args[1];
+    Directory.CreateDirectory(dir);
+    var filters = args.Skip(2).ToArray();
+    bool Want(string n) => filters.Length == 0 || filters.Any(f => n.Contains(f, StringComparison.OrdinalIgnoreCase));
+    var gen = new BuildingGenerator();
+    var gopts = new GenerationOptions { AtlasTileSize = 256 };
+    var themesS = new ProceduralTextureThemes();
+    var texS = new Dictionary<string, TextureSet>();
+    TextureSet TexS(string id)
+    {
+        if (!texS.TryGetValue(id, out var ts))
+        {
+            ts = themesS.Generate(id, 256); texS[id] = ts;
+            PngWriter.WriteFile(ts.Albedo, Path.Combine(dir, $"atlas_{id}_albedo.png"));
+        }
+        return ts;
+    }
+    foreach (var (n, c) in Samples.Styles())
+    {
+        if (!Want(n)) continue;
+        var sw = Stopwatch.StartNew();
+        var b = gen.Generate(c, gopts);
+        var ts = TexS(b.TextureThemeId);
+        var geoms = b.Geometries.Values.ToList();
+        float lotW = c.Width * 8f, lotD = c.Depth * 8f;
+        RenderRow(Path.Combine(dir, $"{n}_levels.png"), geoms.Select(g => g.Lod0!).ToList(), ts.Albedo, lotW, lotD, 6f);
+        var top = b.ForLevel(5).Lod0!;
+        var (mn, mx) = top.Bounds();
+        {
+            var r = new SoftwareRenderer(1400, 1000, 2);
+            var target = new Vec3(System.Math.Min(lotW * 0.5f, 10f), 7f, 0f);
+            r.LookAt(new Vec3(target.X - 8f, 1.7f, -18f), target, 60f);
+            r.DrawGround(mn.X - 8, -10f, mx.X + 8, mx.Z + 8, ThumbnailRenderer.GroundColour);
+            r.Draw(top, ts.Albedo, Vec3.Zero);
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"{n}_street.png"));
+        }
+        foreach (var lvl in new[] { 3, 5 })
+        {
+            var m3 = b.ForLevel(lvl).Lod0!;
+            var (a0, a1) = m3.Bounds();
+            var ctr = (a0 + a1) * 0.5f;
+            var size = System.Math.Max(a1.X - a0.X, System.Math.Max(a1.Z - a0.Z, a1.Y));
+            var r = new SoftwareRenderer(1400, 1000, 2);
+            r.LookAt(ctr + new Vec3(-0.7f, 0.75f, -1.0f).Normalized * (size * 1.3f + 12f), ctr, 40f);
+            r.DrawGround(a0.X - 15, a0.Z - 15, a1.X + 15, a1.Z + 15, ThumbnailRenderer.GroundColour);
+            r.Draw(m3, ts.Albedo, Vec3.Zero);
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"{n}_aerial_L{lvl}.png"));
+        }
+        Console.WriteLine($"{n,-38} theme {b.TextureThemeId,-10} tris L1/L3/L5 {string.Join("/", new[] { 1, 3, 5 }.Select(l => b.ForLevel(l).Lod0!.TriangleCount))}  lod1 L5 {b.ForLevel(5).Lods[0].TriangleCount}  floors L1/L3/L5 {string.Join("/", new[] { 1, 3, 5 }.Select(l => b.ForLevel(l).Floors))} h L5 {b.ForLevel(5).HeightMeters:0.0} m  {sw.ElapsedMilliseconds} ms");
+    }
+    // Comparison sheets: one lot, five styles, side by side (same camera, same seed).
+    var styleIds = new[] { "brick", "glass", "haussmann", "altbau", "swiss", "georgian" };
+    foreach (var (tag, zone, dens, w, dp, seed) in new[]
+    {
+        ("mixed_4x4", ZoneKind.MixedUse, Density.Medium, 4, 4, 42UL),
+        ("res_3x5", ZoneKind.Residential, Density.High, 3, 5, 17UL),
+        ("com_6x4", ZoneKind.Commercial, Density.Medium, 6, 4, 9UL),
+        ("res_courtyard_10x8", ZoneKind.Residential, Density.High, 10, 8, 23UL),
+    })
+    {
+        if (!Want("compare_" + tag)) continue;
+        foreach (var lvl in new[] { 1, 3, 5 })
+        {
+            var r = new SoftwareRenderer(2000, 900, 2);
+            var step = w * 8f + 10f;
+            var totalW = step * styleIds.Length - 10f;
+            float maxH = 0f;
+            var meshes = new List<(MeshData m, TextureImage a, float x)>();
+            for (var i = 0; i < styleIds.Length; i++)
+            {
+                var cfg = new BuildingConfig { Id = "cmp", StyleId = styleIds[i], Zone = zone, Density = dens, Width = w, Depth = dp, Seed = seed };
+                var b = gen.Generate(cfg, gopts);
+                var g = b.ForLevel(lvl);
+                maxH = System.Math.Max(maxH, g.HeightMeters + 6f);
+                meshes.Add((g.Lod0!, TexS(b.TextureThemeId).Albedo, i * step));
+            }
+            var ctrC = new Vec3(totalW * 0.5f, maxH * 0.35f, dp * 4f);
+            r.LookAt(ctrC + new Vec3(-0.1f, 0.5f, -1f).Normalized * (totalW * 0.7f + maxH), ctrC, 38f);
+            r.DrawGround(-30, -30, totalW + 30, dp * 8f + 30, ThumbnailRenderer.GroundColour);
+            foreach (var (m, a, x) in meshes) r.Draw(m, a, new Vec3(x, 0, 0));
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"compare_{tag}_L{lvl}.png"));
+        }
+    }
+    // Corner lots ("decorate sides"): a corner building (left side decorated, full lot) with a plain row neighbour on
+    // its right, seen from the front-left corner of the crossing; L3 and L5. corner_haussmann_row: a street row of
+    // Haussmann blocks ending (on the left) in a decorated corner building.
+    BuildingConfig RowCfg(string style, ZoneKind z, Density d, int w, int dp, ulong seed, string? sides)
+    {
+        var c = new BuildingConfig { Id = "corner", StyleId = style, Zone = z, Density = d, Width = w, Depth = dp, Seed = seed, LayoutMode = LayoutMode.Manual };
+        c.Cells = Enumerable.Repeat(CellFunction.Building, w * dp).ToArray();
+        if (sides != null) c.StyleOptions[StyleBase.SidesOptionKey] = sides;
+        return c;
+    }
+    foreach (var look in new[] { "haussmann", "altbau", "georgian" })
+    {
+        if (!Want("corner_" + look)) continue;
+        foreach (var lvl in new[] { 3, 5 })
+        {
+            var corner = gen.Generate(RowCfg(look, ZoneKind.MixedUse, Density.Medium, 3, 4, 42, StyleBase.SidesLeft), gopts);
+            var next = gen.Generate(RowCfg(look, ZoneKind.Residential, Density.Medium, 2, 4, 9, null), gopts);
+            var a = TexS(corner.TextureThemeId).Albedo;
+            var r = new SoftwareRenderer(1600, 1100, 2);
+            var h = corner.ForLevel(lvl).HeightMeters;
+            var ctr = new Vec3(14f, h * 0.45f, 12f);
+            r.LookAt(ctr + new Vec3(-1f, 0.45f, -1f).Normalized * (h * 1.2f + 40f), ctr, 40f);
+            r.DrawGround(-40, -40, 70, 70, ThumbnailRenderer.GroundColour);
+            r.Draw(corner.ForLevel(lvl).Lod0!, a, Vec3.Zero);
+            r.Draw(next.ForLevel(lvl).Lod0!, a, new Vec3(24f, 0, 0));
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"corner_{look}_L{lvl}.png"));
+        }
+    }
+    if (Want("corner_haussmann_row"))
+    {
+        var row = new (ZoneKind z, Density d, int w, int dp, ulong seed, int level, string? sides)[]
+        {
+            (ZoneKind.MixedUse, Density.High, 4, 4, 42, 5, StyleBase.SidesLeft), (ZoneKind.Residential, Density.High, 2, 4, 9, 5, null),
+            (ZoneKind.MixedUse, Density.Medium, 3, 4, 77, 3, null), (ZoneKind.Commercial, Density.High, 3, 4, 13, 5, null),
+            (ZoneKind.Residential, Density.Medium, 2, 4, 5, 3, null), (ZoneKind.Residential, Density.High, 3, 4, 31, 5, null),
+        };
+        var meshes = new List<(MeshData m, TextureImage a, float x)>();
+        var x0 = 0f;
+        foreach (var (z, d, w, dp, seed, level, sides) in row)
+        {
+            var b = gen.Generate(RowCfg("haussmann", z, d, w, dp, seed, sides), gopts);
+            meshes.Add((b.ForLevel(level).Lod0!, TexS(b.TextureThemeId).Albedo, x0));
+            x0 += w * 8f;
+        }
+        foreach (var (tag, eyeDir, dist) in new[] { ("corner_haussmann_row", new Vec3(-1.1f, 0.6f, -1f), 0.6f), ("corner_haussmann_row_low", new Vec3(-1.4f, 0.2f, -1f), 0.55f) })
+        {
+            var r = new SoftwareRenderer(1800, 1000, 2);
+            var ctr = new Vec3(x0 * 0.33f, 10f, 14f);
+            r.LookAt(ctr + eyeDir.Normalized * (x0 * dist + 20f), ctr, 40f);
+            r.DrawGround(-40, -30, x0 + 20, 60, ThumbnailRenderer.GroundColour);
+            foreach (var (m, a, x) in meshes) r.Draw(m, a, new Vec3(x, 0, 0));
+            PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"{tag}.png"));
+        }
+    }
+    // Street rows.
+    foreach (var look in new[] { "haussmann", "altbau", "swiss", "georgian" })
+    {
+        if (!Want("street_" + look)) continue;
+        var row = look == "swiss"
+            ? new (ZoneKind z, Density d, int w, int dp, ulong seed, int level)[]
+            {
+                (ZoneKind.Residential, Density.Medium, 4, 4, 42, 3), (ZoneKind.Residential, Density.Medium, 3, 4, 9, 5),
+                (ZoneKind.MixedUse, Density.Medium, 4, 4, 77, 5), (ZoneKind.Residential, Density.Low, 3, 3, 13, 3),
+                (ZoneKind.Residential, Density.Medium, 4, 4, 5, 1),
+            }
+            : new (ZoneKind z, Density d, int w, int dp, ulong seed, int level)[]
+            {
+                (ZoneKind.MixedUse, Density.High, 3, 4, 42, 5), (ZoneKind.Residential, Density.High, 2, 4, 9, 5),
+                (ZoneKind.MixedUse, Density.Medium, 4, 4, 77, 3), (ZoneKind.Commercial, Density.High, 3, 4, 13, 5),
+                (ZoneKind.Residential, Density.Medium, 2, 4, 5, 3), (ZoneKind.Office, Density.High, 4, 4, 31, 5),
+            };
+        var meshes = new List<(MeshData m, TextureImage a, float x)>();
+        var x0 = 0f;
+        foreach (var (z, d, w, dp, seed, level) in row)
+        {
+            var cfg = new BuildingConfig { Id = "street", StyleId = look, Zone = z, Density = d, Width = w, Depth = dp, Seed = seed };
+            var b = gen.Generate(cfg, gopts);
+            meshes.Add((b.ForLevel(level).Lod0!, TexS(b.TextureThemeId).Albedo, x0));
+            x0 += w * 8f;
+        }
+        foreach (var (tag, eyeDir, dist) in new[] { ("street", new Vec3(-0.45f, 0.9f, -1f), 1.0f), ("street_low", new Vec3(-0.3f, 0.2f, -1f), 0.75f) })
+        {
+            var r = new SoftwareRenderer(1600, 1000, 2);
+            var ctr = new Vec3(x0 * 0.5f, 9f, 14f);
             r.LookAt(ctr + eyeDir.Normalized * (x0 * dist + 20f), ctr, 40f);
             r.DrawGround(-20, -15, x0 + 20, 60, ThumbnailRenderer.GroundColour);
             foreach (var (m, a, x) in meshes) r.Draw(m, a, new Vec3(x, 0, 0));

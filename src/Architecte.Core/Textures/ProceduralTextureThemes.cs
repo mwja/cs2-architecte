@@ -35,8 +35,12 @@ namespace Architecte.Core.Textures
         public const string BrickBrown = "brick-brown";
         public const string BrickDark = "brick-dark";
         public const string Glass = "glass";
+        public const string Haussmann = "haussmann";
+        public const string Altbau = "altbau";
+        public const string Swiss = "swiss";
+        public const string Georgian = "georgian";
 
-        private static readonly string[] Ids = { Vanilla, MetroPodium, MetroTerrace, Brick, BrickBrown, BrickDark, Glass };
+        private static readonly string[] Ids = { Vanilla, MetroPodium, MetroTerrace, Brick, BrickBrown, BrickDark, Glass, Haussmann, Altbau, Swiss, Georgian };
 
         public IReadOnlyList<string> ThemeIds => Ids;
 
@@ -51,6 +55,10 @@ namespace Architecte.Core.Textures
                 case BrickBrown: return ThemePalette.Brick(ThemePalette.BrickTone.Brown);
                 case BrickDark: return ThemePalette.Brick(ThemePalette.BrickTone.Dark);
                 case Glass: return ThemePalette.Glass();
+                case Haussmann: return ThemePalette.Haussmann();
+                case Altbau: return ThemePalette.Altbau();
+                case Swiss: return ThemePalette.Swiss();
+                case Georgian: return ThemePalette.Georgian();
                 default: throw new ArgumentException($"Unknown texture theme '{themeId}'", nameof(themeId));
             }
         }

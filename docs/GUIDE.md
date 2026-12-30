@@ -43,8 +43,14 @@ on the right shows the floors, height and jobs or homes at levels 1, 3 and 5.
 
 ![The Style dropdown](guide/05_style.png)
 
-Choose the zone, density and **Style** (5a): Vanilla, Metro podium, Metro terrace, **Brick (historic)** or
-**Glass (contemporary)**. Brick also has a colour choice: auto, red, brown or dark.
+Choose the zone, density and **Style** (5a): Vanilla, Metro podium, Metro terrace, **Brick (historic)**,
+**Glass (contemporary)**, **Haussmann (Paris)**, **Altbau (German)** or **Georgian (London)**. Brick also has a colour
+choice: auto, red, brown or dark.
+
+The three street-row styles (Haussmann, Altbau, Georgian) fill the lot from side to side with blank party walls, so
+neighbouring buildings join into one terrace. For a corner lot, **Decorate sides** puts a full facade on the left, the
+right or both sides (as seen from the street): windows, balconies, cornice, dormers, and shopfronts wrapping the corner
+for shops. The decorated wall stands 0.65 m in from the lot edge.
 
 ![Floors](guide/06_floors.png)
 

@@ -13,7 +13,9 @@ building cell by cell, and Architecte generates a zoned building that grows from
 3. Paint cells (building, courtyard, garden, plaza, walkway, parking, road) or use **Auto layout**. Choose the
    zone, density, style, massing, minimum/maximum floors and parking. Styles: **Vanilla**, **Metro podium**,
    **Metro terrace**, **Brick (historic)** (old main-street brick with shopfronts; colour: red, brown, dark or
-   auto) and **Glass (contemporary)** (glass and concrete, podium towers).
+   auto), **Glass (contemporary)** (glass and concrete, podium towers), and three street-row styles:
+   **Haussmann (Paris)**, **Altbau (German)** and **Georgian (London)**. Street-row styles stand on the lot sides with
+   blank party walls; **Decorate sides** (left, right or both) gives a corner building a full facade on its side street.
    Under **More options**, **Colours** sets the design's own wall, trim and roof colours and the **colour variety**
    between its copies (off, subtle, varied). Single buildings can be recoloured with the game's colour panel or the
    Recolor mod.

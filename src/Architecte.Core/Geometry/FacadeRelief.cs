@@ -37,6 +37,9 @@ namespace Architecte.Core.Geometry
         /// <summary>Triangles of glass-only bays beyond the flat bays.</summary>
         public int GlassTriangles { get; internal set; }
         public int Rooms { get; internal set; }
+        /// <summary>True for points inside a massing volume (set by the mesher): continuous balconies close their ends only
+        /// where the run ends in the open, not against a neighbouring wing.</summary>
+        public System.Func<Vec3, bool>? InsideVolume { get; set; }
 
         public ReliefContext(FacadeOpenings openings, ReliefOptions options, RectXZ lot)
         {
@@ -223,6 +226,7 @@ namespace Architecte.Core.Geometry
             {
                 case OpeningExtra.Balcony:
                 {
+                    if (op.Continuous) { EmitContinuousBalcony(mb, face, op, kind, a, b, y0, y1, D, ctx); break; }
                     // Slab.
                     Quad(mb, face, a, b, y0, y1, D, kind, e.S0, e.T0, e.S1, e.T1);
                     Up(mb, face, a, b, y1, 0f, D, kind, e.S0, e.T0, e.S1, e.T1);
@@ -262,6 +266,37 @@ namespace Architecte.Core.Geometry
                     CapPlusU(mb, face, b, y0, y1, 0f, D, kind, e.S1 - 0.02f, e.T0, e.S1, e.T1);
                     break;
                 }
+            }
+        }
+
+        /// <summary>One bay of a continuous balcony: slab and front balustrade over the whole bay; end caps and side
+        /// balustrades only where the balcony run ends (the face ends).</summary>
+        private static void EmitContinuousBalcony(MeshBuilder mb, WallFace face, TileOpening op, SurfaceKind kind, float a, float b, float y0, float y1, float D, ReliefContext ctx)
+        {
+            var e = op.ExtraRect;
+            float yMid = (y0 + y1) * 0.5f;
+            bool endA = a <= Eps && !(ctx.InsideVolume?.Invoke(face.Point(a - 0.05f, yMid, D * 0.5f)) ?? false);
+            bool endB = b >= face.Length - Eps && !(ctx.InsideVolume?.Invoke(face.Point(b + 0.05f, yMid, D * 0.5f)) ?? false);
+            Quad(mb, face, a, b, y0, y1, D, kind, e.S0, e.T0, e.S1, e.T1);
+            Up(mb, face, a, b, y1, 0f, D, kind, e.S0, e.T0, e.S1, e.T1);
+            Down(mb, face, a, b, y0, 0f, D, kind, e.S0, e.T0, e.S1, e.T1);
+            float t = 0.05f, top = y1 + op.BalustradeHeight;
+            var br = op.BalustradeRect;
+            Quad(mb, face, a, b, y1, top, D, kind, br.S0, br.T0, br.S1, br.T1);
+            QuadBack(mb, face, a, b, y1, top, D - t, kind, br.S0, br.T0, br.S1, br.T1);
+            Up(mb, face, a, b, top, D - t, D, SurfaceKind.Trim, 0f, 0.6f, 1f, 0.75f);
+            float side = System.Math.Min(0.25f, br.Width * 0.25f);
+            if (endA)
+            {
+                CapMinusU(mb, face, a, y0, y1, 0f, D, kind, e.S0, e.T0, e.S0 + 0.01f, e.T1);
+                CapMinusU(mb, face, a, y1, top, 0f, D, kind, br.S0, br.T0, br.S0 + side, br.T1);
+                CapPlusU(mb, face, a + t, y1, top, 0f, D - t, kind, br.S0, br.T0, br.S0 + side, br.T1);
+            }
+            if (endB)
+            {
+                CapPlusU(mb, face, b, y0, y1, 0f, D, kind, e.S1 - 0.01f, e.T0, e.S1, e.T1);
+                CapPlusU(mb, face, b, y1, top, 0f, D, kind, br.S1 - side, br.T0, br.S1, br.T1);
+                CapMinusU(mb, face, b - t, y1, top, 0f, D - t, kind, br.S1 - side, br.T0, br.S1, br.T1);
             }
         }
 

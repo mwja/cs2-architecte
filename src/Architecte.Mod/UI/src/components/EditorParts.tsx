@@ -16,6 +16,8 @@ import styles from "../Architecte.module.scss";
 // Mixed use sits next to residential, as in the game's Zones menu (it grows in the residential "Mixed" zones).
 export const ZONES = [ZoneKind.Residential, ZoneKind.MixedUse, ZoneKind.Commercial, ZoneKind.Office, ZoneKind.Industrial];
 export const DENSITIES = [Density.Low, Density.Medium, Density.High];
+/** "Decorate sides" choices of party-wall styles ("" = none: blank party walls). */
+const SIDES = ["", "left", "right", "both"];
 
 /** Draft + preview + the edit operations both editors use. */
 export function useEditorModel() {
@@ -103,6 +105,7 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
   const styleDto = styleList.find((st) => st.Id === draft.StyleId);
   const massing = styleDto?.MassingToggle;
   const variants = styleDto?.Variants ?? [];
+  const partyWalls = !!styleDto?.PartyWalls;
   return (
     <>
     <div className={styles.pickers}>
@@ -133,12 +136,20 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
             options={[{ value: "", label: t("Variant.Auto") }, ...variants.map((v) => ({ value: v, label: t(`Variant.${draft.StyleId}.${v}`) }))]}
             onChange={(v) => set({ Variant: v })}
           />
+        ) : partyWalls ? (
+          <Select<string>
+            label={t("Sides")}
+            value={SIDES.includes(draft.Sides ?? "") ? draft.Sides ?? "" : ""}
+            options={SIDES.map((v) => ({ value: v, label: t(`Sides.${v || "none"}`) }))}
+            onChange={(v) => set({ Sides: v })}
+          />
         ) : (
           <div className={styles.pickerPlaceholder} />
         )}
       </div>
     </div>
     {!service && draft.Zone === ZoneKind.MixedUse && <div className={styles.hint}>{t("Zone.MixedHint")}</div>}
+    {partyWalls && <div className={styles.hint}>{t("Sides.Hint")}</div>}
     <FloorsPicker m={m} />
     </>
   );

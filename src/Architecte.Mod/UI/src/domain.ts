@@ -99,6 +99,8 @@ export interface DraftDto {
   Stepped: boolean;
   /** Colour variant of the style (brick tone); "" = automatic (picked from the seed). */
   Variant?: string;
+  /** Decorated lot sides of party-wall styles: "" none (blank party walls), "left", "right", "both" (seen from the street). */
+  Sides?: string;
   /** StyleOptions growth=natural: the zone spawner may also pick it. false/absent = place-only (Build in city). */
   GrowNaturally?: boolean;
   /** Basement levels when ParkingMode is Underground: -1 Auto (default/absent), 1..3 (StyleOptions basementParking).
@@ -222,6 +224,8 @@ export interface StyleDto {
   MassingToggle: boolean;
   /** Colour variants the style offers (e.g. brick tones); empty = none. */
   Variants?: string[];
+  /** The style builds blank party walls on the lot sides and offers "Decorate sides" (corner buildings). */
+  PartyWalls?: boolean;
 }
 
 export interface StatusDto {

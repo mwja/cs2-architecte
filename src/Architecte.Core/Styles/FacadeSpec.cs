@@ -32,13 +32,21 @@ namespace Architecte.Core.Styles
     /// Every exterior wall gets windows by default: front, sides, back and courtyard faces (a lot side may face a
     /// side street on a corner, the back a rear street).
     /// +wrap: ground-floor shopfronts on every face, courtyard / inner faces too (default: front and lot-edge faces).
-    /// +blankparty: opt-in blank walls on the lot sides / back (old default; "+partywin" is accepted and ignored).</summary>
+    /// +blankparty: opt-in blank walls on the lot sides / back (old default; "+partywin" is accepted and ignored).
+    /// +streetl / +streetr: the left / right face standing near that lot side (within <see cref="SideStreetReach"/>) is a
+    /// side-street face of a corner building: ground floor like a lot-edge face (shopfronts and an entrance for shops),
+    /// never blank (the "decorate sides" option of street-row styles).</summary>
     public sealed class FacadeSpec
     {
         public FacadeKind Kind { get; set; }
         public FacadePattern Pattern { get; set; }
         public bool Wrap { get; set; }
         public bool BlankParty { get; set; }
+        public bool StreetLeft { get; set; }
+        public bool StreetRight { get; set; }
+
+        /// <summary>How far from the lot side a face may stand and still count as the side-street face (+streetl/r).</summary>
+        public const float SideStreetReach = 1f;
 
         public FacadeSpec() { }
         public FacadeSpec(FacadeKind kind, FacadePattern pattern = FacadePattern.Windowed, bool wrap = false, bool blankParty = false)
@@ -53,6 +61,8 @@ namespace Architecte.Core.Styles
             if (Pattern != FacadePattern.Windowed) sb.Append(':').Append(PatternIds[(int)Pattern]);
             if (Wrap) sb.Append("+wrap");
             if (BlankParty) sb.Append("+blankparty");
+            if (StreetLeft) sb.Append("+streetl");
+            if (StreetRight) sb.Append("+streetr");
             return sb.ToString();
         }
 
@@ -76,6 +86,8 @@ namespace Architecte.Core.Styles
             {
                 if (parts[i] == "wrap") spec.Wrap = true;
                 else if (parts[i] == "blankparty") spec.BlankParty = true;
+                else if (parts[i] == "streetl") spec.StreetLeft = true;
+                else if (parts[i] == "streetr") spec.StreetRight = true;
                 // "partywin": windows on party walls, the default now
             }
             return spec;
@@ -162,5 +174,10 @@ namespace Architecte.Core.Styles
         public const string Hip = "hip";          // pitched on all four sides
         public const string Terrace = "terrace";  // paved roof terrace with railing
         public const string None = "none";        // nothing: covered by a volume above (exposed parts still get a flat roof)
+        /// <summary>One pitched roof over all touching volumes of equal eaves height (union of their footprints, hips on
+        /// every free end; MesherOptions.Pitched gives pitch, cap, overhang: a steep pitch with a low cap is a mansard).</summary>
+        public const string HipUnion = "hip-u";
+        /// <summary>Same as <see cref="HipUnion"/> with gable walls on free wing ends.</summary>
+        public const string GableUnion = "gable-u";
     }
 }

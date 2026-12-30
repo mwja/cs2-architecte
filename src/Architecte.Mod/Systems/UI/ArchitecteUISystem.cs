@@ -524,6 +524,7 @@ namespace Architecte.Mod.Systems.UI
                 Name = s.Value,
                 MassingToggle = Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(s.Key) is Architecte.Core.Styles.StyleBase sb && sb.SupportsMassingToggle,
                 Variants = Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(s.Key) is Architecte.Core.Styles.StyleBase vb ? vb.Variants.ToArray() : new string[0],
+                PartyWalls = Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(s.Key) is Architecte.Core.Styles.StyleBase pb && pb.UsesPartyWalls,
             }).ToArray();
         }
 
@@ -565,6 +566,24 @@ namespace Architecte.Mod.Systems.UI
             else c.StyleOptions.Remove(sb.VariantOptionKey);
         }
 
+        /// <summary>The design's decorated sides ("" = none) when its style uses party walls, else "".</summary>
+        private static string SidesOf(BuildingConfig c)
+        {
+            if (!(Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(c.StyleId) is Architecte.Core.Styles.StyleBase sb) || !sb.UsesPartyWalls) return "";
+            var (l, r) = Architecte.Core.Styles.StyleBase.DecoratedSides(c);
+            return l && r ? Architecte.Core.Styles.StyleBase.SidesBoth : l ? Architecte.Core.Styles.StyleBase.SidesLeft : r ? Architecte.Core.Styles.StyleBase.SidesRight : "";
+        }
+
+        /// <summary>Stores the decorated sides of a party-wall style ("" / "none" clears the option, so undecorated designs
+        /// keep their JSON unchanged); other styles and a null value leave the option alone.</summary>
+        private static void ApplySides(BuildingConfig c, string? sides)
+        {
+            if (sides == null || !(Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(c.StyleId) is Architecte.Core.Styles.StyleBase sb) || !sb.UsesPartyWalls) return;
+            if (sides == Architecte.Core.Styles.StyleBase.SidesLeft || sides == Architecte.Core.Styles.StyleBase.SidesRight || sides == Architecte.Core.Styles.StyleBase.SidesBoth)
+                c.StyleOptions[Architecte.Core.Styles.StyleBase.SidesOptionKey] = sides;
+            else c.StyleOptions.Remove(Architecte.Core.Styles.StyleBase.SidesOptionKey);
+        }
+
         internal static DraftDto ToDto(BuildingConfig c, int revision)
         {
             var count = c.Width * c.Depth;
@@ -593,6 +612,7 @@ namespace Architecte.Mod.Systems.UI
                 GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
                 Stepped = !Architecte.Core.Styles.StyleBase.IsVertical(c),
                 Variant = VariantOf(c),
+                Sides = SidesOf(c),
                 GrowNaturally = Architecte.Core.Placement.GrowthPolicy.IsNatural(c),
                 ParkingMode = (int)parking,
                 BasementParking = Architecte.Core.Layout.ParkingModes.LevelsSetting(c, parking),
@@ -623,6 +643,7 @@ namespace Architecte.Mod.Systems.UI
             }
 
             ApplyVariant(c, dto.Variant);
+            ApplySides(c, dto.Sides);
             if (dto.ColorVariety != null && dto.ColorVariety != "?") Architecte.Core.Styles.DesignColors.SetVariety(c, dto.ColorVariety);
             var picked = new[] { dto.WallColor, dto.TrimColor, dto.RoofColor };
             for (var ch = 0; ch < picked.Length; ch++)

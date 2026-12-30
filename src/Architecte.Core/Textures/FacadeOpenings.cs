@@ -53,6 +53,9 @@ namespace Architecte.Core.Textures
         /// <summary>True for a door: the opening reaches (nearly) the floor; no bottom reveal face is needed
         /// when it starts at t = 0.</summary>
         public bool Door;
+        /// <summary>The extra spans the whole bay and joins its neighbours (continuous balcony): end caps only at the
+        /// ends of the face.</summary>
+        public bool Continuous;
     }
 
     /// <summary>Per-theme opening geometry of the facade tiles (WallWindowed, WallWindowedAlt, Shopfront, Entrance,
@@ -114,6 +117,13 @@ namespace Architecte.Core.Textures
                     alt.ExtraDepth = p.BalconyDepth;
                     alt.BalustradeHeight = 1.1f; // covers the painted railing (top rail at 1.0 + 0.02)
                     alt.BalustradeRect = Rect(ax0 - 0.13f, ay0, ax1 + 0.13f, ay0 + 1.05f, wa.X, wa.Y);
+                    if (p.BalconyFullBay)
+                    {
+                        // whole-bay slab [0, W] x [y0 - 0.12, y0], railing over the whole tile
+                        alt.Continuous = true;
+                        alt.ExtraRect = Rect(0f, ay0 - 0.12f, wa.X, ay0, wa.X, wa.Y);
+                        alt.BalustradeRect = Rect(0f, ay0, wa.X, ay0 + 1.05f, wa.X, wa.Y);
+                    }
                     break;
                 case AltWindowKind.PlanterTerrace:
                     // Painted planter box: [x0 - 0.12, x1 + 0.12] x [y0 - 0.05, y0 + 0.42].

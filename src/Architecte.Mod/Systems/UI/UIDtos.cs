@@ -23,6 +23,9 @@ namespace Architecte.Mod.Systems.UI
         /// <summary>Colour variant of the style (e.g. brick tone "red"); "" = automatic (picked from the seed). Only
         /// styles with variants (StyleDto.Variants) read it.</summary>
         public string Variant { get; set; } = "";
+        /// <summary>Decorated lot sides of party-wall styles (StyleDto.PartyWalls): "" = none (blank party walls),
+        /// "left", "right" or "both" (seen from the street). Null = leave the design's choice alone.</summary>
+        public string? Sides { get; set; } = "";
         /// <summary>StyleOptions growth=natural: the zone spawner may also pick it. False = place-only (default).</summary>
         public bool GrowNaturally { get; set; }
         /// <summary>Basement level count when ParkingMode is Underground: -1 Auto (default), 1..3 (StyleOptions
@@ -141,6 +144,8 @@ namespace Architecte.Mod.Systems.UI
         public bool MassingToggle { get; set; }
         /// <summary>Colour variant ids the editor offers ("" Auto is always first in the UI); empty = none.</summary>
         public string[] Variants { get; set; } = new string[0];
+        /// <summary>The style builds blank party walls on the lot sides and offers the "decorate sides" choice.</summary>
+        public bool PartyWalls { get; set; }
     }
 
     public sealed class StatusDto

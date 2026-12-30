@@ -12,7 +12,7 @@ namespace Architecte.Core.Tests.Generation
     /// <summary>The per-design floor range (BuildingConfig.MinFloors / MaxFloors → L1..L5 floors).</summary>
     public class FloorRangeTests
     {
-        private static readonly string[] Styles = { VanillaStyle.StyleId, MetroPodiumStyle.StyleId, MetroTerraceStyle.StyleId, BrickStyle.StyleId, GlassStyle.StyleId };
+        private static readonly string[] Styles = { VanillaStyle.StyleId, MetroPodiumStyle.StyleId, MetroTerraceStyle.StyleId, BrickStyle.StyleId, GlassStyle.StyleId, HaussmannStyle.StyleId, AltbauStyle.StyleId, SwissStyle.StyleId, GeorgianStyle.StyleId };
 
         private static BuildingConfig Cfg(string style, ZoneKind zone, Density density, int w, int d, ulong seed, int min = 0, int max = 0) => new BuildingConfig
         {
