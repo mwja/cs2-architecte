@@ -67,7 +67,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Shots.Enqueue(s3);
             var s3b = PanelShot("colorcustom_panel_tab2", b, true);
             s3b.Before = () => AutoTestCapture.RunScript(ClickVisualTabJs);
-            s3b.AtCapture = () => ProtectedUiOff();
+            s3b.After = () => ProtectedUiOff();
             m_Shots.Enqueue(s3b);
         }
 

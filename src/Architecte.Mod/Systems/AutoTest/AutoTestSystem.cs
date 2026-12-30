@@ -51,6 +51,8 @@ namespace Architecte.Mod.Systems.AutoTest
             public System.Action Before;
             /// <summary>Runs right before the grab, e.g. log what the UI shows.</summary>
             public System.Action AtCapture;
+            /// <summary>Runs after the grab, e.g. close the panel again.</summary>
+            public System.Action After;
             /// <summary>Grab with the Gameface UI (selected-building panel).</summary>
             public bool KeepUI;
         }
@@ -680,6 +682,8 @@ namespace Architecte.Mod.Systems.AutoTest
                         AutoTestResult.Info($"captured {file} ({m_Capture.Width}x{m_Capture.Height}){(m_Capture.Error != null ? " note: " + m_Capture.Error : "")}");
                     }
                     else ShotFailedNoReset($"capture failed: {m_Capture.Error}");
+                    try { m_Shot.After?.Invoke(); }
+                    catch (Exception e) { AutoTestResult.Warn($"shot {m_Shot.Name}: after-action failed: {e.Message}"); }
                     m_FirstShot = false;
                     m_Capture = null;
                     m_Shot = null;
