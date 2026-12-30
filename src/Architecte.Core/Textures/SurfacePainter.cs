@@ -1039,9 +1039,9 @@ namespace Architecte.Core.Textures
             float tone = 1f + (Noise.To01(hp) - 0.5f) * 0.06f;
             float streak = 0.5f + 0.5f * C.FbmXY(x, y, 0.15f, 1.2f, 3, SMoss);
             var c = P.PitchedTile * (tone * (0.94f + 0.1f * streak));
-            s = Sample.Make(c, 0f, 0.55f, 0.5f);
+            s = Sample.Make(c, 0f, 0.25f, 0.35f);
             float seam = C.RepeatX(x, pw, 0.03f);
-            if (seam > 0f) Sample.Over(ref s, Sample.Make(P.PitchedTile * (tone * 1.12f), 0.025f, 0.6f, 0.55f), seam);
+            if (seam > 0f) Sample.Over(ref s, Sample.Make(P.PitchedTile * (tone * 1.12f), 0.025f, 0.3f, 0.4f), seam);
             float seamSh = C.RepeatX(x, pw, 0.06f, 0.035f) * (1f - seam);
             if (seamSh > 0f) s.Shade(1f - 0.18f * seamSh, 0.5f);
             int rows = TileContext.Period(C.H, 2.0f);

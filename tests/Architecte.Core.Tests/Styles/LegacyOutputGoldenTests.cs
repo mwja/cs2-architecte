@@ -159,7 +159,7 @@ namespace Architecte.Core.Tests.Styles
         }
 
         private const string GoldenRows = @"
-theme:haussmann 8C7499C0167D5363
+theme:haussmann 2D47946BD9B35DE4
 theme:altbau AC5B8E716A4318E9
 theme:georgian 50245A93414B2454
 haussmann_Residential_Medium_3x4 2F47E84E73372CCB
