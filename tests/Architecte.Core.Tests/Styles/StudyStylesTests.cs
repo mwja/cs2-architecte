@@ -67,6 +67,7 @@ namespace Architecte.Core.Tests.Styles
         [InlineData("haussmann", HaussmannStyle.MaxFloors)]
         [InlineData("altbau", 6)]
         [InlineData("swiss", 6)]
+        [InlineData("georgian", 5)]
         public void HighDensity_StaysAtTheHistoricHeight_ButStillGrows(string style, int cap)
         {
             foreach (ZoneKind z in new[] { ZoneKind.Residential, ZoneKind.MixedUse, ZoneKind.Office })

@@ -35,6 +35,8 @@ namespace Architecte.Core.Geometry
             public float UpperMaxRise = 2f;
             /// <summary>Dormers on the slopes of free (non-party) faces, one per facade bay (MassingMesher).</summary>
             public bool Dormers;
+            /// <summary>Most dormers per roof group (about 12 triangles each; LOD0 budget on very long lots).</summary>
+            public int MaxDormers = 40;
             /// <summary>Chimney stacks on the party walls (lot sides) at the ridge line (MassingMesher).</summary>
             public bool Chimneys;
 

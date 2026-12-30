@@ -101,7 +101,7 @@ namespace Architecte.Preview
         /// <summary>Styles study (--styles): Haussmann, Altbau and Swiss designs on small street lots, a corner and a courtyard block.</summary>
         public static IEnumerable<(string name, BuildingConfig cfg)> Styles()
         {
-            foreach (var st in new[] { "haussmann", "altbau" })
+            foreach (var st in new[] { "haussmann", "altbau", "georgian" })
             {
                 yield return ($"{st}_small_mixed_med_3x4", C(st, ZoneKind.MixedUse, Density.Medium, 3, 4, 42));
                 yield return ($"{st}_tall_mixed_high_4x4", C(st, ZoneKind.MixedUse, Density.High, 4, 4, 17));

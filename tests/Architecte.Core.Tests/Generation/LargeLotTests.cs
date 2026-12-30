@@ -34,7 +34,7 @@ namespace Architecte.Core.Tests.Generation
 
         public static IEnumerable<object[]> Cases()
         {
-            foreach (var s in new[] { VanillaStyle.StyleId, MetroPodiumStyle.StyleId, MetroTerraceStyle.StyleId, BrickStyle.StyleId, GlassStyle.StyleId, HaussmannStyle.StyleId, AltbauStyle.StyleId, SwissStyle.StyleId })
+            foreach (var s in new[] { VanillaStyle.StyleId, MetroPodiumStyle.StyleId, MetroTerraceStyle.StyleId, BrickStyle.StyleId, GlassStyle.StyleId, HaussmannStyle.StyleId, AltbauStyle.StyleId, SwissStyle.StyleId, GeorgianStyle.StyleId })
                 foreach (ZoneKind z in System.Enum.GetValues(typeof(ZoneKind)))
                     foreach (Density d in System.Enum.GetValues(typeof(Density)))
                         yield return new object[] { s, z, d };

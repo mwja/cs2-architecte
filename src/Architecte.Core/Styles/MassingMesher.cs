@@ -101,11 +101,12 @@ namespace Architecte.Core.Styles
                     foreach (var v in group) rects.Add(v.Footprint);
                     PitchedRoofs.Build(mb, rects, y, lot, po);
                     foreach (var v in group)
-                    {
-                        var self = vols.IndexOf(v);
-                        if (o.Cornice && v.Floors >= 1) AddBandsAround(mb, vols, self, lot, v.TopY - o.CorniceHeight, v.TopY, o.CorniceOutset, o);
-                        if (po.Dormers && o.Openings != null) AddDormers(mb, vols, self, rects, lot, po, o.Openings);
-                    }
+                        if (o.Cornice && v.Floors >= 1) AddBandsAround(mb, vols, vols.IndexOf(v), lot, v.TopY - o.CorniceHeight, v.TopY, o.CorniceOutset, o);
+                    // dormers: street fronts first, then the other faces, up to the budget
+                    var budget = po.MaxDormers;
+                    if (po.Dormers && o.Openings != null)
+                        foreach (var fronts in new[] { true, false })
+                            foreach (var v in group) AddDormers(mb, vols, vols.IndexOf(v), rects, lot, po, o.Openings, fronts, ref budget);
                     if (po.Chimneys) AddChimneys(mb, group, y, lot, po);
                 }
             }
@@ -116,7 +117,7 @@ namespace Architecte.Core.Styles
         /// columns below: a window front set back from the eaves, cheeks and a small gabled cap in the slope material
         /// with a pediment in trim. Bays too close to a hip or valley (the dormer would cut the neighbouring slope) are
         /// skipped.</summary>
-        private static void AddDormers(MeshBuilder mb, List<MassVolume> vols, int self, List<RectXZ> group, RectXZ lot, PitchedRoofs.Options po, FacadeOpenings openings)
+        private static void AddDormers(MeshBuilder mb, List<MassVolume> vols, int self, List<RectXZ> group, RectXZ lot, PitchedRoofs.Options po, FacadeOpenings openings, bool fronts, ref int budget)
         {
             var v = vols[self];
             var win = openings[SurfaceKind.WallWindowed];
@@ -136,7 +137,7 @@ namespace Architecte.Core.Styles
             {
                 var face = WallFace.Of(v.Footprint, (FaceSide)s);
                 var front = face.Side == FaceSide.Front;
-                if (face.OnBoundaryOf(lot) && !front) continue;
+                if (front != fronts || (face.OnBoundaryOf(lot) && !front)) continue;
                 // the slope must belong to this side (not a party gable)
                 var cover = new List<(float a, float b)>();
                 foreach (var oc in Occluders(vols, self, face))
@@ -158,6 +159,7 @@ namespace Architecte.Core.Styles
                     }
                     if (!ok) continue;
                     if (!SlopedAt(face, u, max, lot, po)) continue;
+                    if (budget-- <= 0) return;
                     EmitDormer(mb, face, a, b, y0, y1, e, dEave, dRidge, rr, win.Rect, tile);
                 }
             }

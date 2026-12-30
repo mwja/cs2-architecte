@@ -339,7 +339,7 @@ if (args.Length >= 2 && args[0] == "--styles")
         Console.WriteLine($"{n,-38} theme {b.TextureThemeId,-10} tris L1/L3/L5 {string.Join("/", new[] { 1, 3, 5 }.Select(l => b.ForLevel(l).Lod0!.TriangleCount))}  lod1 L5 {b.ForLevel(5).Lods[0].TriangleCount}  floors L1/L3/L5 {string.Join("/", new[] { 1, 3, 5 }.Select(l => b.ForLevel(l).Floors))} h L5 {b.ForLevel(5).HeightMeters:0.0} m  {sw.ElapsedMilliseconds} ms");
     }
     // Comparison sheets: one lot, five styles, side by side (same camera, same seed).
-    var styleIds = new[] { "brick", "glass", "haussmann", "altbau", "swiss" };
+    var styleIds = new[] { "brick", "glass", "haussmann", "altbau", "swiss", "georgian" };
     foreach (var (tag, zone, dens, w, dp, seed) in new[]
     {
         ("mixed_4x4", ZoneKind.MixedUse, Density.Medium, 4, 4, 42UL),
@@ -365,14 +365,14 @@ if (args.Length >= 2 && args[0] == "--styles")
                 meshes.Add((g.Lod0!, TexS(b.TextureThemeId).Albedo, i * step));
             }
             var ctrC = new Vec3(totalW * 0.5f, maxH * 0.35f, dp * 4f);
-            r.LookAt(ctrC + new Vec3(-0.1f, 0.5f, -1f).Normalized * (totalW * 0.62f + maxH), ctrC, 38f);
+            r.LookAt(ctrC + new Vec3(-0.1f, 0.5f, -1f).Normalized * (totalW * 0.7f + maxH), ctrC, 38f);
             r.DrawGround(-30, -30, totalW + 30, dp * 8f + 30, ThumbnailRenderer.GroundColour);
             foreach (var (m, a, x) in meshes) r.Draw(m, a, new Vec3(x, 0, 0));
             PngWriter.WriteFile(r.Resolve(), Path.Combine(dir, $"compare_{tag}_L{lvl}.png"));
         }
     }
     // Street rows.
-    foreach (var look in new[] { "haussmann", "altbau", "swiss" })
+    foreach (var look in new[] { "haussmann", "altbau", "swiss", "georgian" })
     {
         if (!Want("street_" + look)) continue;
         var row = look == "swiss"

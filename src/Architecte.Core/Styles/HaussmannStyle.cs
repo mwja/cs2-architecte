@@ -25,7 +25,7 @@ namespace Architecte.Core.Styles
         public const int MaxFloors = 7;
 
         /// <summary>Historic height limit: when the zone's default floors (L1 minimum .. L5 maximum) go past
-        /// <paramref name="max"/>, they are compressed linearly into [min(4, L1 min), max], so the block still grows
+        /// <paramref name="max"/>, they are compressed linearly into [min(L1 min, max(3, max - 3)), max], so the block still grows
         /// between levels (high density: about 4 / 5 / 7). A design's own floor range is used as it is.</summary>
         internal static int CapFloors(BuildingConfig config, int floors, int max)
         {
@@ -33,7 +33,7 @@ namespace Architecte.Core.Styles
             int lo = LevelProgression.GetEnvelope(config.Zone, config.Density, 1).MinFloors;
             int hi = LevelProgression.GetEnvelope(config.Zone, config.Density, 5).MaxFloors;
             if (hi <= max) return floors;
-            int lo2 = System.Math.Min(4, lo);
+            int lo2 = System.Math.Min(lo, System.Math.Max(3, max - 3));
             var t = (float)(floors - lo) / System.Math.Max(1, hi - lo);
             var f = lo2 + (int)System.Math.Floor(t * (max - lo2) + 0.5f);
             return System.Math.Max(1, System.Math.Min(max, f));
@@ -140,6 +140,41 @@ namespace Architecte.Core.Styles
             else if (pick < 0.75f) { alt = new HashSet<int>(); altPattern = FacadePattern.Windowed; basePattern = FacadePattern.AltColumns3; }
             else { alt = new HashSet<int> { System.Math.Min(2, System.Math.Max(1, floors - 1)) }; altPattern = FacadePattern.AltColumns2; basePattern = FacadePattern.Windowed; }
             foreach (var r in rects) HaussmannStyle.AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, alt, altPattern, 4.2f, 3.4f, basePattern);
+            return m;
+        }
+    }
+
+    /// <summary>London terrace (styles study): the same stack with a lower ground storey (white stucco shopfronts and
+    /// doors), yellow stock brick above, white sashes, tall first-floor windows with iron balconettes (the alternate tile
+    /// on the 1st floor), a cornice, and a slate roof with dormers and chimney stacks on the party walls.</summary>
+    public sealed class GeorgianStyle : StyleBase
+    {
+        public const string StyleId = "georgian";
+        public override string Id => StyleId;
+        public override string DisplayName => "Georgian (London)";
+        public override string Description => "London terraces: stock brick, white stucco ground floors, sash windows, iron balconettes, slate roofs and chimneys.";
+
+        private static readonly VanillaStyle VanillaMassing = new VanillaStyle();
+
+        protected override MesherOptions MeshOptions => new MesherOptions
+        {
+            CorniceHeight = 0.4f, CorniceOutset = 0.2f,
+            Pitched = new PitchedRoofs.Options
+            {
+                Slope = 1.0f, MaxRise = 3.6f, Overhang = 0.15f, GableOnLotSides = true, Dormers = true, Chimneys = true,
+            },
+        };
+
+        public override BuildingMassing BuildMassing(BuildingConfig config, LotLayout layout, LevelEnvelope envelope, DeterministicRandom rng)
+        {
+            if (config.Zone == ZoneKind.Industrial) return VanillaMassing.BuildMassing(config, layout, envelope, rng);
+            var frac = rng.Fork(2).NextFloat();
+            var rects = Footprints(layout, LotEdgeInset, LotEdgeInset, 0f);
+            var floors = HaussmannStyle.CapFloors(config, ChooseFloors(envelope, frac), 5);
+            var m = new BuildingMassing();
+            var alt = new HashSet<int>();
+            if (floors >= 2) alt.Add(1);
+            foreach (var r in rects) HaussmannStyle.AddRow(m, r, floors, config.Zone, RoofIds.HipUnion, alt, FacadePattern.AltAll, 3.7f, 3.1f);
             return m;
         }
     }

@@ -24,6 +24,7 @@ namespace Architecte.Core.Styles
             r.Register(new HaussmannStyle());
             r.Register(new AltbauStyle());
             r.Register(new SwissStyle());
+            r.Register(new GeorgianStyle());
             return r;
         }
 

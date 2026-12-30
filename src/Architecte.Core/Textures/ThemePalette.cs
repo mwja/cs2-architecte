@@ -286,6 +286,27 @@ namespace Architecte.Core.Textures
             return p;
         }
 
+        /// <summary>London terrace (Georgian / early Victorian): yellow stock brick, white-painted stucco ground floor with
+        /// rustication, white sash windows (three over three) under stone lintels, tall first-floor windows with iron
+        /// balconettes, a stucco cornice band and a slate roof with dormers and chimney stacks on the party walls.</summary>
+        public static ThemePalette Georgian()
+        {
+            var p = Brick(BrickTone.Red);
+            p.Id = "georgian";
+            p.Wall = Col.Hex(0xB39A70); p.Mortar = Col.Hex(0xCFC6B4); p.WallVariation = 0.06f; p.CommonBond = false;
+            p.GroundWall = WallMaterial.Rusticated; p.Ground = Col.Hex(0xE9E4D8); p.Dirt = 1.0f;
+            p.Main = new WindowSpec { Width = 1.05f, Height = 1.8f, Sill = 0.8f, Columns = 3, TransomFromTop = 0.9f, FrameWidth = 0.07f, BarWidth = 0.035f, Reveal = 0.14f };
+            p.Alt = new WindowSpec { Width = 1.1f, Height = 2.35f, Sill = 0.2f, Columns = 3, TransomFromTop = 1.17f, FrameWidth = 0.07f, BarWidth = 0.035f, Reveal = 0.14f };
+            p.AltKind = AltWindowKind.JulietBalcony; p.IronRailing = true; p.BalconyDepth = 0.35f;
+            p.Frame = Col.Hex(0xF2F0EA); p.Head = WindowHeadKind.Lintel; p.Lintels = true; p.Lintel = Col.Hex(0xE4DDCD); p.Sill = Col.Hex(0xE4DDCD);
+            p.Railing = Col.Hex(0x1C1E20);
+            p.Shop = ShopfrontKind.Historic; p.Fascia = Col.Hex(0x1F2E3D); p.Pilaster = Col.Hex(0x1F2E3D); p.SignBand = Col.Hex(0xE6DFCB);
+            p.StripedCanopy = false; p.Canopy = Col.Hex(0x1F2E3D);
+            p.Trim = TrimKind.Cornice; p.TrimColor = Col.Hex(0xE8E2D4);
+            p.RoofColor = Col.Hex(0x5E6266); p.PitchedTile = Col.Hex(0x50555B); p.TileCurve = 0f;
+            return p;
+        }
+
         public static ThemePalette Vanilla() => new ThemePalette
         {
             Id = "vanilla",
