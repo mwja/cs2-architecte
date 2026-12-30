@@ -521,6 +521,7 @@ namespace Architecte.Mod.Systems.UI
                 Id = s.Key,
                 Name = s.Value,
                 MassingToggle = Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(s.Key) is Architecte.Core.Styles.StyleBase sb && sb.SupportsMassingToggle,
+                Variants = Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(s.Key) is Architecte.Core.Styles.StyleBase vb ? vb.Variants.ToArray() : new string[0],
             }).ToArray();
         }
 
@@ -545,6 +546,22 @@ namespace Architecte.Mod.Systems.UI
         private static ulong RandomSeed() => BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0) & ((1UL << 53) - 1);
 
         internal static BuildingConfig Copy(BuildingConfig c) => c.Clone();
+
+        /// <summary>The design's colour variant for its style ("" = automatic or the style has none).</summary>
+        private static string VariantOf(BuildingConfig c)
+        {
+            if (!(Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(c.StyleId) is Architecte.Core.Styles.StyleBase sb) || sb.VariantOptionKey == null) return "";
+            return c.StyleOptions != null && c.StyleOptions.TryGetValue(sb.VariantOptionKey, out var v) && sb.Variants.Contains(v) ? v : "";
+        }
+
+        /// <summary>Stores (or clears, for "" = automatic) the variant option of the config's style; other styles' keys
+        /// are left alone.</summary>
+        private static void ApplyVariant(BuildingConfig c, string? variant)
+        {
+            if (!(Architecte.Core.Styles.StyleRegistry.Default.GetOrDefault(c.StyleId) is Architecte.Core.Styles.StyleBase sb) || sb.VariantOptionKey == null) return;
+            if (!string.IsNullOrEmpty(variant) && sb.Variants.Contains(variant)) c.StyleOptions[sb.VariantOptionKey] = variant!;
+            else c.StyleOptions.Remove(sb.VariantOptionKey);
+        }
 
         internal static DraftDto ToDto(BuildingConfig c, int revision)
         {
@@ -573,6 +590,7 @@ namespace Architecte.Mod.Systems.UI
                 Cells = cells,
                 GeometryLevels = (int[])(c.GeometryLevels ?? new[] { 1, 3, 5 }).Clone(),
                 Stepped = !Architecte.Core.Styles.StyleBase.IsVertical(c),
+                Variant = VariantOf(c),
                 GrowNaturally = Architecte.Core.Placement.GrowthPolicy.IsNatural(c),
                 ParkingMode = (int)parking,
                 BasementParking = Architecte.Core.Layout.ParkingModes.LevelsSetting(c, parking),
@@ -598,6 +616,7 @@ namespace Architecte.Mod.Systems.UI
                 c.StyleId = dto.StyleId;
             }
 
+            ApplyVariant(c, dto.Variant);
             if (dto.Stepped) c.StyleOptions.Remove(Architecte.Core.Styles.StyleBase.MassingOptionKey);
             else c.StyleOptions[Architecte.Core.Styles.StyleBase.MassingOptionKey] = Architecte.Core.Styles.StyleBase.MassingVertical;
             Architecte.Core.Placement.GrowthPolicy.Set(c, dto.GrowNaturally);

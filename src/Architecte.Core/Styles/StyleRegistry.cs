@@ -12,13 +12,15 @@ namespace Architecte.Core.Styles
 
         public const string DefaultStyleId = VanillaStyle.StyleId;
 
-        /// <summary>Registry with the built-in styles: vanilla (default), metro-podium, metro-terrace.</summary>
+        /// <summary>Registry with the built-in styles: vanilla (default), metro-podium, metro-terrace, brick, glass.</summary>
         public static StyleRegistry CreateDefault()
         {
             var r = new StyleRegistry();
             r.Register(new VanillaStyle());
             r.Register(new MetroPodiumStyle());
             r.Register(new MetroTerraceStyle());
+            r.Register(new BrickStyle());
+            r.Register(new GlassStyle());
             return r;
         }
 

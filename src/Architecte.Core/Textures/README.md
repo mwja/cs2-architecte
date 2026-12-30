@@ -23,8 +23,18 @@ so the atlases have no licensing strings attached. (Optional CC0 packs, if they 
 | `vanilla` | CS2-growable feel: warm beige render upper floors, brick ground floor, off-white frames with sills and lintels, Juliet-balcony alt bay, clay pan-tile roof, gravel flat roof |
 | `metro-podium` | downtown: light limestone panels, tall dark-bronze framed windows, ribbon window + spandrel alt bay, blue-grey curtain wall with slim dark mullions, membrane roof, slate, large stone paving |
 | `metro-terrace` | warm board-marked concrete, brick base, big timber-framed windows, planter-box alt bay with foliage, green-tinted glass, ribbed terracotta trim, shrubby gardens |
+| `brick`, `brick-brown`, `brick-dark` | old American main street: brick in common bond (red / brown / dark), segmental brick arches with keystones, stone sills, one-over-one sashes, tall arched alt bay, cast-iron shopfronts with prism transoms and a sign band, striped awnings, corbelled cornice with a cream coping, dark tar roofs |
+| `glass` | contemporary glass and concrete: floor-to-ceiling glazing between exposed slab edges and concrete columns, glass balconies (alt bay), curtain walls with concrete slab edges, glass lobby on a dark plinth, light membrane roofs |
 
-Ids equal the style ids (`IBuildingStyle.TextureThemeId`).
+Ids equal the style ids (`IBuildingStyle.TextureThemeId`), except for style variants: the brick style draws a design
+with `brick`, `brick-brown` or `brick-dark` (`StyleBase.TextureThemeFor`, option `brick.tone`, else from the seed).
+Every theme is one atlas (about 4.2 MB of VRAM at BC3 with 256 px tiles); the game creates it only when a design
+uses it.
+
+New palette options (`Head`, `CommonBond`, `Shop`, `GlassBalustrade`, `CurtainSlab`, `SlabLines`,
+`MembraneMidSheetEdge`, ...) default to the original behaviour, so the older themes stay byte-identical
+(`LegacyOutputGoldenTests`). Colours that a later colour-variation mask would tint stay separate palette fields:
+walls `Wall`/`Ground` (+`Mortar`), trim and frames `TrimColor`/`Frame`/`Sill`/`Lintel`, roof `RoofColor`.
 
 ## Atlas
 

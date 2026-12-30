@@ -20,6 +20,9 @@ namespace Architecte.Mod.Systems.UI
         public int[] GeometryLevels { get; set; } = new int[0];
         /// <summary>True = podium/towers/setbacks (style default); false = purely vertical growth.</summary>
         public bool Stepped { get; set; } = true;
+        /// <summary>Colour variant of the style (e.g. brick tone "red"); "" = automatic (picked from the seed). Only
+        /// styles with variants (StyleDto.Variants) read it.</summary>
+        public string Variant { get; set; } = "";
         /// <summary>StyleOptions growth=natural: the zone spawner may also pick it. False = place-only (default).</summary>
         public bool GrowNaturally { get; set; }
         /// <summary>Basement level count when ParkingMode is Underground: -1 Auto (default), 1..3 (StyleOptions
@@ -125,6 +128,8 @@ namespace Architecte.Mod.Systems.UI
         public string Name { get; set; } = "";
         /// <summary>The style has podium/tower/setback massing the "Stepped" toggle can switch off.</summary>
         public bool MassingToggle { get; set; }
+        /// <summary>Colour variant ids the editor offers ("" Auto is always first in the UI); empty = none.</summary>
+        public string[] Variants { get; set; } = new string[0];
     }
 
     public sealed class StatusDto

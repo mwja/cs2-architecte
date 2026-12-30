@@ -94,6 +94,8 @@ export interface DraftDto {
   GeometryLevels: number[];
   /** true = podium/towers/setbacks (style default); false = purely vertical growth. */
   Stepped: boolean;
+  /** Colour variant of the style (brick tone); "" = automatic (picked from the seed). */
+  Variant?: string;
   /** StyleOptions growth=natural: the zone spawner may also pick it. false/absent = place-only (Build in city). */
   GrowNaturally?: boolean;
   /** Basement levels when ParkingMode is Underground: -1 Auto (default/absent), 1..3 (StyleOptions basementParking).
@@ -205,6 +207,8 @@ export interface StyleDto {
   Name: string;
   /** The style has podium/tower/setback massing that the Stepped toggle can switch off. */
   MassingToggle: boolean;
+  /** Colour variants the style offers (e.g. brick tones); empty = none. */
+  Variants?: string[];
 }
 
 export interface StatusDto {

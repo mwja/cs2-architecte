@@ -33,7 +33,9 @@ namespace Architecte.Core.Textures
                 case SurfaceKind.WallPlain: return WallPlain;
                 case SurfaceKind.WallWindowed: return WallWindowed;
                 case SurfaceKind.WallWindowedAlt: return WallWindowedAlt;
-                case SurfaceKind.Shopfront: wrapY = false; return Shopfront;
+                case SurfaceKind.Shopfront:
+                    wrapY = false;
+                    return P.Shop == ShopfrontKind.Historic ? ShopfrontHistoric : P.Shop == ShopfrontKind.Lobby ? (TileRasterizer.ShadeFn)ShopfrontLobby : Shopfront;
                 case SurfaceKind.Entrance: wrapY = false; return Entrance;
                 case SurfaceKind.CurtainWall: return CurtainWall;
                 case SurfaceKind.Roof: return P.Roof == RoofKind.Gravel ? (TileRasterizer.ShadeFn)RoofGravel : RoofMembrane;
@@ -63,6 +65,7 @@ namespace Architecte.Core.Textures
                 case WallMaterial.Brick: return Brick(x, y, baseColor);
                 case WallMaterial.StonePanels: return StonePanels(x, y, baseColor);
                 case WallMaterial.BoardConcrete: return BoardConcrete(x, y, baseColor);
+                case WallMaterial.SmoothConcrete: return SmoothConcrete(x, y, baseColor);
                 default: return Plaster(x, y, baseColor);
             }
         }
@@ -86,8 +89,14 @@ namespace Architecte.Core.Textures
             float bh = C.H / rows, bw = C.W / cols;
             float fy = y / bh; int row = Floor(fy); float ly = (fy - row) * bh;
             float off = (row & 1) == 1 ? bw * 0.5f : 0f;
+            int colsHere = cols;
+            if (P.CommonBond && row % 6 == 0)
+            {
+                // header course: half-length brick ends, offset by a quarter
+                bw *= 0.5f; colsHere = cols * 2; off = bw * 0.5f;
+            }
             float fx = (x + off) / bw; int col = Floor(fx); float lx = (fx - col) * bw;
-            uint hb = Noise.Hash(Noise.Wrap(col, cols), Noise.Wrap(row, rows), C.Seed ^ SBrick);
+            uint hb = Noise.Hash(Noise.Wrap(col, colsHere), Noise.Wrap(row, rows), C.Seed ^ SBrick);
             const float mortar = 0.011f;
             float dx = System.Math.Min(lx, bw - lx), dy = System.Math.Min(ly, bh - ly);
             float inBrick = Clamp01((dx - mortar * 0.5f) / C.PxX + 0.5f) * Clamp01((dy - mortar * 0.5f) / C.PxY + 0.5f);
@@ -136,6 +145,30 @@ namespace Architecte.Core.Textures
             float d = (float)System.Math.Sqrt(hx * hx + hy * hy);
             float hole = Clamp01((0.014f - d) / C.PxX + 0.5f);
             if (hole > 0f) Sample.Over(ref s, Sample.Make(c * 0.55f, -0.006f, 0f, 0.1f, 0f, 0.7f), hole);
+            return s;
+        }
+
+        /// <summary>Fair-faced (smooth) concrete: large formwork panels, faint joints, tie holes along the panel edges.</summary>
+        private Sample SmoothConcrete(float x, float y, Col c)
+        {
+            int cols = TileContext.Period(C.W, 1.5f), rows = TileContext.Period(C.H, 1.6f);
+            float pw = C.W / cols, ph = C.H / rows;
+            uint hp = Noise.Hash(Noise.Wrap(Floor(x / pw), cols), Noise.Wrap(Floor(y / ph), rows), C.Seed ^ SStone);
+            float tone = 1f + (Noise.To01(hp) - 0.5f) * 0.05f;
+            float low = C.Fbm(x, y, 1.2f, 3, SPlaster1);
+            float speck = C.Value(x, y, 0.01f, SPlaster3);
+            var s = Sample.Make(c * (tone * (1f + P.WallVariation * low + 0.012f * speck)), 0.0004f * speck, 0f, 0.22f);
+            float joint = System.Math.Max(C.RepeatX(x, pw, 0.007f), C.RepeatY(y, ph, 0.007f));
+            if (joint > 0f) Sample.Over(ref s, Sample.Make(c * 0.8f, -0.003f, 0f, 0.15f, 0f, 0.9f), joint);
+            // tie holes 0.12 m inside each panel edge, every 0.5 m
+            int hc = TileContext.Period(C.W, 0.5f);
+            float hcw = C.W / hc;
+            float hx = (Frac(x / hcw) - 0.5f) * hcw;
+            float ly = y - Floor(y / ph) * ph;
+            float hy = System.Math.Min(System.Math.Abs(ly - 0.12f), System.Math.Abs(ly - (ph - 0.12f)));
+            float d = (float)System.Math.Sqrt(hx * hx + hy * hy);
+            float hole = Clamp01((0.013f - d) / C.PxX + 0.5f);
+            if (hole > 0f) Sample.Over(ref s, Sample.Make(c * 0.6f, -0.005f, 0f, 0.1f, 0f, 0.75f), hole);
             return s;
         }
 
@@ -197,9 +230,11 @@ namespace Architecte.Core.Textures
         {
             float x0 = cx - w.Width * 0.5f, x1 = cx + w.Width * 0.5f;
             float y0 = baseY + w.Sill, y1 = y0 + w.Height;
-            if (x < x0 - 0.2f || x > x1 + 0.2f || y < y0 - 1.0f || y > y1 + 0.25f) return;
+            if (x < x0 - 0.2f || x > x1 + 0.2f || y < y0 - 1.0f || y > y1 + (P.Head == WindowHeadKind.SegmentalArch ? 0.5f : 0.25f)) return;
 
-            if (lintel)
+            if (lintel && P.Head == WindowHeadKind.SegmentalArch)
+                ArchHead(ref s, x, y, x0, x1, y1, 0.13f, 0.17f, false);
+            else if (lintel)
             {
                 float lc = C.Box(x, y, x0 - 0.07f, y1, x1 + 0.07f, y1 + 0.17f);
                 if (lc > 0f) Sample.Over(ref s, Sample.Make(P.Lintel * (1f + 0.03f * C.Fbm(x, y, 0.08f, 2, SStoneN)), 0.008f, 0f, 0.25f), lc);
@@ -244,6 +279,44 @@ namespace Architecte.Core.Textures
             Sample.Over(ref s, inner, open);
         }
 
+        /// <summary>Arched head over a rectangular opening [x0, x1] whose head is at y1: a fanlight between the
+        /// straight head and the arch (painted glass with a frame-coloured edge) and a ring of voussoirs, in brick
+        /// (rowlock, a little darker than the wall) or in cream stone (Lintel colour), with a stone keystone.</summary>
+        private void ArchHead(ref Sample s, float x, float y, float x0, float x1, float y1, float rise, float band, bool stone)
+        {
+            float half = (x1 - x0) * 0.5f, cx = (x0 + x1) * 0.5f;
+            float R = (half * half + rise * rise) / (2f * rise);
+            float cy = y1 + rise - R;
+            float dx = x - cx, dy = y - cy;
+            float d = (float)System.Math.Sqrt(dx * dx + dy * dy);
+            if (y < y1 - 0.004f || d > R + band + 0.08f) return;
+            // fanlight
+            float fan = Clamp01((R - d) / C.PxX + 0.5f) * Clamp01((y - y1) / C.PxY + 0.5f);
+            if (fan > 0f)
+            {
+                var g = Glass(x, y, (x - x0) / (x1 - x0), 0.85f, Noise.Hash(0x5Au, C.Seed ^ SWindow), P.GlassDark, P.GlassSky, 0f, x1 - x0, rise);
+                g.Shade(0.8f);
+                float edge = Clamp01((d - (R - P.Main.FrameWidth)) / C.PxX + 0.5f);
+                if (edge > 0f) Sample.Over(ref g, Sample.Make(P.Frame, FrameRecess, P.FrameMetallic, P.FrameSmoothness), edge);
+                Sample.Over(ref s, g, fan);
+            }
+            // voussoir ring, keystone a little taller and wider at the crown
+            float ring = Clamp01((d - R) / C.PxX + 0.5f) * Clamp01((R + band - d) / C.PxX + 0.5f) * Clamp01((y - y1 + 0.02f) / C.PxY + 0.5f);
+            float key = C.Box(x, y, cx - 0.09f, y1 + rise - 0.01f, cx + 0.09f, y1 + rise + band + 0.06f);
+            if (ring <= 0f && key <= 0f) return;
+            float ang = (float)System.Math.Atan2(dx, dy); // 0 at the crown
+            float step = (stone ? 0.24f : 0.075f) / R;
+            float jt = Frac(ang / step + 0.5f);
+            float jdist = System.Math.Min(jt, 1f - jt) * step * d; // metres from the nearest radial joint
+            float joint = Clamp01(((stone ? 0.012f : 0.011f) * 0.5f - jdist) / C.PxX + 0.5f);
+            uint hv = Noise.Hash((uint)(Floor(ang / step + 0.5f) + 1000), C.Seed ^ SBrick);
+            Col vc = stone ? P.Lintel * (0.95f + 0.08f * Noise.To01(hv)) : P.Wall * (0.84f + 0.14f * Noise.To01(hv));
+            var vs = Sample.Make(vc, 0.012f, 0f, stone ? 0.28f : 0.18f);
+            if (joint > 0f) Sample.Over(ref vs, Sample.Make(P.Mortar * 0.95f, 0.004f, 0f, 0.08f, 0f, 0.85f), joint);
+            Sample.Over(ref s, vs, ring);
+            if (key > 0f) Sample.Over(ref s, Sample.Make(P.Lintel * (1f + 0.03f * C.Fbm(x, y, 0.08f, 2, SStoneN)), 0.02f, 0f, 0.28f), key);
+        }
+
         // ------------------------------------------------------------------ facade tiles
 
         private void WallPlain(float x, float y, ref Sample s)
@@ -251,6 +324,12 @@ namespace Architecte.Core.Textures
             s = UpperWall(x, y);
             // faint grime collecting just above each slab line
             s.Shade(1f - P.Dirt * 0.035f * Clamp01(1f - y / 0.35f) * Streaks(x, y), 0.3f);
+            if (P.SlabLines)
+            {
+                // floor line: a recessed formwork joint where the slab edge meets the storey above
+                float j = C.LineY(y, 0.012f, 0.02f) + C.LineY(y, C.H - 0.012f, 0.02f);
+                if (j > 0f) Sample.Over(ref s, Sample.Make(P.Wall * 0.7f, -0.004f, 0f, 0.12f, 0f, 0.85f), Clamp01(j));
+            }
         }
 
         private void WallWindowed(float x, float y, ref Sample s)
@@ -277,7 +356,23 @@ namespace Architecte.Core.Textures
                     if (slab > 0f) Sample.Over(ref s, Sample.Make(P.Sill, 0.04f, 0f, 0.3f), slab);
                     // railing
                     float rx0 = x0 - 0.1f, rx1 = x1 + 0.1f, top = y0 + 1.0f;
-                    if (x > rx0 - 0.03f && x < rx1 + 0.03f && y > y0 && y < top + 0.03f)
+                    if (P.GlassBalustrade)
+                    {
+                        if (x > rx0 - 0.03f && x < rx1 + 0.03f && y > y0 && y < top + 0.03f)
+                        {
+                            float pane = C.Box(x, y, rx0, y0 + 0.04f, rx1, top);
+                            if (pane > 0f)
+                            {
+                                float sheen = 0.85f + 0.3f * Clamp01((y - y0) / 1.0f) + 0.05f * C.Fbm(x, y, 0.8f, 2, SGlass);
+                                s.Tint(P.BalustradeGlass * sheen, 0.5f * pane);
+                                s.Height = System.Math.Max(s.Height, 0.02f);
+                            }
+                            float rail = System.Math.Max(C.LineY(y, top, 0.04f), System.Math.Max(C.LineX(x, rx0, 0.04f), C.LineX(x, rx1, 0.04f)));
+                            rail = System.Math.Max(rail, C.LineY(y, y0 + 0.04f, 0.03f));
+                            if (rail > 0f) Sample.Over(ref s, Sample.Make(P.Railing, 0.03f, 0.7f, 0.5f), rail);
+                        }
+                    }
+                    else if (x > rx0 - 0.03f && x < rx1 + 0.03f && y > y0 && y < top + 0.03f)
                     {
                         float rail = System.Math.Max(C.LineY(y, top, 0.04f), C.LineY(y, y0 + 0.1f, 0.03f));
                         rail = System.Math.Max(rail, System.Math.Max(C.LineX(x, rx0, 0.035f), C.LineX(x, rx1, 0.035f)));
@@ -299,6 +394,12 @@ namespace Architecte.Core.Textures
                     }
                     float head = C.Box(x, y, x0, y1, x1, y1 + 0.05f);
                     if (head > 0f) Sample.Over(ref s, Sample.Make(P.Frame, -0.01f, P.FrameMetallic, P.FrameSmoothness), head);
+                    break;
+                }
+                case AltWindowKind.ArchedTall:
+                {
+                    Window(ref s, x, y, cx, 0f, w, id, P.Sills, false, 0f);
+                    ArchHead(ref s, x, y, x0, x1, y1, 0.32f, 0.2f, true);
                     break;
                 }
                 default: // PlanterTerrace
@@ -397,6 +498,117 @@ namespace Architecte.Core.Textures
             BaseGrime(ref s, x, y);
         }
 
+        /// <summary>Shop glazing inside the shared opening constants (FacadeOpenings): two lights per tile, a transom
+        /// light above. prism: small-paned prism glass in the transom; goods: shelves behind the lower glass.</summary>
+        private void ShopGlazing(ref Sample s, float x, float y, Col frameCol, float frameMetal, float frameSmooth, bool goods, bool prism)
+        {
+            float W = C.W;
+            const float pil = FacadeOpenings.ShopPilaster, gy0 = FacadeOpenings.ShopGlassBottom, gy1 = FacadeOpenings.ShopGlassTop, transom = FacadeOpenings.ShopTransom;
+            float glaz = C.Box(x, y, pil, gy0, W - pil, gy1);
+            if (glaz <= 0f) return;
+            int pane = x < W * 0.5f ? 0 : 1;
+            bool upper = y > transom;
+            float px0 = pil + pane * (W * 0.5f - pil);
+            float pw = W * 0.5f - pil;
+            float u = (x - px0) / pw;
+            float v = upper ? (y - transom) / (gy1 - transom) : (y - gy0) / (transom - gy0);
+            uint pid = Noise.Hash((uint)(pane + (upper ? 2 : 0)), C.Seed ^ SWindow ^ 0x5409u);
+            var g = Glass(x, y, u, v, pid, P.ShopGlassDark, P.ShopGlassSky, 0f, pw, upper ? gy1 - transom : transom - gy0);
+            if (!upper && goods)
+            {
+                float shelf = System.Math.Max(C.LineY(y, 1.1f, 0.05f), C.LineY(y, 1.75f, 0.05f));
+                float stock = (y > 1.12f && y < 1.45f) || (y > 1.77f && y < 2.1f) ? 0.5f + 0.5f * C.Value(x, y, 0.15f, SGrain) : 0f;
+                g.Shade(1f - 0.18f * shelf - 0.12f * stock, 0f);
+            }
+            if (upper && prism)
+            {
+                g.Tint(P.ShopGlassSky * 1.15f, 0.35f);
+                float grid = System.Math.Max(C.RepeatX(x, 0.2f, 0.018f, pil), C.RepeatY(y, (gy1 - transom) / 2f, 0.018f, transom));
+                if (grid > 0f) Sample.Over(ref g, Sample.Make(frameCol, FrameRecess, frameMetal, frameSmooth), grid);
+            }
+            g.Shade(1f - 0.3f * Clamp01(1f - (gy1 - y) / 0.15f), 1f);
+            float frame = 1f - C.Box(x, y, pil + 0.06f, gy0 + 0.06f, W - pil - 0.06f, gy1 - 0.08f);
+            frame = System.Math.Max(frame, System.Math.Max(C.LineX(x, W * 0.5f, 0.06f), C.LineY(y, transom, 0.06f)));
+            if (frame > 0f) Sample.Over(ref g, Sample.Make(frameCol, FrameRecess, frameMetal, frameSmooth), frame);
+            Sample.Over(ref s, g, glaz);
+        }
+
+        /// <summary>Historic main-street shopfront: cast-iron pilasters with capitals, a panelled stall riser, display
+        /// windows with a prism-glass transom, a painted sign band with a cream sign plate and a sheet-metal cornice
+        /// with dentils; brick above.</summary>
+        private void ShopfrontHistoric(float x, float y, ref Sample s)
+        {
+            float W = C.W;
+            s = GroundWall(x, y);
+            const float pil = FacadeOpenings.ShopPilaster, gy0 = FacadeOpenings.ShopGlassBottom;
+            // cast-iron pilasters at both tile edges (0.36 m where two shop bays meet)
+            float pcov = System.Math.Max(C.Box(x, y, -1f, 0f, pil, 3.45f), C.Box(x, y, W - pil, 0f, W + 1f, 3.45f));
+            if (pcov > 0f)
+            {
+                float ex = x < W * 0.5f ? x : W - x; // 0 at the tile edge
+                float flute = C.LineX(ex, 0.09f, 0.025f) * (y > 0.55f && y < 3.15f ? 1f : 0f);
+                var ps = Sample.Make(P.Pilaster * (1f + 0.04f * C.Fbm(x, y, 0.2f, 2, STrim)) * (1f - 0.25f * flute), 0.03f - 0.01f * flute, 0.2f, 0.4f);
+                if (y < 0.4f || (y > 3.25f && y < 3.45f)) { ps.Shade(1.18f, 0f); ps.Height = 0.045f; }
+                Sample.Over(ref s, ps, pcov);
+            }
+            // panelled stall riser
+            float riser = C.Box(x, y, pil, 0f, W - pil, gy0);
+            if (riser > 0f)
+            {
+                var rs = Sample.Make(P.Fascia * (1f + 0.04f * C.Fbm(x, y, 0.1f, 2, SStoneN)), 0.012f, 0f, 0.35f);
+                float panel = C.Box(x, y, pil + 0.12f, 0.09f, W * 0.5f - 0.1f, gy0 - 0.08f) + C.Box(x, y, W * 0.5f + 0.1f, 0.09f, W - pil - 0.12f, gy0 - 0.08f);
+                if (panel > 0f) { var pp = rs; pp.Shade(0.82f); pp.Height = 0.006f; Sample.Over(ref rs, pp, Clamp01(panel)); }
+                Sample.Over(ref s, rs, riser);
+            }
+            ShopGlazing(ref s, x, y, P.Pilaster, 0.2f, 0.4f, true, true);
+            // sign band with a cream plate and a thin gilt-like pinstripe
+            float fascia = C.Box(x, y, -1f, 3.45f, W + 1f, 4.1f);
+            if (fascia > 0f)
+            {
+                var fs = Sample.Make(P.Fascia * (1f + 0.03f * C.Fbm(x, y, 0.2f, 2, STrim)), 0.04f, 0f, 0.4f);
+                float plate = C.Box(x, y, 0.45f, 3.56f, W - 0.45f, 3.99f);
+                if (plate > 0f)
+                {
+                    var pl = Sample.Make(P.SignBand, 0.05f, 0f, 0.45f);
+                    float stripe = C.Box(x, y, 0.52f, 3.62f, W - 0.52f, 3.93f) - C.Box(x, y, 0.545f, 3.645f, W - 0.545f, 3.905f);
+                    if (stripe > 0f) pl.Tint(P.Fascia, 0.8f * Clamp01(stripe));
+                    Sample.Over(ref fs, pl, plate);
+                }
+                Sample.Over(ref s, fs, fascia);
+            }
+            // sheet-metal cornice: dentil row then a projecting cap
+            if (y > 4.1f && y < 4.34f)
+            {
+                var cs = Sample.Make(P.Pilaster * 1.05f, 0.06f, 0.2f, 0.4f);
+                if (y < 4.2f)
+                {
+                    float dent = C.RepeatX(x, 0.2f, 0.09f);
+                    cs.Shade(0.7f + 0.3f * dent, 0.5f);
+                    cs.Height = 0.05f + 0.02f * dent;
+                }
+                else if (y > 4.28f) { cs.Shade(1.15f, 0f); cs.Height = 0.09f; }
+                Sample.Over(ref s, cs, C.Box(x, y, -1f, 4.1f, W + 1f, 4.34f));
+            }
+            if (y > 4.34f && y < 4.46f) s.Shade(1f - 0.22f * Clamp01(1f - (y - 4.34f) / 0.12f), 0.6f);
+            BaseGrime(ref s, x, y);
+        }
+
+        /// <summary>Glass lobby: full-height glazing between concrete columns, a dark stone plinth, a plain concrete
+        /// band with shadow reveals above (no sign plate).</summary>
+        private void ShopfrontLobby(float x, float y, ref Sample s)
+        {
+            float W = C.W;
+            s = GroundWall(x, y);
+            const float pil = FacadeOpenings.ShopPilaster, gy0 = FacadeOpenings.ShopGlassBottom;
+            float plinth = C.Box(x, y, -1f, 0f, W + 1f, gy0);
+            if (plinth > 0f) Sample.Over(ref s, Sample.Make(P.Riser * (1f + 0.05f * C.Fbm(x, y, 0.15f, 2, SStoneN)), 0.01f, 0f, 0.6f), plinth);
+            ShopGlazing(ref s, x, y, P.Frame, P.FrameMetallic, P.FrameSmoothness, false, false);
+            float rev = System.Math.Max(C.LineY(y, 3.47f, 0.03f), C.LineY(y, 4.15f, 0.025f));
+            if (rev > 0f) Sample.Over(ref s, Sample.Make(P.Ground * 0.6f, -0.006f, 0f, 0.1f, 0f, 0.8f), rev);
+            if (y > 3.48f && y < 3.62f) s.Shade(1f - 0.15f * Clamp01(1f - (y - 3.48f) / 0.14f), 0.5f);
+            BaseGrime(ref s, x, y);
+        }
+
         private void Entrance(float x, float y, ref Sample s)
         {
             float W = C.W, cx = W * 0.5f;
@@ -433,6 +645,12 @@ namespace Architecte.Core.Textures
             if (can > 0f)
             {
                 var cs = Sample.Make(P.Canopy * (1f + 0.03f * C.Fbm(x, y, 0.2f, 2, STrim)), 0.15f, 0.3f, 0.4f);
+                if (P.StripedCanopy)
+                {
+                    // fabric awning: stripes along the slope, scalloped valance at the bottom
+                    bool light = (Floor((x - cx0) / 0.25f) & 1) == 1;
+                    cs = Sample.Make((light ? P.CanopyStripe : P.Canopy) * (1f + 0.04f * C.Fbm(x, y, 0.2f, 2, STrim)), 0.15f, 0f, 0.15f);
+                }
                 if (y < cy0 + 0.04f) cs.Shade(0.8f, 0.5f);
                 Sample.Over(ref s, cs, can);
             }
@@ -471,6 +689,13 @@ namespace Architecte.Core.Textures
             {
                 float refl = 0.1f + 0.25f * (y / spTop) + 0.05f * C.Fbm(x, y, 1.5f, 2, SGlass);
                 s = Sample.Make(Col.Lerp(P.Spandrel, P.CurtainSky, Clamp01(refl) * 0.35f), 0f, 0.3f, 0.85f);
+                if (P.CurtainSlab && y < 0.32f)
+                {
+                    // exposed concrete slab edge at the floor line
+                    var cs = Sample.Make(P.TrimColor * (1f + 0.03f * C.Fbm(x, y, 0.2f, 2, STrim)), 0.03f, 0f, 0.25f);
+                    if (y > 0.29f) cs.Shade(0.75f, 0.5f);
+                    s = cs;
+                }
             }
             float mull = System.Math.Max(C.RepeatX(x, C.W, 0.07f), C.LineX(x, half, 0.05f));
             float tr = System.Math.Max(C.RepeatY(y, C.H, 0.10f), C.LineY(y, spTop, 0.06f));
@@ -513,6 +738,35 @@ namespace Architecte.Core.Textures
                     if (reveal > 0f) Sample.Over(ref s, Sample.Make(c * 0.55f, 0.015f, 0f, 0.1f, 0f, 0.7f), reveal);
                     break;
                 }
+                case TrimKind.BrickCorbel:
+                {
+                    // bottom → top: brick course, projecting dentil course, brick frieze with stone brackets every
+                    // metre, a cream stone coping with a drip.
+                    s = Brick(x, y, P.Wall);
+                    if (y > 0.11f && y < 0.19f)
+                    {
+                        float dent = C.RepeatX(x, 0.2f, 0.11f);
+                        var ds = Brick(x, y, P.Wall * 0.93f);
+                        ds.Height = 0.02f + 0.03f * dent;
+                        ds.Shade(0.72f + 0.28f * dent, 0.6f);
+                        s = ds;
+                    }
+                    else if (y >= 0.19f && y < 0.42f)
+                    {
+                        s.Shade(0.85f, 0.5f); // frieze sits in the shadow of the coping
+                        float bx = Frac(x / 1.0f + 0.5f) - 0.5f;   // bracket centre every metre
+                        float t = (y - 0.19f) / 0.23f;               // 0 at the bracket foot
+                        float halfW = 0.035f + 0.05f * t;
+                        float br = Clamp01((halfW - System.Math.Abs(bx)) / C.PxX + 0.5f);
+                        if (br > 0f) Sample.Over(ref s, Sample.Make(c * (0.9f + 0.15f * t), 0.04f + 0.04f * t, 0f, 0.25f), br);
+                    }
+                    else if (y >= 0.42f)
+                    {
+                        var cop = Sample.Make(c * (y > 0.55f ? 1.08f : y < 0.46f ? 0.78f : 1f), 0.09f, 0f, 0.25f, 0f, y < 0.46f ? 0.75f : 1f);
+                        Sample.Over(ref s, cop, Clamp01((y - 0.42f) / C.PxY + 0.5f));
+                    }
+                    break;
+                }
                 default: // RibbedCap: terracotta baguettes
                 {
                     const float rib = 0.1f;
@@ -551,12 +805,13 @@ namespace Architecte.Core.Textures
         {
             int sheets = TileContext.Period(C.W, 1.0f);
             float sw = C.W / sheets;
-            uint hs = Noise.Hash(Noise.Wrap(Floor(x / sw), sheets), 0, C.Seed ^ SGravel);
+            float so = P.MembraneMidSheetEdge ? sw * 0.5f : 0f; // sheet edges away from the tile edge
+            uint hs = Noise.Hash(Noise.Wrap(Floor((x - so) / sw), sheets), 0, C.Seed ^ SGravel);
             float tone = 1f + (Noise.To01(hs) - 0.5f) * 0.05f;
             float grain = C.Value(x, y, 0.02f, SGrain), low = C.Fbm(x, y, 2.0f, 3, SStain);
             float stain = TileContext.Smooth(0.2f, 0.6f, C.Fbm(x, y, 1.2f, 3, SStain + 1));
             s = Sample.Make(P.RoofColor * (tone * (1f + 0.02f * grain + 0.05f * low) * (1f - 0.07f * stain)), 0.0005f * grain, 0f, 0.3f + 0.15f * stain);
-            float seam = System.Math.Max(C.RepeatX(x, sw, 0.035f), 0.6f * C.RepeatY(y, C.H * 0.5f, 0.02f));
+            float seam = System.Math.Max(C.RepeatX(x, sw, 0.035f, so), 0.6f * C.RepeatY(y, C.H * 0.5f, 0.02f));
             if (seam > 0f) Sample.Over(ref s, Sample.Make(P.RoofColor * (tone * 1.06f), 0.004f, 0f, 0.35f), seam);
         }
 

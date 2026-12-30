@@ -18,7 +18,7 @@ namespace Architecte.Core.Tests.Styles
 
         public static IEnumerable<object[]> Cases()
         {
-            foreach (var s in new[] { VanillaStyle.StyleId, MetroPodiumStyle.StyleId, MetroTerraceStyle.StyleId })
+            foreach (var s in new[] { VanillaStyle.StyleId, MetroPodiumStyle.StyleId, MetroTerraceStyle.StyleId, BrickStyle.StyleId, GlassStyle.StyleId })
                 foreach (ZoneKind z in System.Enum.GetValues(typeof(ZoneKind)))
                     foreach (Density d in System.Enum.GetValues(typeof(Density)))
                         yield return new object[] { s, z, d };
@@ -212,10 +212,10 @@ namespace Architecte.Core.Tests.Styles
         }
 
         [Fact]
-        public void Registry_ListsThreeStylesInOrder_AndFallsBackToVanilla()
+        public void Registry_ListsStylesInOrder_AndFallsBackToVanilla()
         {
             var r = StyleRegistry.CreateDefault();
-            Assert.Equal(new[] { "vanilla", "metro-podium", "metro-terrace" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(r.Styles, s => s.Id)));
+            Assert.Equal(new[] { "vanilla", "metro-podium", "metro-terrace", "brick", "glass" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(r.Styles, s => s.Id)));
             foreach (var s in r.Styles) Assert.Equal(s.Id, s.TextureThemeId);
             Assert.Equal("vanilla", r.GetOrDefault("nope").Id);
             Assert.Throws<System.ArgumentException>(() => r.Register(new VanillaStyle()));

@@ -71,6 +71,33 @@ namespace Architecte.Preview
             yield return ("big_vanilla_mixed_med_16x12", C("vanilla", ZoneKind.MixedUse, Density.Medium, 16, 12, 21));
         }
 
+        private static BuildingConfig T(BuildingConfig c, string tone) { c.StyleOptions[Architecte.Core.Styles.BrickStyle.ToneOptionKey] = tone; c.Id += "_" + tone; return c; }
+
+        private static BuildingConfig M(BuildingConfig c, params string[] rows) { c.LayoutMode = LayoutMode.Manual; c.Cells = Cells(c.Width, rows); return c; }
+
+        private static readonly string[] Courtyard16x12 =
+        {
+            "BBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBB", "BBBCCCCCCCCCCBBB", "BBBCCCCCCCCCCBBB", "BBBCCCCCCCCCCBBB",
+            "BBBCCCCCCCCCCBBB", "BBBCCCCCCCCCCBBB", "BBBCCCCCCCCCCBBB", "BBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBB",
+        };
+
+        /// <summary>The brick and glass looks (--themes): a small lot, a 16x12 courtyard block and a tall / podium design each.</summary>
+        public static IEnumerable<(string name, BuildingConfig cfg)> Themes()
+        {
+            yield return ("brick_small_mixed_med_3x4", T(C("brick", ZoneKind.MixedUse, Density.Medium, 3, 4, 42), "red"));
+            yield return ("brick_small_com_low_2x3", T(C("brick", ZoneKind.Commercial, Density.Low, 2, 3, 9), "brown"));
+            yield return ("brick_court_mixed_med_16x12", M(T(C("brick", ZoneKind.MixedUse, Density.Medium, 16, 12, 21), "red"), Courtyard16x12));
+            yield return ("brick_tall_mixed_high_8x6", T(C("brick", ZoneKind.MixedUse, Density.High, 8, 6, 17), "dark"));
+            yield return ("brick_office_med_4x4", T(C("brick", ZoneKind.Office, Density.Medium, 4, 4, 5), "brown"));
+            yield return ("brick_ind_6x4", T(C("brick", ZoneKind.Industrial, Density.Medium, 6, 4, 3), "red"));
+            yield return ("glass_small_res_med_3x4", C("glass", ZoneKind.Residential, Density.Medium, 3, 4, 42));
+            yield return ("glass_small_com_low_3x3", C("glass", ZoneKind.Commercial, Density.Low, 3, 3, 9));
+            yield return ("glass_court_mixed_med_16x12", M(C("glass", ZoneKind.MixedUse, Density.Medium, 16, 12, 21), Courtyard16x12));
+            yield return ("glass_tower_office_high_6x4", C("glass", ZoneKind.Office, Density.High, 6, 4, 42));
+            yield return ("glass_tower_res_high_8x6", C("glass", ZoneKind.Residential, Density.High, 8, 6, 17));
+            yield return ("glass_tower_mixed_high_8x6_vertical", V(C("glass", ZoneKind.MixedUse, Density.High, 8, 6, 23)));
+        }
+
         private static BuildingConfig C(string style, ZoneKind zone, Density density, int w, int d, ulong seed) => new BuildingConfig
         {
             Id = $"sample_{style}_{zone}_{density}_{w}x{d}".Replace("-", "_"),

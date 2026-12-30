@@ -1,9 +1,14 @@
 namespace Architecte.Core.Textures
 {
-    internal enum WallMaterial { Plaster, Brick, StonePanels, BoardConcrete }
-    internal enum AltWindowKind { JulietBalcony, RibbonSpandrel, PlanterTerrace }
-    internal enum TrimKind { Cornice, SlabEdge, RibbedCap }
+    // New values go at the END of each enum (existing themes must paint exactly as before).
+    internal enum WallMaterial { Plaster, Brick, StonePanels, BoardConcrete, SmoothConcrete }
+    internal enum AltWindowKind { JulietBalcony, RibbonSpandrel, PlanterTerrace, ArchedTall }
+    internal enum TrimKind { Cornice, SlabEdge, RibbedCap, BrickCorbel }
     internal enum RoofKind { Gravel, Membrane }
+    /// <summary>What sits over a window head when <see cref="ThemePalette.Lintels"/> is on.</summary>
+    internal enum WindowHeadKind { Lintel, SegmentalArch }
+    /// <summary>Ground-floor shop / lobby treatment.</summary>
+    internal enum ShopfrontKind { Modern, Historic, Lobby }
 
     /// <summary>Window opening, in metres within a 3.0 m x 3.2 m bay (x centred).</summary>
     internal sealed class WindowSpec
@@ -68,6 +73,116 @@ namespace Architecte.Core.Textures
         public bool Shrubs;
         public Col Mechanical;
         public float MechMetallic = 0.6f;
+
+        // Options added with the brick and glass themes (defaults = the original look, so older themes are unchanged).
+        public WindowHeadKind Head = WindowHeadKind.Lintel;
+        /// <summary>American common bond: a header course every sixth course of brick.</summary>
+        public bool CommonBond;
+        public ShopfrontKind Shop = ShopfrontKind.Modern;
+        /// <summary>Cast-iron pilasters and shopfront frames (historic shopfronts).</summary>
+        public Col Pilaster;
+        /// <summary>Entrance canopy painted as a striped fabric awning (Canopy + CanopyStripe).</summary>
+        public bool StripedCanopy;
+        public Col CanopyStripe;
+        /// <summary>Juliet balconies get a glass balustrade instead of balusters.</summary>
+        public bool GlassBalustrade;
+        public Col BalustradeGlass;
+        /// <summary>Projection of the balcony slab (FacadeOpenings), metres.</summary>
+        public float BalconyDepth = 0.55f;
+        /// <summary>Curtain-wall spandrels show an exposed concrete slab edge at the floor line.</summary>
+        public bool CurtainSlab;
+        /// <summary>A formwork joint along every floor line of the wall tiles (exposed concrete frames).</summary>
+        public bool SlabLines;
+        /// <summary>Membrane roof sheets start half a sheet in, so no sheet edge lies on the tile edge.</summary>
+        public bool MembraneMidSheetEdge;
+
+        /// <summary>Brick tones of the historic brick theme (one atlas each, loaded only when a design uses it). A tone
+        /// changes only the wall field (Wall / Ground / Mortar) and the shopfront paint (Fascia / Pilaster / Canopy),
+        /// so it maps onto colourways of one wall field if the game's colour variation is used later.</summary>
+        public enum BrickTone { Red, Brown, Dark }
+
+        /// <summary>Old American main street: brick in common bond, cream stone sills and segmental brick arches,
+        /// one-over-one sash windows, tall arched windows as the alternate bay, cast-iron shopfronts with prism
+        /// transoms and a painted sign band, a corbelled brick cornice with a cream coping, dark tar roofs.</summary>
+        public static ThemePalette Brick(BrickTone tone)
+        {
+            var p = new ThemePalette
+            {
+                Id = tone == BrickTone.Red ? "brick" : tone == BrickTone.Brown ? "brick-brown" : "brick-dark",
+                UpperWall = WallMaterial.Brick, WallVariation = 0.05f,
+                GroundWall = WallMaterial.Brick,
+                Dirt = 1.1f,
+                Main = new WindowSpec { Width = 1.1f, Height = 1.75f, Sill = 0.85f, Columns = 1, TransomFromTop = 0.875f, FrameWidth = 0.075f, BarWidth = 0.06f, Reveal = 0.14f },
+                Alt = new WindowSpec { Width = 1.2f, Height = 1.85f, Sill = 0.6f, Columns = 2, TransomFromTop = 0.5f, FrameWidth = 0.075f, BarWidth = 0.06f, Reveal = 0.14f },
+                AltKind = AltWindowKind.ArchedTall,
+                Frame = Col.Hex(0xE9E4D6), FrameMetallic = 0f, FrameSmoothness = 0.4f,
+                Sills = true, Lintels = true, Head = WindowHeadKind.SegmentalArch,
+                Sill = Col.Hex(0xD9CDB2), Lintel = Col.Hex(0xD3C5A6),
+                GlassDark = Col.Hex(0x262E33), GlassSky = Col.Hex(0x76878F),
+                BlindA = Col.Hex(0xE6DCC4), BlindB = Col.Hex(0xA99C84), BlindChance = 0.5f,
+                Railing = Col.Hex(0x2A2C2B), Accent = Col.Hex(0x6E4E36), Planting = Col.Hex(0x50703A),
+                Riser = Col.Hex(0x3A3632), ShopGlassDark = Col.Hex(0x262D31), ShopGlassSky = Col.Hex(0x7E8D92),
+                CurtainDark = Col.Hex(0x283238), CurtainSky = Col.Hex(0x7A8B93), Mullion = Col.Hex(0x2E3230), Spandrel = Col.Hex(0x5A3A30),
+                Trim = TrimKind.BrickCorbel, TrimColor = Col.Hex(0xDCCFB2),
+                Roof = RoofKind.Membrane, RoofColor = Col.Hex(0x66656A),
+                PitchedTile = Col.Hex(0x4F4D4C), TileCurve = 0f,
+                PaverW = 1.5f, PaverH = 1.5f, Paving = Col.Hex(0xA9A59D), PavingJoint = Col.Hex(0x7F7B74),
+                Asphalt = Col.Hex(0x48484A), ParkingLine = Col.Hex(0xD2CEC2),
+                GrassA = Col.Hex(0x6B8746), GrassB = Col.Hex(0x58733A), GrassDry = Col.Hex(0x9A9458), Shrubs = false,
+                Mechanical = Col.Hex(0xA3A6A6), MechMetallic = 0.6f,
+                CommonBond = true, Shop = ShopfrontKind.Historic, StripedCanopy = true, MembraneMidSheetEdge = true,
+            };
+            switch (tone)
+            {
+                case BrickTone.Red:
+                    p.Wall = Col.Hex(0x93503D); p.Ground = Col.Hex(0x8A4B3A); p.Mortar = Col.Hex(0xBDB2A1);
+                    p.Fascia = Col.Hex(0x2D4636); p.SignBand = Col.Hex(0xE0D4B6); p.Pilaster = Col.Hex(0x2C3A32);
+                    p.Canopy = Col.Hex(0x2F5A40); p.CanopyStripe = Col.Hex(0xE2DCC8);
+                    break;
+                case BrickTone.Brown:
+                    p.Wall = Col.Hex(0x8A6646); p.Ground = Col.Hex(0x805E41); p.Mortar = Col.Hex(0xC2B8A5);
+                    p.Fascia = Col.Hex(0x5A2328); p.SignBand = Col.Hex(0xE3D7BA); p.Pilaster = Col.Hex(0x3C2526);
+                    p.Canopy = Col.Hex(0x7A2A2E); p.CanopyStripe = Col.Hex(0xE6DDC6);
+                    break;
+                default:
+                    p.Wall = Col.Hex(0x543530); p.Ground = Col.Hex(0x4C312D); p.Mortar = Col.Hex(0xA39A8F);
+                    p.Fascia = Col.Hex(0x23272A); p.SignBand = Col.Hex(0xD9CBA5); p.Pilaster = Col.Hex(0x1F2326);
+                    p.Canopy = Col.Hex(0x22384F); p.CanopyStripe = Col.Hex(0xDCD6C6);
+                    break;
+            }
+            return p;
+        }
+
+        /// <summary>Contemporary glass and concrete: floor-to-ceiling glazing between exposed concrete slab edges and
+        /// columns, glass balconies, slim dark mullions, a glass lobby on a dark plinth, light membrane roofs.</summary>
+        public static ThemePalette Glass() => new ThemePalette
+        {
+            Id = "glass",
+            UpperWall = WallMaterial.SmoothConcrete, Wall = Col.Hex(0xBDBBB5), WallVariation = 0.035f,
+            GroundWall = WallMaterial.SmoothConcrete, Ground = Col.Hex(0xA7A5A0), Mortar = Col.Hex(0x8F8D89),
+            Dirt = 0.45f,
+            Main = new WindowSpec { Width = 2.7f, Height = 2.75f, Sill = 0.25f, Columns = 2, TransomFromTop = 2.2f, FrameWidth = 0.05f, BarWidth = 0.04f, Reveal = 0.1f },
+            Alt = new WindowSpec { Width = 2.5f, Height = 2.7f, Sill = 0.22f, Columns = 2, TransomFromTop = 0f, FrameWidth = 0.05f, BarWidth = 0.04f, Reveal = 0.1f },
+            AltKind = AltWindowKind.JulietBalcony,
+            Frame = Col.Hex(0x34373A), FrameMetallic = 0.7f, FrameSmoothness = 0.55f,
+            Sills = false, Lintels = false, Sill = Col.Hex(0xC4C2BC), Lintel = Col.Hex(0xC4C2BC),
+            GlassDark = Col.Hex(0x22343F), GlassSky = Col.Hex(0x86A2B4),
+            BlindA = Col.Hex(0xE4E4E0), BlindB = Col.Hex(0xA9ACAD), BlindChance = 0.3f,
+            Railing = Col.Hex(0x34373A), Accent = Col.Hex(0x6E5A45), Planting = Col.Hex(0x4C6B38),
+            Fascia = Col.Hex(0xC2C0BA), SignBand = Col.Hex(0xC2C0BA), Riser = Col.Hex(0x2C2E31), Canopy = Col.Hex(0x585D61),
+            ShopGlassDark = Col.Hex(0x263844), ShopGlassSky = Col.Hex(0x8FA9B8),
+            CurtainDark = Col.Hex(0x20333F), CurtainSky = Col.Hex(0x84A3B8), Mullion = Col.Hex(0x2E3236), Spandrel = Col.Hex(0x34414B),
+            Trim = TrimKind.SlabEdge, TrimColor = Col.Hex(0xC6C4BE),
+            Roof = RoofKind.Membrane, RoofColor = Col.Hex(0xA6A5A1),
+            PitchedTile = Col.Hex(0x4D5156), TileCurve = 0f,
+            PaverW = 1.2f, PaverH = 0.6f, Paving = Col.Hex(0xB8B5AE), PavingJoint = Col.Hex(0x8C8982),
+            Asphalt = Col.Hex(0x444648), ParkingLine = Col.Hex(0xD6D6D0),
+            GrassA = Col.Hex(0x5F8044), GrassB = Col.Hex(0x4D6B37), GrassDry = Col.Hex(0x8C8D55), Shrubs = false,
+            Mechanical = Col.Hex(0x979BA0), MechMetallic = 0.75f,
+            Shop = ShopfrontKind.Lobby, Pilaster = Col.Hex(0x34373A),
+            GlassBalustrade = true, BalustradeGlass = Col.Hex(0x9DB4BF), BalconyDepth = 1.1f,
+            CurtainSlab = true, SlabLines = true, MembraneMidSheetEdge = true,
+        };
 
         public static ThemePalette Vanilla() => new ThemePalette
         {
