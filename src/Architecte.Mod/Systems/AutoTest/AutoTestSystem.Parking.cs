@@ -42,12 +42,15 @@ namespace Architecte.Mod.Systems.AutoTest
             public LotOrder Order;
             public bool Spawned, Failed;
             public Entity Building;
+            public PedestrianWatch Peds;
         }
 
         private readonly List<ParkItem> m_Park = new List<ParkItem>();
         private float m_ParkRunStart, m_ParkLastLog;
         private float m_SimSpeed = 1f;
         private bool m_SaveOnly;
+        private EntityQuery m_PedQuery;
+        private int m_PedFrame;
 
         private bool ParkingMode => !string.IsNullOrEmpty(m_Options.LoadSave);
 
@@ -205,6 +208,7 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Step("park.spawned", found > 0, $"{found}/{m_Park.Count} placed; failed: {string.Join("; ", m_Park.Where(p => p.Failed || p.Building == Entity.Null).Select(p => $"{p.Design.DesignId}: {p.Order.Problem ?? "building not found"}"))}");
             if (found == 0) { Enter(Phase.Finish); return; }
             ReportParking("park.structure", final: false);
+            StartPedestrianWatch();
             m_SimSpeed = math.pow(2f, math.clamp(m_Options.ParkingSpeed, 1, 3) - 1); // TimeUISystem.IndexToSpeed: 1, 2, 4
             SimWindow(true);
             m_ParkRunStart = m_ParkLastLog = Now;
@@ -215,21 +219,106 @@ namespace Architecte.Mod.Systems.AutoTest
         private void TickParkRun()
         {
             var elapsed = Now - m_ParkRunStart;
+            if (++m_PedFrame % 8 == 0) SamplePedestrians();
             if (Now - m_ParkLastLog >= 60f)
             {
                 m_ParkLastLog = Now;
                 AutoTestResult.Info($"parking: {elapsed / 60f:0.0}/{m_Options.ParkingMinutes:0.#} min: " + string.Join("; ", m_Park.Where(p => p.Building != Entity.Null && EntityManager.Exists(p.Building)).Select(p =>
                 {
                     var c = AutoTestParking.Count(EntityManager, m_PrefabSystem, p.Building);
-                    return $"{PrefabName(p.Building)} garage {c.VehicleCount}/{c.Capacity} (res {c.GarageResident}, vis {c.GarageVisitor}) surface {c.SurfaceParked} (res {c.SurfaceResident}, vis {c.SurfaceVisitor})";
-                })));
+                    return $"{PrefabName(p.Building)} garage {c.VehicleCount}/{c.Capacity} (res {c.GarageResident}, vis {c.GarageVisitor}) surface {c.SurfaceParked} (res {c.SurfaceResident}, vis {c.SurfaceVisitor})" +
+                           (p.Peds != null ? $" peds parking {p.Peds.OnParking} nearDoor {p.Peds.NearDoor} elsewhere {p.Peds.OnLot} sidewalk {p.Peds.Sidewalk}, appear/vanish positions {p.Peds.AppearPositions}/{p.Peds.VanishPositions}, doorsUsed {p.Peds.DoorsUsed}" : "");
+                })) + $"; game time {World.GetOrCreateSystemManaged<Game.Simulation.TimeSystem>().GetCurrentDateTime():HH:mm}");
             }
             if (elapsed < m_Options.ParkingMinutes * 60f) return;
             SimWindow(false);
             m_SimSpeed = 1f;
             ReportParking("park.occupancy", final: true);
-            if (m_Options.SaveLoadTest) { m_SaveOnly = true; StartSave(ParkingSaveName); }
-            else Enter(Phase.Finish);
+            ReportPedestrians();
+            QueueParkingShots(() =>
+            {
+                if (m_Options.SaveLoadTest) { m_SaveOnly = true; StartSave(ParkingSaveName); }
+                else Enter(Phase.Finish);
+            });
+        }
+
+        // ---- doors check: where citizens stand / appear / vanish on our lots (AutoTestPedestrians.cs)
+
+        private void StartPedestrianWatch()
+        {
+            m_PedQuery = PedestrianWatch.Query(EntityManager);
+            foreach (var p in m_Park)
+            {
+                if (p.Building == Entity.Null || !EntityManager.Exists(p.Building)) continue;
+                try
+                {
+                    var prefab = EntityManager.GetComponentData<PrefabRef>(p.Building).m_Prefab;
+                    var lot = EntityManager.HasComponent<BuildingData>(prefab) ? EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize : new int2(p.Design.LotWidth, p.Design.LotDepth);
+                    Architecte.Core.Layout.LotLayout layout = null;
+                    var cfg = p.Design.ConfigId != null ? Architecte.Mod.Library.DesignLibrary.Instance?.Get(p.Design.ConfigId) : null;
+                    if (cfg != null) layout = DesignRegistrar.Generator.Generate(cfg, DesignRegistrar.Options(cfg, null, meshes: false, lods: false)).Layout;
+                    var c = AutoTestParking.Count(EntityManager, m_PrefabSystem, p.Building);
+                    p.Peds = new PedestrianWatch(EntityManager, p.Building, lot.x, lot.y, layout, c.DoorPoints);
+                    AutoTestResult.Info($"  pedestrians: watching {PrefabName(p.Building)} lot {lot.x}x{lot.y}, {c.DoorPoints?.Count ?? 0} door(s), layout {(layout != null ? string.Join("/", Enumerable.Range(0, layout.Depth).Select(z => string.Concat(Enumerable.Range(0, layout.Width).Select(x => (int)layout[x, z])))) : "unknown")}");
+                }
+                catch (Exception e) { AutoTestResult.Warn($"pedestrian watch {p.Design.DesignId}: {e.Message}"); }
+            }
+        }
+
+        private void SamplePedestrians()
+        {
+            if (!m_Park.Any(p => p.Peds != null)) return;
+            using (var es = m_PedQuery.ToEntityArray(Allocator.Temp))
+            using (var ts = m_PedQuery.ToComponentDataArray<Transform>(Allocator.Temp))
+                foreach (var p in m_Park)
+                    if (p.Peds != null && EntityManager.Exists(p.Building)) p.Peds.Sample(EntityManager, es, ts);
+        }
+
+        private void ReportPedestrians()
+        {
+            int parking = 0, door = 0, lotOther = 0, appearPos = 0, vanishPos = 0, buildings = 0, spread = 0, noAccess = 0;
+            foreach (var p in m_Park)
+            {
+                if (p.Peds == null || !EntityManager.Exists(p.Building)) continue;
+                buildings++;
+                var c = AutoTestParking.Count(EntityManager, m_PrefabSystem, p.Building);
+                AutoTestResult.Info($"  doors   park {PrefabName(p.Building)} {p.Peds} | spawnElements ourPed={c.ElemOurPed}/{c.ExpectedPedSpawns} icons=[{c.Icons}]{(c.NoPedestrianAccess ? " NO-PEDESTRIAN-ACCESS" : "")}");
+                parking += p.Peds.OnParking; door += p.Peds.NearDoor; lotOther += p.Peds.OnLot;
+                appearPos += p.Peds.AppearPositions; vanishPos += p.Peds.VanishPositions;
+                if (c.NoPedestrianAccess) noAccess++;
+                if (p.Peds.DoorsUsed >= System.Math.Min(2, c.DoorPoints?.Count ?? 0)) spread++;
+            }
+            m_Result.Fact("pedSightingsParking", parking);
+            m_Result.Fact("pedSightingsNearDoor", door);
+            m_Result.Fact("pedSightingsLotElsewhere", lotOther);
+            m_Result.Fact("pedAppearVanishPositions", $"{appearPos}/{vanishPos}");
+            m_Result.Step("park.pedestrians", buildings > 0 && noAccess == 0 && door >= parking && spread == buildings,
+                $"{buildings} building(s): sightings parking {parking}, near doors {door}, lot elsewhere {lotOther}; appear/vanish at {appearPos}/{vanishPos} distinct 2 m positions; " +
+                $"{spread}/{buildings} use >= 2 doors (or all they have); {noAccess} with the no-pedestrian-access icon");
+        }
+
+        /// <summary>Street-level and aerial shots of each placed lot (paused, so the citizens stand still).</summary>
+        private void QueueParkingShots(Action after)
+        {
+            m_Shots.Clear(); m_ShotFiles.Clear(); m_ShotFailures = 0; m_ShotSetName = "parkShots";
+            var hourNow = World.GetOrCreateSystemManaged<Game.Simulation.TimeSystem>().GetCurrentDateTime().Hour;
+            float? light = hourNow < 7 || hourNow >= 19 ? 13f : (float?)null; // visual only (PlanetarySystem), the citizens stay where they are
+            foreach (var p in m_Park)
+            {
+                if (p.Building == Entity.Null || !EntityManager.Exists(p.Building)) continue;
+                var t = EntityManager.GetComponentData<Transform>(p.Building);
+                var prefab = EntityManager.GetComponentData<PrefabRef>(p.Building).m_Prefab;
+                var lot = EntityManager.HasComponent<BuildingData>(prefab) ? EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize : new int2(4, 4);
+                var fwd = math.rotate(t.m_Rotation, new float3(0, 0, 1)); // building front (towards the street)
+                var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z));
+                var name = PrefabName(p.Building);
+                var front = t.m_Position + fwd * (lot.y * 2f);
+                var span = math.max(lot.x, lot.y) * 8f;
+                m_Shots.Enqueue(new Shot { Name = $"park_{name}_street", Pivot = front + new float3(0, 2f, 0), Yaw = yaw - 20f, Pitch = 12f, Zoom = math.clamp(span * 0.9f, 35f, 120f), Hour = light });
+                m_Shots.Enqueue(new Shot { Name = $"park_{name}_aerial", Pivot = t.m_Position, Yaw = yaw, Pitch = 55f, Zoom = math.clamp(span * 1.6f + 20f, 60f, 260f), Hour = light });
+            }
+            m_AfterShots = after;
+            Enter(Phase.Shots);
         }
 
         private void ReportParking(string step, bool final)

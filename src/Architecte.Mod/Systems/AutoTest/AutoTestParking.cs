@@ -35,6 +35,15 @@ namespace Architecte.Mod.Systems.AutoTest
             /// the ones the prefab plans (BuildingEntrances via BasementParkingBuilder).</summary>
             public string Doors, PlannedDoors;
             public bool DoorsMatchPlan;
+            /// <summary>Live doors in core lot space (for the pedestrian watch).</summary>
+            public List<float2> DoorPoints;
+            /// <summary>The building's SpawnLocationElement buffer (what PathfindTargetSeeker uses): entries of type
+            /// SpawnLocation that are our pedestrian spawns, all SpawnLocation entries, ParkingLane entries.</summary>
+            public int ElemOurPed, ElemSpawn, ElemParkingLane;
+            /// <summary>Notification icons on the building (prefab names); NoPedestrianAccess = the traffic
+            /// configuration's pedestrian connection notification is among them.</summary>
+            public string Icons;
+            public bool NoPedestrianAccess;
             public int GarageParked => GarageResident + GarageVisitor + GarageUnknown;
             public int SurfaceParked => SurfaceResident + SurfaceVisitor + SurfaceUnknown;
 
@@ -49,6 +58,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 $"garageParked={GarageParked} (residents {GarageResident}, visitors {GarageVisitor}, unknown {GarageUnknown}) " +
                 $"surfaceParked={SurfaceParked} on {SurfaceLanes} lanes (residents {SurfaceResident}, visitors {SurfaceVisitor}, unknown {SurfaceUnknown}) " +
                 $"doors=[{Doors}] planned=[{PlannedDoors}] doorsMatchPlan={DoorsMatchPlan} " +
+                $"spawnElements: ourPed={ElemOurPed}/{ExpectedPedSpawns} spawn={ElemSpawn} parkingLane={ElemParkingLane} " +
+                $"icons=[{Icons}]{(NoPedestrianAccess ? " NO-PEDESTRIAN-ACCESS" : "")} " +
                 $"structure={(StructureOk ? "OK" : "MISMATCH")}";
         }
 
@@ -123,6 +134,37 @@ namespace Architecte.Mod.Systems.AutoTest
             c.Doors = string.Join(" ", doorText);
             c.PlannedDoors = string.Join(" ", planned.ConvertAll(p => $"({p.x:0.#},{p.y:0.#})"));
             c.DoorsMatchPlan = live.Count == planned.Count && planned.TrueForAll(p => live.Exists(q => math.distance(p, q) < 0.5f));
+            c.DoorPoints = live;
+
+            if (em.HasBuffer<SpawnLocationElement>(building))
+            {
+                var els = em.GetBuffer<SpawnLocationElement>(building, true);
+                for (var i = 0; i < els.Length; i++)
+                {
+                    if (els[i].m_Type == SpawnLocationType.ParkingLane) { c.ElemParkingLane++; continue; }
+                    if (els[i].m_Type != SpawnLocationType.SpawnLocation) continue;
+                    c.ElemSpawn++;
+                    var s = els[i].m_SpawnLocation;
+                    if (ourPed != Entity.Null && em.Exists(s) && em.HasComponent<PrefabRef>(s) && em.GetComponentData<PrefabRef>(s).m_Prefab == ourPed) c.ElemOurPed++;
+                }
+            }
+            var pedIcon = Entity.Null;
+            using (var tq = em.CreateEntityQuery(ComponentType.ReadOnly<TrafficConfigurationData>()))
+                if (tq.CalculateEntityCount() == 1) pedIcon = tq.GetSingleton<TrafficConfigurationData>().m_PedestrianConnectionNotification;
+            var icons = new List<string>();
+            if (em.HasBuffer<Game.Notifications.IconElement>(building))
+            {
+                var ib = em.GetBuffer<Game.Notifications.IconElement>(building, true);
+                for (var i = 0; i < ib.Length; i++)
+                {
+                    var ic = ib[i].m_Icon;
+                    if (!em.Exists(ic) || !em.HasComponent<PrefabRef>(ic)) continue;
+                    var ipf = em.GetComponentData<PrefabRef>(ic).m_Prefab;
+                    if (ipf == pedIcon && pedIcon != Entity.Null) c.NoPedestrianAccess = true;
+                    icons.Add(prefabs.TryGetPrefab<PrefabBase>(ipf, out var ipb) && ipb != null ? ipb.name : ipf.ToString());
+                }
+            }
+            c.Icons = string.Join(",", icons);
 
             var garage = new HashSet<Entity>();
             var surface = new HashSet<Entity>();
