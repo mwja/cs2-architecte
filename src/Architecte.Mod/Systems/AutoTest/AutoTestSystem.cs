@@ -193,7 +193,7 @@ namespace Architecte.Mod.Systems.AutoTest
                         m_SimulationSystem.selectedSpeed = m_SimSpeed;
                         // A "New signature building available" dialog holds TimeUISystem's pause barrier (it sets speed 0
                         // after us every frame): dismiss it during simulation windows.
-                        if (m_PhaseFrames % 30 == 0) DismissSignatureDialogs();
+                        if (m_PhaseFrames % 30 == 0) { DismissSignatureDialogs(); KeepTimeUIRunning(); }
                     }
                 }
                 if (m_Phase >= Phase.Settle && m_Phase <= Phase.VerifyReload && m_Phase != Phase.Saving && m_Phase != Phase.LoadingSave
@@ -625,6 +625,28 @@ namespace Architecte.Mod.Systems.AutoTest
                 AutoTestResult.Info($"dismissed {n} 'new signature building' dialog(s) (they pause the simulation); {m_SignatureDismissed} so far");
             }
             catch (Exception e) { AutoTestResult.Warn("signature dialog dismiss failed: " + e.Message); }
+        }
+
+        private string m_TimeUiState = "";
+
+        /// <summary>TimeUISystem pauses the simulation every frame (after us) while the game window has no focus or a
+        /// UI element holds the "simulationPausedBarrier". An unattended run often has no focus (another window, screen
+        /// off): treat the window as focused during simulation windows, and log a held barrier.</summary>
+        private void KeepTimeUIRunning()
+        {
+            var time = World.GetExistingSystemManaged<Game.UI.InGame.TimeUISystem>();
+            if (time == null) return;
+            try
+            {
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var focus = typeof(Game.UI.InGame.TimeUISystem).GetField("m_HasFocus", F);
+                var barrier = typeof(Game.UI.InGame.TimeUISystem).GetField("m_SimulationPausedBarrierBinding", F)?.GetValue(time) as Colossal.UI.Binding.EventBinding<bool>;
+                var had = focus != null && (bool)focus.GetValue(time);
+                if (focus != null && !had) focus.SetValue(time, true);
+                var state = $"focus {had}, pause barrier observers {barrier?.observerCount.ToString() ?? "?"}";
+                if (state != m_TimeUiState) { m_TimeUiState = state; AutoTestResult.Info($"TimeUISystem: {state}{(!had ? " (window unfocused: treated as focused for the simulation window)" : "")}"); }
+            }
+            catch (Exception e) { AutoTestResult.Warn("TimeUISystem focus override failed: " + e.Message); }
         }
 
         private void TickShots()
