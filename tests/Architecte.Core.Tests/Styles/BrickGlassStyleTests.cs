@@ -70,6 +70,30 @@ namespace Architecte.Core.Tests.Styles
         }
 
         [Fact]
+        public void ShareCode_RoundTripsStyleAndTone_AndGeneratesTheSameBuilding()
+        {
+            var c = Cfg("brick", ZoneKind.Commercial, Density.Medium, 4, 3, 99);
+            c.StyleOptions[BrickStyle.ToneOptionKey] = "dark";
+            var d = Architecte.Core.Config.ShareCode.Decode(Architecte.Core.Config.ShareCode.Encode(c));
+            Assert.Equal("brick", d.StyleId);
+            Assert.Equal("dark", d.StyleOptions[BrickStyle.ToneOptionKey]);
+            var gen = new BuildingGenerator();
+            Assert.Equal(LegacyOutputGoldenTests.BuildingHash(gen.Generate(c)), LegacyOutputGoldenTests.BuildingHash(gen.Generate(d)));
+            Assert.Equal("brick-dark", gen.Generate(d, new GenerationOptions { IncludeMeshes = false }).TextureThemeId);
+        }
+
+        [Fact]
+        public void Variants_AreOfferedOnlyByBrick()
+        {
+            foreach (var st in StyleRegistry.Default.Styles)
+            {
+                var sb = (StyleBase)st;
+                if (st.Id == BrickStyle.StyleId) { Assert.Equal(BrickStyle.ToneOptionKey, sb.VariantOptionKey); Assert.Equal(BrickStyle.Tones, sb.Variants); }
+                else { Assert.Null(sb.VariantOptionKey); Assert.Empty(sb.Variants); }
+            }
+        }
+
+        [Fact]
         public void Openings_MatchTheNewPalettes()
         {
             var brick = FacadeOpenings.ForTheme("brick-dark");

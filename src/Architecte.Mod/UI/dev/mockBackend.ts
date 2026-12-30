@@ -103,6 +103,8 @@ export function startMockBackend() {
     { Id: "vanilla", Name: "Vanilla", MassingToggle: false },
     { Id: "metro-podium", Name: "Metro podium", MassingToggle: true },
     { Id: "metro-terrace", Name: "Metro terrace", MassingToggle: true },
+    { Id: "brick", Name: "Brick (historic)", MassingToggle: false, Variants: ["red", "brown", "dark"] },
+    { Id: "glass", Name: "Glass (contemporary)", MassingToggle: true },
   ]);
   mockSet(G, "ServiceTypes", [
     { Id: "police", Template: "PoliceStation02", Available: true, Category: "Police" },

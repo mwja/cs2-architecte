@@ -27,6 +27,9 @@ namespace Architecte.Core.Styles
         public const string ToneDark = "dark";
         public static readonly string[] Tones = { ToneRed, ToneBrown, ToneDark };
 
+        public override string? VariantOptionKey => ToneOptionKey;
+        public override System.Collections.Generic.IReadOnlyList<string> Variants => Tones;
+
         private static readonly VanillaStyle VanillaMassing = new VanillaStyle();
 
         protected override MesherOptions MeshOptions => new MesherOptions

@@ -22,6 +22,8 @@ namespace Architecte.Mod.Services
             new KeyValuePair<string, string>("vanilla", "Vanilla"),
             new KeyValuePair<string, string>("metro-podium", "Metro podium"),
             new KeyValuePair<string, string>("metro-terrace", "Metro terrace"),
+            new KeyValuePair<string, string>("brick", "Brick (historic)"),
+            new KeyValuePair<string, string>("glass", "Glass (contemporary)"),
         };
 
         public static bool IsReady => Library != null && Previewer != null;

@@ -11,7 +11,9 @@ building cell by cell, and Architecte generates a zoned building that grows from
    16 × 12 cells, 128 m × 96 m).
 2. Place the plot along a road. The plot editor opens by itself.
 3. Paint cells (building, courtyard, garden, plaza, walkway, parking, road) or use **Auto layout**. Choose the
-   zone, density, style, massing, minimum/maximum floors and parking.
+   zone, density, style, massing, minimum/maximum floors and parking. Styles: **Vanilla**, **Metro podium**,
+   **Metro terrace**, **Brick (historic)** (old main-street brick with shopfronts; colour: red, brown, dark or
+   auto) and **Glass (contemporary)** (glass and concrete, podium towers).
 4. Press **Build**. The building replaces the plot, starts as a construction site and levels up like any
    growable, with its own shape at each level. It is never abandoned or condemned.
 

@@ -100,7 +100,9 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
   if (service && !typeOptions.some((o) => o.value === draft.ServiceType)) typeOptions.push({ value: draft.ServiceType ?? "", label: t(`Service.${draft.ServiceType}`) });
   const styleOptions: SelectOption<string>[] = styleList.map((s) => ({ value: s.Id, label: styleName(s.Id) }));
   if (!styleOptions.some((o) => o.value === draft.StyleId)) styleOptions.push({ value: draft.StyleId, label: styleName(draft.StyleId) });
-  const massing = styleList.find((st) => st.Id === draft.StyleId)?.MassingToggle;
+  const styleDto = styleList.find((st) => st.Id === draft.StyleId);
+  const massing = styleDto?.MassingToggle;
+  const variants = styleDto?.Variants ?? [];
   return (
     <>
     <div className={styles.pickers}>
@@ -123,6 +125,13 @@ export const ZonePickers = ({ m }: { m: EditorModel }) => {
               { value: false, label: t("Massing.Vertical") },
             ]}
             onChange={(v) => set({ Stepped: v })}
+          />
+        ) : variants.length > 0 ? (
+          <Select<string>
+            label={t("Variant")}
+            value={variants.includes(draft.Variant ?? "") ? draft.Variant ?? "" : ""}
+            options={[{ value: "", label: t("Variant.Auto") }, ...variants.map((v) => ({ value: v, label: t(`Variant.${draft.StyleId}.${v}`) }))]}
+            onChange={(v) => set({ Variant: v })}
           />
         ) : (
           <div className={styles.pickerPlaceholder} />
