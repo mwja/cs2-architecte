@@ -562,5 +562,8 @@ One vanilla `Education` UIAssetCategory holds every level, ordered by priority (
 college 200–201, university 300–410); there are no per-level sub-groups. Our four types (`school-elementary`,
 `school-high`, `school-college`, `school-university`; templates ElementarySchool02, HighSchool02, College01,
 University01) each have a shortcut tile in that category placed at the end of its level (priority 99, 199, 299, last).
+Toolbar mods can split that menu at runtime (one playset tested has 'Elementary Schools', 'High Schools', 'Colleges',
+'Universities' tabs): after a load each tile follows its template's ECS `UIObjectData.m_Group`
+(`ShortcutTiles.FollowTemplateGroups`), so it always sits in the tab of its level.
 `SchoolData.m_StudentCapacity` scales with r like other capacities; min r for schools is 0.1 (a 4x4 university is a
 small faculty).
