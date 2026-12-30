@@ -1,15 +1,16 @@
 // Plot size picker (Zones menu → Architecte → "Architecte plot"), Platter-like: hover a W × D rectangle growing from
 // the front-left corner (the road is at the bottom), click to pick; the last picked size stays outlined (and named
 // under the size) while hovering. The vanilla placement tool then places a plot of that size and the editor opens
-// for it. While placing, a small card with the size and how to go back; when the panel's Place existing started it, the
-// card names the design every placed plot is built as.
+// for it. While placing, the card keeps the size grid open: clicking another size (or Ctrl / Alt + wheel in the world)
+// swaps the plot being placed at once; when the panel's Place existing started it, the card names the design every
+// placed plot is built as (fixed size, no grid).
 // C# side: src/Architecte.Mod/Systems/Plots/PlotUISystem.cs and PlotPickerToolSystem.cs.
 import classNames from "classnames";
 import { useValue } from "cs2/api";
 import { Button, Panel } from "cs2/ui";
 import { Component, MouseEvent, ReactNode, useEffect, useState } from "react";
 import { useT } from "l10n";
-import { PlotFlow, PlotToolDto, plotChangeSize, plotClosePicker, plotPick, plotTool$ } from "plotTool";
+import { PlotFlow, PlotToolDto, plotClosePicker, plotPick, plotTool$ } from "plotTool";
 import styles from "./PlotPicker.module.scss";
 
 class Guard extends Component<{ children?: ReactNode }, { failed: boolean }> {
@@ -70,6 +71,54 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
     }
   };
 
+  return (
+    <div className={styles.host} onContextMenu={onContext} onMouseDown={onDown}>
+      <Panel className={styles.panel} header={<div className={styles.title}>{t("Plot.PickerTitle")}</div>} onClose={plotClosePicker}>
+        <div className={styles.body}>
+          <div className={styles.intro}>{t("Plot.PickerIntro")}</div>
+          {s.ServiceType ? <div className={styles.intro}>{t("Plot.ForService", t(`Service.${s.ServiceType}`))}</div> : null}
+          <SizeGrid
+            maxW={maxW}
+            maxD={maxD}
+            w={w}
+            d={d}
+            hot={hot}
+            lastW={lastW}
+            lastD={lastD}
+            showLast={showLast}
+            onHover={preparing ? undefined : setHover}
+            onPick={preparing ? undefined : plotPick}
+          />
+          <div className={hot ? styles.size : styles.sizeDim}>{t("Plot.SizeLabel", w, d, w * 8, d * 8)}</div>
+          {showLast ? <div className={styles.lastLine}>{t("Plot.LastSizeLabel", lastW, lastD)}</div> : null}
+          <div className={styles.hint}>{preparing ? t("Plot.Preparing") : hover ? t("Plot.ClickToPick") : t("Plot.LastSize")}</div>
+          {message && <div className={styles.error}>{t(message, s.MessageDetail)}</div>}
+        </div>
+      </Panel>
+    </div>
+  );
+};
+
+interface SizeGridProps {
+  maxW: number;
+  maxD: number;
+  /** The highlighted size. */
+  w: number;
+  d: number;
+  /** Highlight as hovered / being prepared (else as the last / current size). */
+  hot: boolean;
+  /** Outlined size under the highlight (the last picked, or the size being placed). */
+  lastW: number;
+  lastD: number;
+  showLast: boolean;
+  /** Absent = not interactive. */
+  onHover?: (size: [number, number] | null) => void;
+  onPick?: (w: number, d: number) => void;
+}
+
+/** The W × D grid growing from the front-left corner, with the "Back" label above and the road below. */
+const SizeGrid = ({ maxW, maxD, w, d, hot, lastW, lastD, showLast, onHover, onPick }: SizeGridProps) => {
+  const t = useT();
   const rows = [];
   for (let z = maxD - 1; z >= 0; z--) {
     const cells = [];
@@ -85,12 +134,12 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
             inside && showLast && inLast && styles.hotLast,
             x === 0 && z === 0 && styles.anchor
           )}
-          onMouseEnter={() => !preparing && setHover([x + 1, z + 1])}
+          onMouseEnter={() => onHover?.([x + 1, z + 1])}
           onMouseDown={(e) => {
-            if (e.button !== 0 || preparing) return;
+            if (e.button !== 0 || !onPick) return;
             e.preventDefault();
             e.stopPropagation();
-            plotPick(x + 1, z + 1);
+            onPick(x + 1, z + 1);
           }}
         />
       );
@@ -101,31 +150,49 @@ const SizePicker = ({ s }: { s: PlotToolDto }) => {
       </div>
     );
   }
-
   return (
-    <div className={styles.host} onContextMenu={onContext} onMouseDown={onDown}>
-      <Panel className={styles.panel} header={<div className={styles.title}>{t("Plot.PickerTitle")}</div>} onClose={plotClosePicker}>
-        <div className={styles.body}>
-          <div className={styles.intro}>{t("Plot.PickerIntro")}</div>
-          {s.ServiceType ? <div className={styles.intro}>{t("Plot.ForService", t(`Service.${s.ServiceType}`))}</div> : null}
-          <div className={styles.edgeLabel}>{t("Plot.Back")}</div>
-          <div className={styles.grid} onMouseLeave={() => setHover(null)}>
-            {rows}
-          </div>
-          <div className={styles.road} style={{ width: `${maxW * 24 + 4}rem` }}>
-            <div className={styles.roadMarks}>
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
-                <div key={i} className={styles.dash} />
-              ))}
-            </div>
-            <div className={styles.roadLabel}>{t("Plot.RoadSide")}</div>
-          </div>
-          <div className={hot ? styles.size : styles.sizeDim}>{t("Plot.SizeLabel", w, d, w * 8, d * 8)}</div>
-          {showLast ? <div className={styles.lastLine}>{t("Plot.LastSizeLabel", lastW, lastD)}</div> : null}
-          <div className={styles.hint}>{preparing ? t("Plot.Preparing") : hover ? t("Plot.ClickToPick") : t("Plot.LastSize")}</div>
-          {message && <div className={styles.error}>{t(message, s.MessageDetail)}</div>}
+    <>
+      <div className={styles.edgeLabel}>{t("Plot.Back")}</div>
+      <div className={styles.grid} onMouseLeave={() => onHover?.(null)}>
+        {rows}
+      </div>
+      <div className={styles.road} style={{ width: `${maxW * 24 + 4}rem` }}>
+        <div className={styles.roadMarks}>
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
+            <div key={i} className={styles.dash} />
+          ))}
         </div>
-      </Panel>
+        <div className={styles.roadLabel}>{t("Plot.RoadSide")}</div>
+      </div>
+    </>
+  );
+};
+
+/** Placing plain plots: the size grid stays open; clicking a size (or Ctrl / Alt + wheel in the world) changes the
+ * plot being placed at once, without going back to the picker. */
+const PlacingGrid = ({ s }: { s: PlotToolDto }) => {
+  const t = useT();
+  const [hover, setHover] = useState<[number, number] | null>(null);
+  const maxW = Math.max(1, s.MaxWidth);
+  const maxD = Math.max(1, s.MaxDepth);
+  const [w, d] = hover ?? [s.Width, s.Depth];
+  const showLast = hover !== null && (w !== s.Width || d !== s.Depth);
+  return (
+    <div className={styles.placingGrid}>
+      <SizeGrid
+        maxW={maxW}
+        maxD={maxD}
+        w={w}
+        d={d}
+        hot={hover !== null}
+        lastW={s.Width}
+        lastD={s.Depth}
+        showLast={showLast}
+        onHover={setHover}
+        onPick={(pw, pd) => (pw !== s.Width || pd !== s.Depth) && plotPick(pw, pd)}
+      />
+      <div className={hover ? styles.size : styles.sizeDim}>{t("Plot.SizeLabel", w, d, w * 8, d * 8)}</div>
+      <div className={styles.hint}>{hover ? t("Plot.ClickToResize") : s.Resizing ? t("Plot.Preparing") : t("Plot.ResizeHint")}</div>
     </div>
   );
 };
@@ -146,19 +213,17 @@ const PlacingCard = ({ s }: { s: PlotToolDto }) => {
             <div className={styles.placingTitle}>{t("Plot.Placing", s.Width, s.Depth, s.Width * 8, s.Depth * 8)}</div>
           )}
           {s.ServiceType && !design ? <div className={styles.placingLine}>{t("Plot.ForService", t(`Service.${s.ServiceType}`))}</div> : null}
+          {!design && <PlacingGrid s={s} />}
           <div className={styles.keys}>
             <KeyRow k={t("Build.Key.Click")} text={t(design ? "Place.How.Click" : "Plot.How.Place")} />
             <KeyRow k={t("Build.Key.Right")} text={t("Plot.How.Rotate")} />
+            {!design && <KeyRow k={t("Plot.Key.CtrlWheel")} text={t("Plot.How.Depth")} />}
+            {!design && <KeyRow k={t("Plot.Key.AltWheel")} text={t("Plot.How.Width")} />}
             <KeyRow k={t("Plot.Key.Esc")} text={t(design ? "Place.How.Stop" : "Plot.How.Back")} />
           </div>
           <div className={styles.placingLine}>{t(design ? "Place.How.Built" : "Plot.How.Design")}</div>
           {design && s.MessageKey === "Plot.Msg.BuildFailed" ? <div className={styles.error}>{t(s.MessageKey, s.MessageDetail)}</div> : null}
           <div className={styles.buttons}>
-            {!design && (
-              <Button variant="flat" className={styles.button} onSelect={plotChangeSize}>
-                {t("Plot.ChangeSize")}
-              </Button>
-            )}
             <Button variant="primary" className={styles.button} onSelect={plotClosePicker}>
               {t(design ? "Place.Done" : "Plot.Done")}
             </Button>

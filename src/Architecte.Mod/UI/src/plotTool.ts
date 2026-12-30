@@ -38,6 +38,8 @@ export interface PlotToolDto {
   PlaceThumb: string;
   /** The picker came from a service menu's shortcut tile: new plots start as this service type. */
   ServiceType: string;
+  /** Placing: a new size was chosen (wheel / grid) and is being prepared; Width × Depth already show it. */
+  Resizing: boolean;
 }
 
 export const EMPTY_PLOT_TOOL: PlotToolDto = {
@@ -61,13 +63,14 @@ export const EMPTY_PLOT_TOOL: PlotToolDto = {
   PlaceName: "",
   PlaceThumb: "",
   ServiceType: "",
+  Resizing: false,
 };
 
 export const plotTool$ = bindValue<PlotToolDto>(G, "PlotTool", EMPTY_PLOT_TOOL);
 /** Picks a size: the vanilla placement tool then places plots of it. */
 export const plotPick = (w: number, d: number) => trigger(G, "PlotPick", w * 100 + d);
 export const plotClosePicker = () => trigger(G, "PlotClosePicker");
-/** Placing → back to the size picker. */
+/** Placing → back to the size picker (no longer used by the card: its grid swaps the size in place). */
 export const plotChangeSize = () => trigger(G, "PlotChangeSize");
 /** Builds the panel's draft on the plot being edited. Flush the draft first. */
 export const plotBuild = () => trigger(G, "PlotBuild");
