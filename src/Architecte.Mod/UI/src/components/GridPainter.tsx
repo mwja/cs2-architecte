@@ -1,5 +1,7 @@
 import classNames from "classnames";
 import { Tooltip } from "cs2/ui";
+import { useValue } from "cs2/api";
+import { serviceTypes$ } from "bindings";
 import { MouseEvent, useEffect, useRef } from "react";
 import { CellFunction, isLargeLot } from "domain";
 import { CELL_STYLES, cellStyle } from "cells";
@@ -20,6 +22,8 @@ export interface GridPainterProps {
   compact?: boolean;
   /** Underground parking: no Parking brush (surface lots are not allowed). */
   hideParking?: boolean;
+  /** The draft's service type id ("" for growables): the Service bay brush is offered for types with vehicles. */
+  serviceType?: string;
 }
 
 /** Cell pitch (size + margins, rem) for a lot: the classic 40/36 rem cells up to 8 x 6; larger lots (up to 16 x 12)
@@ -37,10 +41,16 @@ export const cellPitch = (width: number, depth: number, compact?: boolean) => {
 
 /** W x D clickable grid. Row z = 0 (the road side) is drawn at the bottom. Left click/drag paints the brush,
  * right click/drag clears to auto. */
-export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChange, onPaint, compact, hideParking }: GridPainterProps) => {
+export const GridPainter = ({ width, depth, cells, resolved, brush, onBrushChange, onPaint, compact, hideParking, serviceType }: GridPainterProps) => {
   const t = useT();
   const painting = useRef<CellFunction | null>(null);
-  const palette = hideParking ? CELL_STYLES.filter((s) => s.fn !== CellFunction.Parking) : CELL_STYLES;
+  const serviceTypes = useValue(serviceTypes$);
+  const bays = !!serviceType && !!serviceTypes.find((s) => s.Id === serviceType)?.Vehicles;
+  const palette = CELL_STYLES.filter((s) => !(hideParking && s.fn === CellFunction.Parking) && (bays || s.fn !== CellFunction.ServiceBay));
+
+  useEffect(() => {
+    if (!bays && brush === CellFunction.ServiceBay) onBrushChange(CellFunction.Building);
+  }, [bays, brush]);
 
   useEffect(() => {
     if (hideParking && brush === CellFunction.Parking) onBrushChange(CellFunction.Building);

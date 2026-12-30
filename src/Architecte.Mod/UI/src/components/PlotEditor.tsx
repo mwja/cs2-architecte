@@ -88,6 +88,7 @@ export const PlotEditor = ({ s }: { s: PlotToolDto }) => {
                   onBrushChange={setBrush}
                   onPaint={paint}
                   hideParking={draft.ParkingMode === ParkingMode.Underground}
+                  serviceType={isService(draft) ? draft.ServiceType : ""}
                   compact
                 />
                 <Tooltip tooltip={t("AutoLayoutTooltip")}>

@@ -78,6 +78,14 @@ namespace Architecte.Mod.Systems
             Mod.Log.Info("[Architecte] PrefabSystem created (waiting for onWorldReady)");
         }
 
+        protected override void OnGameLoadingComplete(Colossal.Serialization.Entities.Purpose purpose, Game.GameMode mode)
+        {
+            base.OnGameLoadingComplete(purpose, mode);
+            if (mode != Game.GameMode.Game) return;
+            try { ShortcutTiles.FollowTemplateGroups(EntityManager, m_PrefabSystem); }
+            catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Following the templates' toolbar categories failed"); }
+        }
+
         protected override void OnUpdate()
         {
             if (Done) { ProcessQueues(); return; }
@@ -172,6 +180,8 @@ namespace Architecte.Mod.Systems
             {
                 if (!VanillaPrefabIndex.Built) VanillaPrefabIndex.Build(EntityManager, m_PrefabSystem);
                 ServicePrefabBuilder.LogTemplates();
+                try { ServiceVehicleCatalog.Read(EntityManager, m_PrefabSystem); }
+                catch (Exception e) { Mod.Log.Warn(e, "[Architecte] Reading service vehicle bay prefabs failed; service bays get no parking lanes"); }
                 ShortcutTiles.Register(m_PrefabSystem);
                 PlotTiles.Register(m_PrefabSystem); // Zones menu → Architecte tab → plot size picker
             }

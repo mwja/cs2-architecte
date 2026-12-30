@@ -62,6 +62,10 @@ namespace Architecte.Mod.Systems.UI
         public bool Available { get; set; }
         /// <summary>Vanilla toolbar category the design (and its shortcut tile) appears in.</summary>
         public string Category { get; set; } = "";
+        /// <summary>The type parks ground vehicles in Service bay cells (the UI shows that brush).</summary>
+        public bool Vehicles { get; set; }
+        /// <summary>Schools: vanilla SchoolLevel 1..4; 0 otherwise.</summary>
+        public int EducationLevel { get; set; }
     }
 
     public sealed class LevelPreviewDto

@@ -52,18 +52,53 @@ namespace Architecte.Mod.Prefabs
                     p.m_ServiceType = type.Id;
                     var ui = p.AddComponent<UIObject>();
                     ui.m_Group = group;
-                    ui.m_Priority = Priority;
+                    ui.m_Priority = type.ShortcutPriority ?? Priority; // schools: after their level's vanilla tiles
                     ui.m_Icon = IconUrl;
                     if (!prefabSystem.AddPrefab(p)) { lines.Add($"{type.Id}: AddPrefab rejected"); continue; }
                     s_Tiles.Add(p);
                     var what = PrefabLocale.TypeName(type);
                     PrefabLocale.Set(PrefabLocale.NameKey(p.name), $"Architecte {what}");
                     PrefabLocale.Set(PrefabLocale.DescriptionKey(p.name), $"Design your own {what} with Architecte: pick a plot size, place the plot along a road, then shape the building in the editor that opens and Build.");
-                    lines.Add($"{type.Id}: '{p.name}' in '{group.name}'");
+                    lines.Add($"{type.Id}: '{p.name}' in '{group.name}' prio {ui.m_Priority}");
                 }
                 catch (Exception e) { lines.Add($"{type.Id}: FAILED {e.Message}"); }
             }
             Mod.LogVerbose($"[Architecte] Shortcut tiles ({s_Tiles.Count}): {string.Join("; ", lines)}");
+        }
+
+        /// <summary>Toolbar mods can move vanilla buildings into other categories at runtime (e.g. one Education tab
+        /// per school level). After a load, each tile follows its template into the category the template is now in
+        /// (UIObjectData.m_Group + the categories' UIGroupElement buffers), so it stays next to it.</summary>
+        public static void FollowTemplateGroups(EntityManager em, PrefabSystem prefabSystem)
+        {
+            var moved = new List<string>();
+            foreach (var tile in s_Tiles)
+            {
+                try
+                {
+                    var type = ServiceTypes.ById(tile.m_ServiceType);
+                    var template = type != null ? ServicePrefabBuilder.Template(type.DefaultTemplate, type) : null;
+                    if (template?.Prefab == null || !prefabSystem.TryGetEntity(template.Prefab, out var te) || !prefabSystem.TryGetEntity(tile, out var e)) continue;
+                    if (!em.HasComponent<UIObjectData>(te) || !em.HasComponent<UIObjectData>(e)) continue;
+                    var want = em.GetComponentData<UIObjectData>(te).m_Group;
+                    var ui = em.GetComponentData<UIObjectData>(e);
+                    if (want == Entity.Null || want == ui.m_Group || !em.HasBuffer<UIGroupElement>(want)) continue;
+                    if (ui.m_Group != Entity.Null && em.HasBuffer<UIGroupElement>(ui.m_Group))
+                    {
+                        var old = em.GetBuffer<UIGroupElement>(ui.m_Group);
+                        for (var i = old.Length - 1; i >= 0; i--) if (old[i].m_Prefab == e) old.RemoveAt(i);
+                    }
+                    var buf = em.GetBuffer<UIGroupElement>(want);
+                    var listed = false;
+                    for (var i = 0; i < buf.Length; i++) if (buf[i].m_Prefab == e) listed = true;
+                    if (!listed) buf.Add(new UIGroupElement(e));
+                    moved.Add($"{tile.m_ServiceType}: '{(ui.m_Group != Entity.Null ? prefabSystem.GetPrefabName(ui.m_Group) : "-")}' -> '{prefabSystem.GetPrefabName(want)}'");
+                    ui.m_Group = want;
+                    em.SetComponentData(e, ui);
+                }
+                catch (Exception ex) { moved.Add($"{tile.m_ServiceType}: FAILED {ex.Message}"); }
+            }
+            if (moved.Count > 0) Mod.Log.Info($"[Architecte] Shortcut tiles moved with their templates' toolbar categories: {string.Join("; ", moved)}");
         }
     }
 }

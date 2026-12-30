@@ -685,7 +685,7 @@ namespace Architecte.Core.Layout
         internal static void BuildSiteRoads(LotLayout L, bool[] mutable, ZoneKind zone)
         {
             int w = L.Width, d = L.Depth, n = w * d;
-            if (L.Count(CellFunction.Parking) == 0 && L.Count(CellFunction.Road) == 0) return;
+            if (L.Count(CellFunction.Parking) == 0 && L.Count(CellFunction.Road) == 0 && L.Count(CellFunction.ServiceBay) == 0) return;
             var yard = zone == ZoneKind.Commercial || zone == ZoneKind.Industrial ? CellFunction.Walkway : CellFunction.Garden;
             var before = L.ToArray();
             CellFunction F(int i) => L[i % w, i / w];
@@ -719,6 +719,7 @@ namespace Architecte.Core.Layout
                 var unserved = new List<int>();
                 for (var i = 0; i < n; i++)
                     if (F(i) == CellFunction.Parking && !Served(L, used, i)) unserved.Add(i);
+                unserved.AddRange(UnservedBays(L, used));
                 if (unserved.Count == 0) break;
                 var (dist, prev) = RoadBfs(L, used, Passable);
                 int bestT = -1, bestGain = 0, bestCost = int.MaxValue;
@@ -764,9 +765,25 @@ namespace Architecte.Core.Layout
                     if (!mutable[i] && F(i) == CellFunction.Road) paintedRoad = true;
                     if (!mutable[i] && F(i) == CellFunction.Parking && !Served(L, used, i)) paintedUnserved = true;
                 }
+                if (UnservedBays(L, used).Count > 0) paintedUnserved = true;
                 if (paintedUnserved && !paintedRoad)
                     for (var i = 0; i < n; i++) L[i % w, i / w] = before[i];
             }
+        }
+
+        /// <summary>Cells of the service bay groups (4-connected) of which no cell touches a used road: a bay group
+        /// needs one road along it (long-vehicle bays reach back through the group). Always painted cells.</summary>
+        private static List<int> UnservedBays(LotLayout L, bool[] usedRoads)
+        {
+            var result = new List<int>();
+            if (L.Count(CellFunction.ServiceBay) == 0) return result;
+            foreach (var g in LayoutGrid.Components(L, c => c == CellFunction.ServiceBay))
+            {
+                var served = false;
+                foreach (var i in g) if (Served(L, usedRoads, i)) { served = true; break; }
+                if (!served) result.AddRange(g);
+            }
+            return result;
         }
 
         /// <summary>Road cells in groups that touch the front row.</summary>

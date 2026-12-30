@@ -188,7 +188,13 @@ namespace Architecte.Mod.Systems.AutoTest
                 if (m_Phase >= Phase.Settle && m_Phase < Phase.Quit && GameManager.instance.gameMode == GameMode.Game && m_Phase != Phase.LoadingSave)
                 {
                     if (!m_SimWindow) m_SimulationSystem.selectedSpeed = 0f;
-                    else if (m_SimForce) m_SimulationSystem.selectedSpeed = m_SimSpeed;
+                    else if (m_SimForce)
+                    {
+                        m_SimulationSystem.selectedSpeed = m_SimSpeed;
+                        // A "New signature building available" dialog holds TimeUISystem's pause barrier (it sets speed 0
+                        // after us every frame): dismiss it during simulation windows.
+                        if (m_PhaseFrames % 30 == 0) { DismissSignatureDialogs(); KeepTimeUIRunning(); }
+                    }
                 }
                 if (m_Phase >= Phase.Settle && m_Phase <= Phase.VerifyReload && m_Phase != Phase.Saving && m_Phase != Phase.LoadingSave
                     && !GameManager.instance.isGameLoading && GameManager.instance.gameMode != GameMode.Game)
@@ -603,6 +609,60 @@ namespace Architecte.Mod.Systems.AutoTest
             return CameraController.TryGet(out var cc) ? cc : null;
         }
 
+        private int m_SignatureDismissed;
+
+        private void DismissSignatureDialogs()
+        {
+            var sig = World.GetExistingSystemManaged<Game.UI.InGame.SignatureBuildingUISystem>();
+            if (sig == null) return;
+            try
+            {
+                var f = typeof(Game.UI.InGame.SignatureBuildingUISystem).GetField("m_UnlockSignaturesBinding", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var n = (f?.GetValue(sig) as Colossal.UI.Binding.ValueBinding<List<Entity>>)?.value?.Count ?? 0;
+                if (n == 0) return;
+                sig.ClearUnlockedSignature();
+                m_SignatureDismissed += n;
+                AutoTestResult.Info($"dismissed {n} 'new signature building' dialog(s) (they pause the simulation); {m_SignatureDismissed} so far");
+            }
+            catch (Exception e) { AutoTestResult.Warn("signature dialog dismiss failed: " + e.Message); }
+        }
+
+        private string m_TimeUiState = "";
+        private bool m_TimeUiDisabled;
+
+        private void RestoreTimeUI()
+        {
+            if (!m_TimeUiDisabled) return;
+            m_TimeUiDisabled = false;
+            var time = World.GetExistingSystemManaged<Game.UI.InGame.TimeUISystem>();
+            if (time != null) time.Enabled = true;
+            AutoTestResult.Info("TimeUISystem back on");
+        }
+
+        /// <summary>TimeUISystem pauses the simulation every frame (after us) while the game window has no focus or a
+        /// UI element holds the "simulationPausedBarrier". An unattended run often has no focus (another window, screen
+        /// off): treat the window as focused during simulation windows, and log a held barrier.</summary>
+        private void KeepTimeUIRunning()
+        {
+            var time = World.GetExistingSystemManaged<Game.UI.InGame.TimeUISystem>();
+            if (time == null) return;
+            try
+            {
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var focus = typeof(Game.UI.InGame.TimeUISystem).GetField("m_HasFocus", F);
+                var barrier = typeof(Game.UI.InGame.TimeUISystem).GetField("m_SimulationPausedBarrierBinding", F)?.GetValue(time) as Colossal.UI.Binding.EventBinding<bool>;
+                var had = focus != null && (bool)focus.GetValue(time);
+                if (focus != null && !had) focus.SetValue(time, true);
+                var state = $"focus {had}, pause barrier observers {barrier?.observerCount.ToString() ?? "?"}";
+                // A UI popup holding the pause barrier (signature building, milestone...) would pause the window too:
+                // TimeUISystem is switched off while the window runs (SimWindow switches it back on).
+                var held = barrier != null && barrier.observerCount > 0;
+                if (held && time.Enabled) { time.Enabled = false; m_TimeUiDisabled = true; }
+                if (state != m_TimeUiState) { m_TimeUiState = state; AutoTestResult.Info($"TimeUISystem: {state}{(!had ? " (window unfocused: treated as focused for the simulation window)" : "")}{(held ? " (a popup holds the pause barrier: TimeUISystem off during the simulation window)" : "")}"); }
+            }
+            catch (Exception e) { AutoTestResult.Warn("TimeUISystem focus override failed: " + e.Message); }
+        }
+
         private void TickShots()
         {
             if (m_Shot == null)
@@ -842,6 +902,7 @@ namespace Architecte.Mod.Systems.AutoTest
 
         private void TickFinish()
         {
+            RestoreTimeUI();
             if (TickRemoveAll()) return;
             // "saveAs": one more save of the loaded city under a harness-owned name (e.g. for the mod removal test).
             if (!m_SaveAsDone && !string.IsNullOrEmpty(m_Options.SaveAs) && ParkingMode && !m_Reloaded && GameManager.instance.gameMode == GameMode.Game)

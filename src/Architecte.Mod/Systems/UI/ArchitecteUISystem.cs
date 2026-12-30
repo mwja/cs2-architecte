@@ -498,6 +498,8 @@ namespace Architecte.Mod.Systems.UI
                     Template = t.DefaultTemplate,
                     Available = tpl != null,
                     Category = tpl?.Group != null ? tpl.Group.name : t.ToolbarCategory,
+                    Vehicles = t.HasVehicles,
+                    EducationLevel = t.EducationLevel,
                 };
             }).ToArray();
         }

@@ -137,8 +137,19 @@ namespace Architecte.Mod.Systems.AutoTest
             {
                 var line = DescribeToolbarEntry(tile, out var inMenu);
                 var locked = m_PrefabSystem.TryGetEntity(tile, out var e) && EntityManager.HasComponent<Locked>(e) && EntityManager.IsComponentEnabled<Locked>(e);
-                ok &= inMenu && !locked;
-                lines.Add($"{tile.m_ServiceType}: {line}{(locked ? " LOCKED" : "")}");
+                // Same toolbar category as the vanilla template (toolbar mods may have moved it at runtime).
+                var type = ServiceTypes.ById(tile.m_ServiceType);
+                var tpl = type != null ? ServicePrefabBuilder.Template(type.DefaultTemplate, type) : null;
+                var sameGroup = true;
+                var tplGroup = "-";
+                if (tpl?.Prefab != null && m_PrefabSystem.TryGetEntity(tpl.Prefab, out var te) && EntityManager.HasComponent<UIObjectData>(te) && EntityManager.HasComponent<UIObjectData>(e))
+                {
+                    var g = EntityManager.GetComponentData<UIObjectData>(te).m_Group;
+                    tplGroup = g != Entity.Null ? m_PrefabSystem.GetPrefabName(g) : "-";
+                    sameGroup = g == EntityManager.GetComponentData<UIObjectData>(e).m_Group;
+                }
+                ok &= inMenu && !locked && sameGroup;
+                lines.Add($"{tile.m_ServiceType}: {line}{(locked ? " LOCKED" : "")}, template '{tpl?.Name}' in '{tplGroup}'{(sameGroup ? "" : " DIFFERENT CATEGORY")}");
             }
             m_Result.Step("services.shortcutTiles", ok, $"{ShortcutTiles.Tiles.Count} tile(s): {string.Join("; ", lines)}");
         }
@@ -240,6 +251,8 @@ namespace Architecte.Mod.Systems.AutoTest
                     s.Expected = t.m_Position;
                     s.Rotation = t.m_Rotation;
                     m_ServicePlotsBefore = Plots.PlotSystem.PlacedCount;
+                    // PlotUISystem clears NextServiceType the frame after the picker closes (stage 1): set it again.
+                    Plots.PlotSystem.NextServiceType = s.Type.Id;
                     LotSpawner.CreateDefinition(EntityManager, pe, t.m_Position, t.m_Rotation, 4800 + m_ServiceIndex, construction: false);
                     m_ServiceStage = 3;
                     m_ServiceFrames = 0;
@@ -263,6 +276,11 @@ namespace Architecte.Mod.Systems.AutoTest
                     draft.Seed = 4242;
                     draft.LayoutMode = LayoutMode.Auto;
                     draft.Cells = null;
+                    if (m_Options.ServicesBays && s.Type.HasVehicles)
+                    {
+                        draft.LayoutMode = LayoutMode.Manual;
+                        draft.Cells = BayLayout(s.W, s.D, s.Type).ToArray();
+                    }
                     if (!string.IsNullOrEmpty(m_Options.BuildNewStyle)) draft.StyleId = m_Options.BuildNewStyle;
                     s.MoneyBefore = CityMoney();
                     m_ServiceOrder = Plots.PlotSystem.Build(EntityManager, plot, draft, "autotest-service");
@@ -288,6 +306,9 @@ namespace Architecte.Mod.Systems.AutoTest
                         return;
                     }
                     if (m_ServiceFrames < 30) return; // let the spawn's charge and sub-objects settle
+                    // Parked fleet (ParkedVehiclesSystem on the Created building): give it a little longer.
+                    var wantParked = design?.Figures != null ? design.Figures.Bays.Count : 0;
+                    if (wantParked > 0 && ParkedOnOwnLanes(s.Building, out _, out _) < math.min(wantParked, design.Figures.BayVehicles) && m_ServiceFrames < 300) return;
                     VerifyService(s, design);
                     NextService();
                     return;
@@ -317,6 +338,14 @@ namespace Architecte.Mod.Systems.AutoTest
             if (EntityManager.HasComponent<PoliceStationData>(p)) { var d = EntityManager.GetComponentData<PoliceStationData>(p); Check("patrolCars", d.m_PatrolCarCapacity, f.Get("PatrolCars")); Check("jail", d.m_JailCapacity, f.Get("JailCells")); }
             if (EntityManager.HasComponent<FireStationData>(p)) { var d = EntityManager.GetComponentData<FireStationData>(p); Check("fireEngines", d.m_FireEngineCapacity, f.Get("FireEngines")); }
             if (EntityManager.HasComponent<HospitalData>(p)) { var d = EntityManager.GetComponentData<HospitalData>(p); Check("ambulances", d.m_AmbulanceCapacity, f.Get("Ambulances")); Check("patients", d.m_PatientCapacity, f.Get("Patients")); }
+            var schoolOk = true;
+            if (EntityManager.HasComponent<SchoolData>(p))
+            {
+                var d = EntityManager.GetComponentData<SchoolData>(p);
+                Check("students", d.m_StudentCapacity, f.Get("Students"));
+                data.Add($"level={d.m_EducationLevel} (want {s.Type.EducationLevel})");
+                schoolOk = d.m_EducationLevel == s.Type.EducationLevel && d.m_StudentCapacity > 0;
+            }
             var power = 0;
             if (EntityManager.HasComponent<PowerPlantData>(p)) power += EntityManager.GetComponentData<PowerPlantData>(p).m_ElectricityProduction;
             if (EntityManager.HasComponent<SolarPoweredData>(p)) power += EntityManager.GetComponentData<SolarPoweredData>(p).m_Production;
@@ -326,8 +355,10 @@ namespace Architecte.Mod.Systems.AutoTest
             var cost = EntityManager.HasComponent<PlaceableObjectData>(p) ? (int)EntityManager.GetComponentData<PlaceableObjectData>(p).m_ConstructionCost : 0;
             Check("cost", cost, f.Get("Cost"));
             var expectService = id == "police" ? EntityManager.HasComponent<PoliceStationData>(p) : id == "fire" ? EntityManager.HasComponent<FireStationData>(p)
-                : id == "clinic" ? EntityManager.HasComponent<HospitalData>(p) : power > 0;
+                : id == "clinic" ? EntityManager.HasComponent<HospitalData>(p)
+                : s.Type.Kind == ServiceKind.Education ? EntityManager.HasComponent<SchoolData>(p) && schoolOk : power > 0;
             var spawnable = EntityManager.HasComponent<SpawnableBuildingData>(p);
+            if (s.Type.HasVehicles) VerifyBays(s, f);
             m_Result.Step($"services.{id}.prefab", dataOk && expectService && !spawnable,
                 $"'{m_PrefabSystem.GetPrefabName(p)}' {f.Describe()}; ECS: {string.Join(", ", data)}; serviceData={expectService} spawnable={spawnable}");
 
@@ -359,6 +390,125 @@ namespace Architecte.Mod.Systems.AutoTest
             m_Result.Step($"services.{id}.infoSection", info, $"PrefabRegistry.TryGetByEntity -> {(info ? $"{reg.DesignId} service={reg.ServiceTypeId}" : "not found")} (what ArchitecteInfoSection keys on)");
             s.Ok = dataOk && expectService && !inMenu && road && (zoned == 0 || zoned == s.ZonedBefore) && charged == cost;
             m_Result.Fact($"service.{id}", $"{m_PrefabSystem.GetPrefabName(p)} building {s.Building.Index}:{s.Building.Version} {f.Describe()}");
+        }
+
+        /// <summary>The autotest's bay layout: a Road column at x = 0 from the street to the back, Service bay cells
+        /// beside it (two columns for fire engines, which need two cells of depth), Building elsewhere. Cars/vans:
+        /// three rows (6 slots); trucks: two rows (4 slots).</summary>
+        public static LotLayout BayLayout(int w, int d, ServiceType type)
+        {
+            var l = new LotLayout(w, d);
+            var deep = type.Vehicles == ServiceVehicleClass.Truck ? 2 : 1;
+            var rows = Math.Min(d, type.Vehicles == ServiceVehicleClass.Truck ? 2 : 3);
+            for (var z = 0; z < d; z++)
+                for (var x = 0; x < w; x++)
+                    l[x, z] = x == 0 ? CellFunction.Road : x <= deep && z < rows ? CellFunction.ServiceBay : CellFunction.Building;
+            return l;
+        }
+
+        /// <summary>Vehicles owned by <paramref name="building"/> parked (ParkedCar) on a lane owned by the building
+        /// (its sub-lanes = our bay lanes); <paramref name="parked"/> counts every parked owned vehicle.</summary>
+        private int ParkedOnOwnLanes(Entity building, out int parked, out int owned)
+        {
+            parked = owned = 0;
+            var own = 0;
+            if (building == Entity.Null || !EntityManager.Exists(building) || !EntityManager.HasBuffer<Game.Vehicles.OwnedVehicle>(building)) return 0;
+            foreach (var ov in EntityManager.GetBuffer<Game.Vehicles.OwnedVehicle>(building, true).AsNativeArray().ToArray())
+            {
+                var v = ov.m_Vehicle;
+                if (!EntityManager.Exists(v) || EntityManager.HasComponent<Deleted>(v)) continue;
+                owned++;
+                if (!EntityManager.HasComponent<Game.Vehicles.ParkedCar>(v)) continue;
+                parked++;
+                if (OwnedBy(EntityManager.GetComponentData<Game.Vehicles.ParkedCar>(v).m_Lane, building)) own++;
+            }
+            return own;
+        }
+
+        private bool OwnedBy(Entity e, Entity owner)
+        {
+            for (var i = 0; i < 8 && e != Entity.Null && EntityManager.Exists(e); i++)
+            {
+                if (e == owner) return true;
+                if (!EntityManager.HasComponent<Owner>(e)) return false;
+                e = EntityManager.GetComponentData<Owner>(e).m_Owner;
+            }
+            return false;
+        }
+
+        /// <summary>Bays: the prefab's vehicle capacity = bay vehicle count, and that many vehicles parked on our bay
+        /// lanes, visible (no Hidden/Deleted), each within the lot.</summary>
+        private void VerifyBays(ServiceRun s, ServiceFigures f)
+        {
+            var id = s.Type.Id;
+            if (f.Bays.Count == 0)
+            {
+                m_Result.Step($"services.{id}.bays", !m_Options.ServicesBays, $"no bay slots (layout {(m_Options.ServicesBays ? "should have them" : "auto")}); vehicles hidden as vanilla stations without parking");
+                return;
+            }
+            var own = ParkedOnOwnLanes(s.Building, out var parked, out var owned);
+            var lines = new List<string>();
+            var hidden = 0;
+            var far = 0;
+            var bt = EntityManager.GetComponentData<Transform>(s.Building);
+            var half = new float2(s.W, s.D) * 4f + 1f;
+            foreach (var ov in EntityManager.GetBuffer<Game.Vehicles.OwnedVehicle>(s.Building, true).AsNativeArray().ToArray())
+            {
+                var v = ov.m_Vehicle;
+                if (!EntityManager.Exists(v) || !EntityManager.HasComponent<Game.Vehicles.ParkedCar>(v)) continue;
+                if (EntityManager.HasComponent<Hidden>(v)) hidden++;
+                var vt = EntityManager.GetComponentData<Transform>(v);
+                var local = math.rotate(math.inverse(bt.m_Rotation), vt.m_Position - bt.m_Position);
+                if (math.abs(local.x) > half.x || math.abs(local.z) > half.y) far++;
+                if (lines.Count < 8) lines.Add($"'{m_PrefabSystem.GetPrefabName(EntityManager.GetComponentData<PrefabRef>(v).m_Prefab)}' at ({local.x:0.0},{local.z:0.0})");
+            }
+            var want = f.BayVehicles;
+            var ok = want == f.Bays.Count && own == want && hidden == 0 && far == 0;
+            m_Result.Step($"services.{id}.bays", ok,
+                $"{f.Bays.Count} slot(s) in {f.Bays.BayCells} bay cell(s) ({f.Bays.UnusedCells} unused), lane '{f.BayLane?.name ?? "-"}' footprint {f.Bays.Footprint}; capacity {want}; " +
+                $"owned {owned}, parked {parked}, on our bay lanes {own}, hidden {hidden}, off-lot {far}; {string.Join("; ", lines)}");
+            m_Result.Fact($"serviceBays.{id}", $"{own}/{f.Bays.Count} parked on bays");
+        }
+
+        private void AddBayShot(string name, Entity building)
+        {
+            var t = EntityManager.GetComponentData<Transform>(building);
+            var fwd = math.rotate(t.m_Rotation, new float3(0, 0, 1));
+            var yaw = math.degrees(math.atan2(-fwd.x, -fwd.z));
+            // Straight down on the parked fleet (the bays), else the lot centre: from an angle, neighbouring towers lean
+            // over the lot in perspective and hide the bays.
+            var sum = float3.zero;
+            var n = 0;
+            if (EntityManager.HasBuffer<Game.Vehicles.OwnedVehicle>(building))
+                foreach (var ov in EntityManager.GetBuffer<Game.Vehicles.OwnedVehicle>(building, true).AsNativeArray().ToArray())
+                    if (EntityManager.Exists(ov.m_Vehicle) && EntityManager.HasComponent<Game.Vehicles.ParkedCar>(ov.m_Vehicle) && EntityManager.HasComponent<Transform>(ov.m_Vehicle))
+                    { sum += EntityManager.GetComponentData<Transform>(ov.m_Vehicle).m_Position; n++; }
+            var pivot = n > 0 ? sum / n : t.m_Position;
+            m_Shots.Enqueue(new Shot { Name = name, Pivot = pivot, Yaw = yaw, Pitch = 89f, Zoom = 110f });
+        }
+
+        /// <summary>The vanilla Education menu open (ToolbarUISystem.SelectUIObject on the category, what its tab
+        /// does) with the UI kept: our four school tiles among the vanilla schools.</summary>
+        private void AddEducationMenuShot()
+        {
+            var tile = ShortcutTiles.Tiles.FirstOrDefault(t => ServiceTypes.ById(t.m_ServiceType)?.Kind == ServiceKind.Education);
+            if (tile == null || !m_PrefabSystem.TryGetEntity(tile, out var te) || !EntityManager.HasComponent<UIObjectData>(te)) return;
+            var cat = EntityManager.GetComponentData<UIObjectData>(te).m_Group;
+            if (cat == Entity.Null) return;
+            var cam = GetCamera();
+            var pivot = cam != null ? new float3(cam.pivot.x, cam.pivot.y, cam.pivot.z) : float3.zero;
+            m_Shots.Enqueue(new Shot
+            {
+                Name = "education_menu", Pivot = pivot, Yaw = cam != null ? cam.rotation.y : 0f, Pitch = 45f, Zoom = 300f, KeepUI = true,
+                Before = () => { DismissSignatureDialogs(); AutoTestCapture.SetUIVisible(true); m_RenderingSystem.hideOverlay = false; World.GetOrCreateSystemManaged<Game.UI.InGame.ToolbarUISystem>().SelectUIObject(cat); },
+                AtCapture = () => AutoTestResult.Info($"education menu: active tool '{World.GetOrCreateSystemManaged<ToolSystem>().activeTool?.toolID}', tiles: " +
+                    string.Join(", ", ShortcutTiles.Tiles.Select(t => DescribeToolbarEntry(t, out _)))),
+                After = () =>
+                {
+                    var tools = World.GetOrCreateSystemManaged<ToolSystem>();
+                    tools.activeTool = World.GetOrCreateSystemManaged<DefaultToolSystem>();
+                },
+            });
         }
 
         private void ServicesSimulate()
@@ -548,6 +698,9 @@ namespace Architecte.Mod.Systems.AutoTest
         private void QueueServiceShots()
         {
             if (m_ServicesInCity) { QueueCityServiceShots(); return; }
+            foreach (var s in m_Services)
+                if (s.Type.HasVehicles && s.Building != Entity.Null && EntityManager.Exists(s.Building)) AddBayShot($"bays_{s.Type.Id}", s.Building);
+            AddEducationMenuShot();
             foreach (var s in m_Services)
                 if (m_Options.Stills) AddStillShots("service_" + s.Type.Id, s.Building);
                 else AddBuildingShots("service_" + s.Type.Id, s.Building);

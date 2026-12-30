@@ -534,3 +534,36 @@ It starts a new game on the first vanilla map, which needs no save. It writes
 - Whether templates carry `BuildingTerraformOverride`, `UniqueObject` or `ObjectSubAreas`.
 - `BuildingData.m_Flags` on the templates (RequireRoad, HasLowVoltageNode…).
 - Which upgrades exist per template.
+
+## 12. Service bays (visible parked vehicles)
+
+Vanilla shows a station's fleet only when the building owns *special parking lanes*:
+`Game.Vehicles.ParkedVehiclesSystem` (Modification4B) runs on Created/Updated buildings with `OwnedVehicle` and spawns
+the whole fleet as `ParkedCar` into the building's `SpawnLocationElement` parking lanes whose flags are
+`SpecialVehicles` and not `VirtualLane` (prefab `ParkingLane.m_SpecialVehicles`; `Buildings.ReferencesSystem` adds
+every parking lane the building owns). A vehicle only takes a slot it fits
+(`VehicleUtils.GetParkingSize` vs slot width / `m_MaxCarLength`). Dispatch reuses a parked car; a returning car paths
+to `PathMethod.SpecialParking` and parks again (`ParkingSpaceReached → ParkCar`), otherwise it is deleted. Our police
+template (PoliceStation02) and FireHouse01 have no such lanes, so their vehicles were invisible.
+
+* **Cell** `CellFunction.ServiceBay = 8`: paintable for types with ground vehicles (police, fire, clinic). A bay cell
+  next to a Road cell holds `floor(8 m / slot width)` slots (max 2) facing the road; vehicles longer than 8 m use two
+  cells in depth (the cell behind must also be a bay). Bays without a road neighbour are a validator warning and
+  unused. Core: `Layout/ServiceBays.cs`, `SitePlan.BayFacing`, `ServiceScaling.BayVehicleCount`.
+* **Count**: with bays the vehicle capacity is the slot count, clamped to [1, 2 × template]. Without bay cells the
+  old rule (template × r, vehicles hidden) is kept, so existing designs don't change.
+* **Lanes** (`Mod/Prefabs/ServiceVehicleCatalog.cs`): at WorldReady the largest vehicle of each class is measured
+  (PoliceCarData / FireEngineData / AmbulanceData + ObjectGeometryData) and the smallest vanilla
+  "Invisible SpecialParking Lane - Perpendicular …" that fits is picked; one ObjectSubLane per slot on the prefab.
+
+## 13. Education
+
+One vanilla `Education` UIAssetCategory holds every level, ordered by priority (elementary 0–81, high 100–192,
+college 200–201, university 300–410); there are no per-level sub-groups. Our four types (`school-elementary`,
+`school-high`, `school-college`, `school-university`; templates ElementarySchool02, HighSchool02, College01,
+University01) each have a shortcut tile in that category placed at the end of its level (priority 99, 199, 299, last).
+Toolbar mods can split that menu at runtime (one playset tested has 'Elementary Schools', 'High Schools', 'Colleges',
+'Universities' tabs): after a load each tile follows its template's ECS `UIObjectData.m_Group`
+(`ShortcutTiles.FollowTemplateGroups`), so it always sits in the tab of its level.
+`SchoolData.m_StudentCapacity` scales with r like other capacities; min r for schools is 0.1 (a 4x4 university is a
+small faculty).

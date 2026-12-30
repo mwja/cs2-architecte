@@ -23,13 +23,18 @@ namespace Architecte.Mod.Systems.AutoTest
         public readonly HashSet<Entity> Prisoners = new HashSet<Entity>();
         public readonly HashSet<Entity> Patients = new HashSet<Entity>();
         public readonly HashSet<Entity> Transported = new HashSet<Entity>();
+        /// <summary>Vehicles seen out on a call and later parked again (a bay lane of the station).</summary>
+        public readonly HashSet<Entity> Returned = new HashSet<Entity>();
+        public readonly HashSet<Entity> Students = new HashSet<Entity>();
+        public int MaxParked, LastParked, MaxStudents, StudentCapacity, EducationLevel;
         public int Samples, MaxMoving, MaxWorkers, Workplaces, AtTargetSeen, ExtinguishingSeen, FiresNearSeen;
         public float MaxEfficiency, LastEfficiency = -1f;
         public string LastLine = "";
 
         public override string ToString() =>
             $"vehicles dispatched {Moving.Count} (max {MaxMoving} at once), requests {Requests.Count}, at-target {AtTargetSeen}, arrested {Arrested.Count}, jailed {Prisoners.Count}, " +
-            $"patients {Patients.Count}, transported {Transported.Count}, extinguishing {ExtinguishingSeen}, workers max {MaxWorkers}/{Workplaces}, efficiency max {MaxEfficiency:0.00} last {LastEfficiency:0.00}";
+            $"patients {Patients.Count}, transported {Transported.Count}, extinguishing {ExtinguishingSeen}, parked max {MaxParked} last {LastParked}, returned and parked again {Returned.Count}, " +
+            $"students max {MaxStudents}/{StudentCapacity} (distinct {Students.Count}, level {EducationLevel}), workers max {MaxWorkers}/{Workplaces}, efficiency max {MaxEfficiency:0.00} last {LastEfficiency:0.00}";
     }
 
     /// <summary>Reads a police station / fire station / hospital (ours or vanilla) for the services-in-city run.</summary>
@@ -80,7 +85,7 @@ namespace Architecte.Mod.Systems.AutoTest
                     var v = ov.m_Vehicle;
                     if (!em.Exists(v) || em.HasComponent<Deleted>(v)) continue;
                     owned++;
-                    if (em.HasComponent<ParkedCar>(v)) { parked++; continue; }
+                    if (em.HasComponent<ParkedCar>(v)) { parked++; if (t.Moving.Contains(v)) t.Returned.Add(v); continue; }
                     moving++;
                     t.Moving.Add(v);
                     if (em.HasBuffer<ServiceDispatch>(v))
@@ -115,6 +120,8 @@ namespace Architecte.Mod.Systems.AutoTest
                 }
             }
             t.MaxMoving = math.max(t.MaxMoving, moving);
+            t.MaxParked = math.max(t.MaxParked, parked);
+            t.LastParked = parked;
             var available = math.max(0, BuildingUtils.GetVehicleCapacity(eff, cap) - moving);
             var vehicleWord = kind == "police" ? "patrol cars" : kind == "fire" ? "fire engines" : kind == "health" ? "ambulances" : "vehicles";
             var state = kind == "police" ? $"en route {enRoute}, at target {atTarget}, returning {returning}, arrested aboard {passengers}"
@@ -142,6 +149,16 @@ namespace Architecte.Mod.Systems.AutoTest
                 foreach (var p in patients) t.Patients.Add(p.m_Patient);
                 var pcap = em.HasComponent<HospitalData>(prefab) ? em.GetComponentData<HospitalData>(prefab).m_PatientCapacity : 0;
                 parts.Add($"patients {patients.Length}/{pcap} (distinct {t.Patients.Count}), transported so far {t.Transported.Count}, flags {h.m_Flags}");
+            }
+            if (em.HasComponent<SchoolData>(prefab))
+            {
+                var sd = em.GetComponentData<SchoolData>(prefab);
+                var students = em.HasBuffer<Student>(building) ? em.GetBuffer<Student>(building, true).AsNativeArray().ToArray() : new Student[0];
+                foreach (var st in students) t.Students.Add(st.m_Student);
+                t.MaxStudents = math.max(t.MaxStudents, students.Length);
+                t.StudentCapacity = sd.m_StudentCapacity;
+                t.EducationLevel = sd.m_EducationLevel;
+                parts.Add($"students {students.Length}/{sd.m_StudentCapacity} level {sd.m_EducationLevel} (distinct {t.Students.Count})");
             }
             parts.Add($"requests served/assigned so far {t.Requests.Count}, queued at the station {queued}");
 

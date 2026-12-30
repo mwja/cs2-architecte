@@ -18,6 +18,10 @@ namespace Architecte.Core.Layout
         /// next to a road cell become two side-by-side parking bays facing it (see <see cref="SiteLanes"/>).
         /// A layout without any Road cell keeps the pre-road behaviour: Parking is just paved ground.</summary>
         Road = 7,
+        /// <summary>City service vehicle bay: a paved stand facing an adjacent Road cell where the building's own
+        /// service vehicles (patrol cars, fire engines, ambulances) park when idle. On a service building the number
+        /// of usable bay slots sets its vehicle count (<see cref="ServiceBays"/>); elsewhere it is plain asphalt.</summary>
+        ServiceBay = 8,
     }
 
     public static class CellFunctionExtensions
@@ -25,6 +29,6 @@ namespace Architecte.Core.Layout
         public static bool IsBuilt(this CellFunction f) => f == CellFunction.Building;
         public static bool IsOpenSpace(this CellFunction f) => f != CellFunction.Building;
         /// <summary>The highest defined value (validators use it to reject unknown bytes).</summary>
-        public const CellFunction MaxDefined = CellFunction.Road;
+        public const CellFunction MaxDefined = CellFunction.ServiceBay;
     }
 }

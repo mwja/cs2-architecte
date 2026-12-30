@@ -45,6 +45,9 @@ namespace Architecte.Core.Layout
         /// <summary>A road group reaches only the back or a side edge (<see cref="SiteAccess.Rear"/>): it works only
         /// where a road runs behind / beside the lot in game; otherwise its parking stays empty.</summary>
         RoadRearAccess = 25,
+        /// <summary>A group of <see cref="CellFunction.ServiceBay"/> cells with no Road cell next to any of them: no
+        /// vehicle can park there (it counts no vehicles).</summary>
+        ServiceBayWithoutRoad = 26,
     }
 
     public sealed class LayoutIssue
@@ -200,6 +203,15 @@ namespace Architecte.Core.Layout
 
             AddRoadIssues(layout, hasRoad, issues);
 
+            foreach (var group in LayoutGrid.Components(layout, c => c == CellFunction.ServiceBay))
+            {
+                var served = false;
+                foreach (var i in group) if (TouchesRoad(layout, i % w, i / w)) { served = true; break; }
+                if (served) continue;
+                issues.Add(new LayoutIssue(LayoutIssueKind.ServiceBayWithoutRoad, LayoutIssueSeverity.Warning,
+                    ServiceBayWithoutRoadMessage, group[0] % w, group[0] / w));
+            }
+
             foreach (var group in LayoutGrid.Components(layout, c => c == CellFunction.Courtyard))
             {
                 if (!IsEnclosedCourtyard(layout, group))
@@ -219,6 +231,8 @@ namespace Architecte.Core.Layout
             }
             return issues;
         }
+
+        public const string ServiceBayWithoutRoadMessage = "Service bays need a Road cell next to them (connected to the street): service vehicles park facing it.";
 
         public const string RearAccessMessage = "Rear access: this road reaches only the back or side of the lot. Its parking works where a road runs there in game; otherwise the parking stays empty.";
 

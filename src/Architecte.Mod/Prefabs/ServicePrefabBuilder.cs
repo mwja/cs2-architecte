@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using Architecte.Core.Config;
 using Architecte.Core.Generation;
+using Architecte.Core.Layout;
 using Architecte.Core.Stats;
 using Architecte.Mod.Assets;
 using Colossal.Mathematics;
@@ -43,6 +44,14 @@ namespace Architecte.Mod.Prefabs
         public ServiceTemplate Template;
         public float Ratio, RawRatio;
         public uint ConstructionCost;
+        /// <summary>Service bays (empty without bay cells or for services without ground vehicles), planned with the
+        /// slot of <see cref="BayLane"/>.</summary>
+        public ServiceBayPlan Bays = ServiceBayPlan.Empty;
+        public NetLanePrefab BayLane;
+        /// <summary>Ground vehicle capacity set from the bays (-1: the template's capacity × r, no bay cells).</summary>
+        public int BayVehicles = -1;
+        /// <summary>Vehicle capacity component + field the bays drive ("PoliceStation", "m_PatrolCarCapacity"), or null.</summary>
+        public string VehicleComponent, VehicleField;
         public readonly List<ServiceStat> Stats = new List<ServiceStat>();
         public string Describe() => $"template '{Template?.Name}' r={Ratio:0.###} (raw {RawRatio:0.###}): {string.Join(", ", Stats)}";
         public double Get(string key) => Stats.FirstOrDefault(s => s.Key == key)?.Value ?? 0;
@@ -84,7 +93,20 @@ namespace Architecte.Mod.Prefabs
             { "ServiceCoverage", new[] { "m_Capacity" } },
             { "Pollution", new[] { "m_GroundPollution", "m_AirPollution", "m_NoisePollution" } },
             { "PlaceableObject", new[] { "m_ConstructionCost" } },
+            { "School", new[] { "m_StudentCapacity" } },
         };
+
+        /// <summary>The ground vehicle capacity field of a service with vehicles (driven by its service bays).</summary>
+        public static (string comp, string field) VehicleCapacityField(ServiceVehicleClass c)
+        {
+            switch (c)
+            {
+                case ServiceVehicleClass.Car: return ("PoliceStation", "m_PatrolCarCapacity");
+                case ServiceVehicleClass.Truck: return ("FireStation", "m_FireEngineCapacity");
+                case ServiceVehicleClass.Van: return ("Hospital", "m_AmbulanceCapacity");
+                default: return (null, null);
+            }
+        }
 
         private static readonly Dictionary<string, ServiceTemplate> s_Templates = new Dictionary<string, ServiceTemplate>(StringComparer.Ordinal);
 
@@ -140,7 +162,16 @@ namespace Architecte.Mod.Prefabs
             f.RawRatio = RawRatio(cfg, gen, t);
             f.Ratio = ServiceScaling.Clamp(gen.Service, f.RawRatio);
             var r = f.Ratio;
-            int I(string comp, string field) => ServiceScaling.Scale(ReadInt(t.Prefab, comp, field), r);
+            if (gen.Service.HasVehicles)
+            {
+                (f.VehicleComponent, f.VehicleField) = VehicleCapacityField(gen.Service.Vehicles);
+                var entry = ServiceVehicleCatalog.For(gen.Service.Vehicles);
+                f.BayLane = entry?.Lane;
+                f.Bays = gen.BaysFor(ServiceVehicleCatalog.FootprintFor(gen.Service.Vehicles));
+                if (f.Bays.HasBays) f.BayVehicles = ServiceScaling.BayVehicleCount(f.Bays.Count, ReadInt(t.Prefab, f.VehicleComponent, f.VehicleField));
+            }
+            int I(string comp, string field) => f.BayVehicles >= 0 && comp == f.VehicleComponent && field == f.VehicleField
+                ? f.BayVehicles : ServiceScaling.Scale(ReadInt(t.Prefab, comp, field), r);
             void Add(string key, double v, string text) { if (v > 0) f.Stats.Add(new ServiceStat { Key = key, Value = v, Text = text }); }
             string N(double v) => v.ToString("#,0", CultureInfo.InvariantCulture);
             string Power(double v) => v < 10000 ? $"{(v / 10).ToString("0.#", CultureInfo.InvariantCulture)} kW" : $"{(v / 10000).ToString("0.##", CultureInfo.InvariantCulture)} MW";
@@ -150,6 +181,9 @@ namespace Architecte.Mod.Prefabs
             Add("FireEngines", I("FireStation", "m_FireEngineCapacity"), N(I("FireStation", "m_FireEngineCapacity")));
             Add("Ambulances", I("Hospital", "m_AmbulanceCapacity"), N(I("Hospital", "m_AmbulanceCapacity")));
             Add("Patients", I("Hospital", "m_PatientCapacity"), N(I("Hospital", "m_PatientCapacity")));
+            if (f.Bays.HasBays)
+                Add("Bays", Math.Max(0.001, f.Bays.Count), f.Bays.UnusedCells > 0 ? $"{N(f.Bays.Count)} ({N(f.Bays.UnusedCells)} cells unused)" : N(f.Bays.Count));
+            Add("Students", I("School", "m_StudentCapacity"), N(I("School", "m_StudentCapacity")));
             var power = (double)I("PowerPlant", "m_ElectricityProduction") + I("SolarPowered", "m_Production") + I("WindPowered", "m_Production") + I("GroundWaterPowered", "m_Production");
             Add("Power", power, Power(power));
             var battery = I("Battery", "m_Capacity");
@@ -199,14 +233,20 @@ namespace Architecte.Mod.Prefabs
 
         /// <summary>Copies (or re-copies, on update) the template's functional components and scales them by r.
         /// Returns a log line.</summary>
-        public static string ApplyComponents(BuildingPrefab prefab, ServiceTemplate t, float r)
+        public static string ApplyComponents(BuildingPrefab prefab, ServiceTemplate t, float r, ServiceFigures figures = null)
         {
             var copied = new List<string>();
+            var vehicles = "";
             foreach (var c in t.Prefab.components.ToList())
             {
                 if (c == null || !Copied.Contains(c.GetType().Name)) continue;
                 var mine = prefab.AddComponentFrom(c); // AddOrGet + JsonUtility overwrite: also refreshes on update
                 ScaleComponent(mine, r);
+                if (figures != null && figures.BayVehicles >= 0 && mine.GetType().Name == figures.VehicleComponent)
+                {
+                    var fi = mine.GetType().GetField(figures.VehicleField, BindingFlags.Public | BindingFlags.Instance);
+                    if (fi != null && fi.FieldType == typeof(int)) { fi.SetValue(mine, figures.BayVehicles); vehicles = $"; {figures.VehicleField}={figures.BayVehicles} from {figures.Bays.Count} bay slots"; }
+                }
                 copied.Add(c.GetType().Name);
             }
             if (prefab.TryGet<CityServiceBuilding>(out var csb) && csb.m_Upkeeps != null)
@@ -215,7 +255,7 @@ namespace Architecte.Mod.Prefabs
                 for (var i = 0; i < ups.Length; i++) ups[i].m_Resources.m_Amount = ServiceScaling.Scale(ups[i].m_Resources.m_Amount, r);
                 csb.m_Upkeeps = ups;
             }
-            return $"copied [{string.Join(", ", copied)}] scaled by {r:0.###}";
+            return $"copied [{string.Join(", ", copied)}] scaled by {r:0.###}{vehicles}";
         }
 
         private static void ScaleComponent(ComponentBase c, float r)
