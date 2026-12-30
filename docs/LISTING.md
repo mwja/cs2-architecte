@@ -91,14 +91,12 @@ The mod is safe to remove, though related assets will become grey boxes. If you 
 remove all Architecte buildings in the options in the settings menu (Options → Architecte → "Remove all Architecte buildings from this city")
 <!-- END:LongDescription -->
 
-## Changelog (1.0.1)
+## Changelog
 
 Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
 
 <!-- BEGIN:ChangeLog -->
-- Colours: pick wall, trim and roof colours per design (More options → Colours), with optional colour variety so copies differ slightly.
-- Works with Recolor and the game's colour panel.
-- Built service buildings no longer clutter the game's service menus; place them from Architecte's Place existing tab.
+- Shoppers and visitors now use several doors along the façade instead of crowding one spot, often in the car park.
 <!-- END:ChangeLog -->
 
 ## Game version
