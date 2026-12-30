@@ -10,7 +10,7 @@ namespace Architecte.Core.Tests.Textures
     public class ProceduralTextureThemesTests
     {
         private const int Small = 64;
-        private static readonly string[] Themes = { "vanilla", "metro-podium", "metro-terrace" };
+        private static readonly string[] Themes = { "vanilla", "metro-podium", "metro-terrace", "brick", "brick-brown", "brick-dark", "glass" };
 
         // Generation is pure, so share results between tests.
         private static readonly Dictionary<(string, int), TextureSet> Cache = new Dictionary<(string, int), TextureSet>();
