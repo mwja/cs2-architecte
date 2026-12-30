@@ -27,6 +27,13 @@ namespace Architecte.Core.Styles
         public SurfaceKind LeftoverGround { get; set; } = SurfaceKind.Paving;
         /// <summary>Openings of the texture theme. Null = flat painted facades (no relief, no glass submesh).</summary>
         public FacadeOpenings? Openings { get; set; }
+        /// <summary>The roof cornice crowns the parapet (its top level with the parapet top) instead of sitting under the
+        /// roof line (historic main-street fronts). Only volumes with a parapet roof.</summary>
+        public bool CorniceOnParapet { get; set; }
+        /// <summary>Tile t-range (of the Trim tile) shown on the top faces of bands and parapet caps.</summary>
+        public float TrimTopT0 { get; set; } = 0f;
+        public float BandTopT1 { get; set; } = 0.25f;
+        public float CapT1 { get; set; } = 0.5f;
         /// <summary>LOD0 facade relief (recessed openings, glass submesh, sills, extras).</summary>
         public ReliefOptions Relief { get; set; } = new ReliefOptions();
     }
@@ -87,7 +94,7 @@ namespace Architecte.Core.Styles
                 if (gTop <= v.TopY + Eps)
                 {
                     var y1 = System.Math.Min(gTop, v.TopY);
-                    AddBandsAround(mb, vols, self, lot, y1 - o.SlabBandHeight, y1, o.SlabBandOutset, frontOnly: !spec.Wrap);
+                    AddBandsAround(mb, vols, self, lot, y1 - o.SlabBandHeight, y1, o.SlabBandOutset, o, frontOnly: !spec.Wrap);
                 }
             }
         }
@@ -180,7 +187,8 @@ namespace Architecte.Core.Styles
 
         /// <summary>Projecting band all around a volume (not on faces lying on the lot boundary). Front/back
         /// bands extend over convex corners; open ends get caps.</summary>
-        private static void AddBandsAround(MeshBuilder mb, List<MassVolume> vols, int self, RectXZ lot, float y0, float y1, float outset, bool frontOnly = false)
+        private static void AddBandsAround(MeshBuilder mb, List<MassVolume> vols, int self, RectXZ lot, float y0, float y1, float outset, MesherOptions o,
+            bool frontOnly = false, bool onParapet = false)
         {
             var v = vols[self];
             var faces = new WallFace[4];
@@ -190,9 +198,19 @@ namespace Architecte.Core.Styles
             {
                 faces[s] = WallFace.Of(v.Footprint, (FaceSide)s);
                 var skip = faces[s].OnBoundaryOf(lot) || (frontOnly && s != (int)FaceSide.Front);
+                if (skip) { iv[s] = new List<(float a, float b)>(); continue; }
+                if (onParapet)
+                {
+                    // Same edges as the parapet: neighbours reaching the roof line (as tall or taller) hide it.
+                    var cover = new List<(float a, float b)>();
+                    foreach (var oc in Occluders(vols, self, faces[s]))
+                        if (oc.Y1 >= v.TopY - Eps && oc.Y0 < v.TopY - Eps) cover.Add((oc.U0, oc.U1));
+                    cover.AddRange(CoveredFromAbove(vols, self, faces[s], 0.3f));
+                    iv[s] = Intervals.Subtract(0f, faces[s].Length, cover);
+                    continue;
+                }
                 // A band at the very top is pointless where a volume above continues the wall flush.
-                iv[s] = skip ? new List<(float a, float b)>()
-                    : BandIntervals(vols, self, faces[s], y0, y1, atTop ? CoveredFromAbove(vols, self, faces[s], 0.3f) : null);
+                iv[s] = BandIntervals(vols, self, faces[s], y0, y1, atTop ? CoveredFromAbove(vols, self, faces[s], 0.3f) : null);
             }
             var yMid = (y0 + y1) * 0.5f;
             for (var s = 0; s < 4; s++)
@@ -222,7 +240,7 @@ namespace Architecte.Core.Styles
                     if (extS > 0f && (!InLot(lot, f.Point(a - extS, y0, outset)) || InsideAnyVolume(vols, f.Point(a - extS * 0.5f, yMid, outset * 0.5f)))) extS = 0f;
                     if (extE > 0f && (!InLot(lot, f.Point(b + extE, y0, outset)) || InsideAnyVolume(vols, f.Point(b + extE * 0.5f, yMid, outset * 0.5f)))) extE = 0f;
                     if (!InLot(lot, f.Point(a, y0, outset)) || !InLot(lot, f.Point(b, y0, outset))) continue;
-                    FacadeBuilder.AddBand(mb, f, a, b, y0, y1, outset, SurfaceKind.Trim, extS, extE, capS, capE);
+                    FacadeBuilder.AddBand(mb, f, a, b, y0, y1, outset, SurfaceKind.Trim, extS, extE, capS, capE, o.TrimTopT0, o.BandTopT1);
                 }
             }
         }
@@ -258,14 +276,21 @@ namespace Architecte.Core.Styles
 
             var spec = FacadeSpec.Parse(v.Facade);
             if (o.Cornice && !terrace && spec.Kind != FacadeKind.Mechanical && v.Floors >= 1)
-                AddBandsAround(mb, vols, self, lot, v.TopY - o.CorniceHeight, v.TopY, o.CorniceOutset);
+            {
+                if (o.CorniceOnParapet && roof == RoofIds.Parapet)
+                {
+                    var top = v.TopY + o.ParapetHeight;
+                    AddBandsAround(mb, vols, self, lot, top - o.CorniceHeight, top, o.CorniceOutset, o, onParapet: true);
+                }
+                else AddBandsAround(mb, vols, self, lot, v.TopY - o.CorniceHeight, v.TopY, o.CorniceOutset, o);
+            }
             if (roof == RoofIds.Parapet)
-                AddParapets(mb, vols, self, o.ParapetHeight, o.ParapetThickness, SurfaceKind.WallPlain, SurfaceKind.WallPlain, SurfaceKind.Trim);
+                AddParapets(mb, vols, self, o.ParapetHeight, o.ParapetThickness, SurfaceKind.WallPlain, SurfaceKind.WallPlain, SurfaceKind.Trim, o);
             else if (terrace)
-                AddParapets(mb, vols, self, o.RailingHeight, o.RailingThickness, SurfaceKind.Trim, SurfaceKind.Trim, SurfaceKind.Trim);
+                AddParapets(mb, vols, self, o.RailingHeight, o.RailingThickness, SurfaceKind.Trim, SurfaceKind.Trim, SurfaceKind.Trim, o);
         }
 
-        private static void AddParapets(MeshBuilder mb, List<MassVolume> vols, int self, float height, float thickness, SurfaceKind outer, SurfaceKind inner, SurfaceKind cap)
+        private static void AddParapets(MeshBuilder mb, List<MassVolume> vols, int self, float height, float thickness, SurfaceKind outer, SurfaceKind inner, SurfaceKind cap, MesherOptions o)
         {
             var v = vols[self];
             if (v.Footprint.Width < 2f * thickness + 0.5f || v.Footprint.Depth < 2f * thickness + 0.5f) return;
@@ -295,7 +320,7 @@ namespace Architecte.Core.Styles
                     float trimE = side && nextHas ? thickness : 0f;
                     bool capS = !prevHas && !InsideAnyVolume(vols, f.Point(a, yMid, -thickness * 0.5f) - f.U * 0.05f);
                     bool capE = !nextHas && !InsideAnyVolume(vols, f.Point(b, yMid, -thickness * 0.5f) + f.U * 0.05f);
-                    FacadeBuilder.AddParapet(mb, f, a, b, v.TopY, height, thickness, outer, inner, cap, trimS, trimE, capS, capE);
+                    FacadeBuilder.AddParapet(mb, f, a, b, v.TopY, height, thickness, outer, inner, cap, trimS, trimE, capS, capE, o.TrimTopT0, o.CapT1);
                 }
             }
         }

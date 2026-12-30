@@ -103,7 +103,7 @@ namespace Architecte.Core.Textures
             o._byKind[(int)SurfaceKind.WallWindowed] = Window(p.Main, ww.X, ww.Y, p.Sills);
 
             var wa = atlas.TileWorldSize(SurfaceKind.WallWindowedAlt);
-            var alt = Window(p.Alt, wa.X, wa.Y, false);
+            var alt = Window(p.Alt, wa.X, wa.Y, p.AltKind == AltWindowKind.ArchedTall && p.Sills);
             float ax0 = wa.X * 0.5f - p.Alt.Width * 0.5f, ax1 = wa.X * 0.5f + p.Alt.Width * 0.5f, ay0 = p.Alt.Sill;
             switch (p.AltKind)
             {
@@ -111,7 +111,7 @@ namespace Architecte.Core.Textures
                     // Painted slab: [x0 - 0.15, x1 + 0.15] x [y0 - 0.09, y0]; railing up to y0 + 1.0.
                     alt.Extra = OpeningExtra.Balcony;
                     alt.ExtraRect = Rect(ax0 - 0.15f, ay0 - 0.09f, ax1 + 0.15f, ay0, wa.X, wa.Y);
-                    alt.ExtraDepth = 0.55f;
+                    alt.ExtraDepth = p.BalconyDepth;
                     alt.BalustradeHeight = 1.1f; // covers the painted railing (top rail at 1.0 + 0.02)
                     alt.BalustradeRect = Rect(ax0 - 0.13f, ay0, ax1 + 0.13f, ay0 + 1.05f, wa.X, wa.Y);
                     break;

@@ -104,7 +104,7 @@ namespace Architecte.Core.Geometry
         /// outer face, top and soffit, plus optional end caps. ext* lengthen the band past u0/u1 (to close
         /// convex corners).</summary>
         public static void AddBand(MeshBuilder mb, WallFace face, float u0, float u1, float y0, float y1, float outset, SurfaceKind kind,
-            float extStart = 0f, float extEnd = 0f, bool capStart = false, bool capEnd = false)
+            float extStart = 0f, float extEnd = 0f, bool capStart = false, bool capEnd = false, float topT0 = 0f, float topT1 = 0.25f)
         {
             float a = u0 - extStart, b = u1 + extEnd;
             if (b - a <= Intervals.Eps || y1 - y0 <= Intervals.Eps) return;
@@ -117,7 +117,7 @@ namespace Architecte.Core.Geometry
             for (var i = 0; i < n; i++)
             {
                 float p = a + i * bw, q = i == n - 1 ? b : a + (i + 1) * bw;
-                mb.AddQuad(face.Point(p, y1, outset), face.Point(q, y1, outset), face.Point(q, y1, 0f), face.Point(p, y1, 0f), kind, 0f, 0f, 1f, 0.25f);
+                mb.AddQuad(face.Point(p, y1, outset), face.Point(q, y1, outset), face.Point(q, y1, 0f), face.Point(p, y1, 0f), kind, 0f, topT0, 1f, topT1);
                 mb.AddQuad(face.Point(p, y0, 0f), face.Point(q, y0, 0f), face.Point(q, y0, outset), face.Point(p, y0, outset), kind, 0f, 0f, 1f, 0.25f);
             }
             if (capStart)
@@ -130,7 +130,7 @@ namespace Architecte.Core.Geometry
         /// inner face (facing the roof) and a top cap. trimStart/trimEnd shorten the inner face and cap (used at
         /// corners so caps of perpendicular parapets do not overlap). capStart/capEnd close open ends.</summary>
         public static void AddParapet(MeshBuilder mb, WallFace face, float u0, float u1, float y, float height, float thickness,
-            SurfaceKind outerKind, SurfaceKind innerKind, SurfaceKind capKind, float trimStart = 0f, float trimEnd = 0f, bool capStart = false, bool capEnd = false)
+            SurfaceKind outerKind, SurfaceKind innerKind, SurfaceKind capKind, float trimStart = 0f, float trimEnd = 0f, bool capStart = false, bool capEnd = false, float capT0 = 0f, float capT1 = 0.5f)
         {
             if (u1 - u0 <= Intervals.Eps || height <= Intervals.Eps) return;
             var yTop = y + height;
@@ -146,7 +146,7 @@ namespace Architecte.Core.Geometry
             for (var i = 0; i < n; i++)
             {
                 float p = a + i * bw, q = i == n - 1 ? b : a + (i + 1) * bw;
-                mb.AddQuad(face.Point(p, yTop, 0f), face.Point(q, yTop, 0f), face.Point(q, yTop, -thickness), face.Point(p, yTop, -thickness), capKind, 0f, 0f, 1f, 0.5f);
+                mb.AddQuad(face.Point(p, yTop, 0f), face.Point(q, yTop, 0f), face.Point(q, yTop, -thickness), face.Point(p, yTop, -thickness), capKind, 0f, capT0, 1f, capT1);
             }
             if (capStart)
                 mb.AddQuad(face.Point(u0, y, -thickness), face.Point(u0, y, 0f), face.Point(u0, yTop, 0f), face.Point(u0, yTop, -thickness), capKind, 0f, 0f, 0.1f, 1f);

@@ -50,6 +50,10 @@ namespace Architecte.Core.Styles
         public abstract string Id { get; }
         public abstract string DisplayName { get; }
         public virtual string TextureThemeId => Id;
+
+        /// <summary>Texture theme of one design (a style may offer palette variants, e.g. brick tones). Every variant
+        /// shares the facade openings of <see cref="TextureThemeId"/>.</summary>
+        public virtual string TextureThemeFor(BuildingConfig config) => TextureThemeId;
         public abstract string Description { get; }
 
         /// <summary>Inset of building walls from the front (road) and back lot edges, metres.</summary>

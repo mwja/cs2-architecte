@@ -56,7 +56,8 @@ namespace Architecte.Core.Generation
         public BuildingConfig Config { get; internal set; } = null!;
         public LotLayout Layout { get; internal set; } = null!;
         public IBuildingStyle Style { get; internal set; } = null!;
-        public string TextureThemeId => Style.TextureThemeId;
+        /// <summary>Texture theme this design is drawn with (style variants such as brick tones included).</summary>
+        public string TextureThemeId => Style is StyleBase sb ? sb.TextureThemeFor(Config) : Style.TextureThemeId;
         public List<LayoutIssue> LayoutIssues { get; internal set; } = new List<LayoutIssue>();
         /// <summary>Driveway lanes and parking bays from Road / Parking cells (empty without Road cells).</summary>
         public SitePlan Site { get; internal set; } = SitePlan.Empty;
