@@ -97,10 +97,10 @@ remove all Architecte buildings in the options in the settings menu (Options →
 Used only by "NewVersion" (required there); the first upload ("Publish") ignores it. Same markdown subset.
 
 <!-- BEGIN:ChangeLog -->
-- New styles: Haussmann (Paris), Altbau (German) and Georgian (London), with mansard and tiled roofs, dormers, chimneys and iron balconies.
-- Decorate sides: give corner buildings in these styles a full facade on the left, right or both sides.
-- Service bays: paint bays on police, fire and clinic plots and their vehicles park there. The number of bays sets the fleet size.
-- Schools: design elementary schools, high schools, colleges and universities from the Architecte tile in each Education tab.
+- Fixed: the Edit design button disappeared after editing a placed service building.
+- Service bays: more bays now give more vehicles (up to 4x the base fleet). Vehicles beyond the normal fleet add upkeep and jobs like the vanilla garage upgrades. The editor shows the vehicle count and the cap.
+- Edited service buildings get their new bays in place; cars park there as they return.
+- Service buildings: set the number of floors in the editor (Auto keeps the current height).
 <!-- END:ChangeLog -->
 
 ## Game version

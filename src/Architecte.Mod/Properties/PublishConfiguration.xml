@@ -5,15 +5,16 @@
 	<DisplayName Value="Architecte [BETA]" />
 	<ShortDescription Value="Design your own residential, commercial, industrial or service buildings." />
 	<LongDescription>Architecte rethinks the approach to designing your cities. It lets you designate a number of zoned squares, paint the
-tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone you want (RICO + police, fire and
-electricity generation), and get building.
+tiles you want (building, walkway, parking, plaza, garden, etc), choose the zone you want (RICO + police, fire, health,
+schools and electricity generation), and get building.
 
 # Key Features
 - *Ploppable plots*: Pick a size and plop a plot, for zones up to 16x12 cells.
 - *Vanilla simulation*: The buildings use the vanilla upgrade logic and autogenerate models for the upgraded levels.
 - *Custom heights*: Pick a min and max height for your building and watch it grow through the levels.
 - *Underground + rear parking*: Opt for underground or rear parking, in those dense urban cores (rear parking needs a road behind it).
-- *Five themes*: Vanilla, Metro podium, Metro terrace, Brick (historic) and Glass (contemporary).
+- *Eight themes*: Vanilla, Metro podium, Metro terrace, Brick (historic), Glass (contemporary), and the street-row styles Haussmann (Paris), Altbau (German) and Georgian (London), with decorated corner buildings.
+- *Service buildings*: Police, fire, clinics, schools (elementary to university) and power plants. Paint service bays and the vehicles park on the plot.
 - *Protection*: Buildings designed by you can't be condemned or abandoned.
 
 # How To Use
@@ -49,12 +50,13 @@ remove all Architecte buildings in the options in the settings menu (Options →
 	<Tag Value="Code Mod" />
 	<Disclosure>AI was used in the development of this mod. I am a senior software developer and this is a personal project.</Disclosure>
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/architecte.1958965/" />
-	<ModVersion Value="1.2.0" />
+	<ModVersion Value="1.3.1" />
 	<GameVersion Value="1.7.*" />
 	<!--No mod dependencies: Harmony ships inside the mod-->
 	<Dependency Id="" />
 	<ExternalLink Type="github" Url="https://github.com/mwja/cs2-architecte" />
-	<ChangeLog>- Colours: pick wall, trim and roof colours per design (More options → Colours), with optional colour variety so copies differ slightly.
-- Works with Recolor and the game's colour panel.
-- Built service buildings no longer clutter the game's service menus; place them from Architecte's Place existing tab.</ChangeLog>
+	<ChangeLog>- Fixed: the Edit design button disappeared after editing a placed service building.
+- Service bays: more bays now give more vehicles (up to 4x the base fleet). Vehicles beyond the normal fleet add upkeep and jobs like the vanilla garage upgrades. The editor shows the vehicle count and the cap.
+- Edited service buildings get their new bays in place; cars park there as they return.
+- Service buildings: set the number of floors in the editor (Auto keeps the current height).</ChangeLog>
 </Publish>
