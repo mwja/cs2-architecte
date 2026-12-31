@@ -110,7 +110,7 @@ export function startMockBackend() {
     { Id: "georgian", Name: "Georgian (London)", MassingToggle: false, PartyWalls: true },
   ]);
   mockSet(G, "ServiceTypes", [
-    { Id: "police", Template: "PoliceStation02", Available: true, Category: "Police" },
+    { Id: "police", Template: "PoliceStation02", Available: true, Category: "Police", Vehicles: true, MaxFloors: 8 },
     { Id: "fire", Template: "FireHouse01", Available: true, Category: "Fire & Rescue" },
     { Id: "clinic", Template: "MedicalClinic02", Available: true, Category: "Healthcare" },
     { Id: "power-solar", Template: "SolarPowerStation01", Available: true, Category: "Electricity" },

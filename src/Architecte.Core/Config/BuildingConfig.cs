@@ -71,7 +71,8 @@ namespace Architecte.Core.Config
         public bool IsService => Kind == BuildingKind.Service;
 
         /// <summary>Growables: floors at level 1 (see Generation/FloorRange). 0 together with <see cref="MaxFloors"/> 0 =
-        /// automatic (zone/density table + seed, the behaviour of designs saved before the setting existed).</summary>
+        /// automatic (zone/density table + seed, the behaviour of designs saved before the setting existed).
+        /// Service designs: their single floor count, stored in both values (FloorRange.ServiceFloors).</summary>
         public int MinFloors { get; set; }
         /// <summary>Growables: floors at level 5; levels 2-4 are interpolated. 0 = automatic (see <see cref="MinFloors"/>).</summary>
         public int MaxFloors { get; set; }

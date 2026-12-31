@@ -140,7 +140,7 @@ namespace Architecte.Core.Tests.Services
         {
             Assert.Equal(1, ServiceScaling.BayVehicleCount(0, 6));
             Assert.Equal(4, ServiceScaling.BayVehicleCount(4, 6));
-            Assert.Equal(12, ServiceScaling.BayVehicleCount(40, 6));
+            Assert.Equal(24, ServiceScaling.BayVehicleCount(40, 6)); // cap: 4 x the template fleet
             Assert.Equal(0, ServiceScaling.BayVehicleCount(4, 0));
         }
 

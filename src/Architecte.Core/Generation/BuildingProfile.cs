@@ -14,6 +14,22 @@ namespace Architecte.Core.Generation
         LotArea = 1,
     }
 
+    /// <summary>What one vehicle beyond the size-scaled fleet costs (a service bay fleet larger than template × r).
+    /// Taken per vehicle from the vanilla garage extension of the type's building family (prefab dump, game 1.7.0f1),
+    /// the only place vanilla ties extra vehicles to money: PoliceStation01 Garage Extension +6 cars ¢9 000/month,
+    /// 8 workers, ¢18 000; FireHouse01 Garage Extension +4 engines ¢5 500, 8 workers, ¢10 000; MedicalClinic01 Ambulance
+    /// Depot +5 ambulances ¢3 500, 8 workers, ¢25 000.</summary>
+    public readonly struct ExtraVehicleCost
+    {
+        public readonly int Upkeep;
+        public readonly float Workers;
+        public readonly int Cost;
+        public ExtraVehicleCost(int upkeep, float workers, int cost) { Upkeep = upkeep; Workers = workers; Cost = cost; }
+        public bool IsZero => Upkeep == 0 && Workers == 0f && Cost == 0;
+        public static ExtraVehicleCost PerVehicle(int upkeep, int workers, int cost, int vehicles)
+            => new ExtraVehicleCost(upkeep / vehicles, (float)workers / vehicles, cost / vehicles);
+    }
+
     /// <summary>One pickable service type: what the design is, which vanilla prefab it clones its function from, and
     /// how it looks. Template names and lot sizes are from the game's own prefabs (dump of game 1.7.0f1); the game
     /// layer reads the real lot size from the template at registration.</summary>
@@ -46,11 +62,19 @@ namespace Architecte.Core.Generation
         public int? ShortcutPriority { get; }
         /// <summary>Vanilla SchoolLevel of an education type (1 elementary, 2 high school, 3 college, 4 university), else 0.</summary>
         public int EducationLevel { get; }
+        /// <summary>Most floors the editor offers for this type (<see cref="FloorRange.ServiceCap"/>); the minimum is 1.
+        /// Industrial-looking plants stay low (the styles cap industrial massing at 3 storeys).</summary>
+        public int MaxFloors { get; }
+        /// <summary>Upkeep, workers and construction cost of each bay vehicle beyond the size-scaled fleet.</summary>
+        public ExtraVehicleCost ExtraVehicle { get; }
 
         public ServiceType(string id, ServiceKind kind, string variant, string template, int templateW, int templateD,
             ZoneKind zone, Density density, ServiceScaleBasis basis, bool solarField, string toolbarCategory,
-            ServiceVehicleClass vehicles = ServiceVehicleClass.None, float? minRatio = null, int? shortcutPriority = null, int educationLevel = 0)
+            ServiceVehicleClass vehicles = ServiceVehicleClass.None, float? minRatio = null, int? shortcutPriority = null, int educationLevel = 0,
+            int maxFloors = 6, ExtraVehicleCost extraVehicle = default)
         {
+            MaxFloors = System.Math.Max(1, maxFloors);
+            ExtraVehicle = extraVehicle;
             Id = id; Kind = kind; Variant = variant; DefaultTemplate = template; TemplateLotWidth = templateW; TemplateLotDepth = templateD;
             AppearanceZone = zone; AppearanceDensity = density; Basis = basis; SolarField = solarField; ToolbarCategory = toolbarCategory;
             Vehicles = vehicles;
@@ -69,15 +93,18 @@ namespace Architecte.Core.Generation
     public static class ServiceTypes
     {
         public static readonly ServiceType Police = new ServiceType("police", ServiceKind.Police, "", "PoliceStation02", 5, 5,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Police", ServiceVehicleClass.Car);
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Police", ServiceVehicleClass.Car,
+            maxFloors: 8, extraVehicle: ExtraVehicleCost.PerVehicle(9000, 8, 18000, 6));
         public static readonly ServiceType Fire = new ServiceType("fire", ServiceKind.Fire, "", "FireHouse01", 5, 5,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Fire & Rescue", ServiceVehicleClass.Truck);
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Fire & Rescue", ServiceVehicleClass.Truck,
+            maxFloors: 6, extraVehicle: ExtraVehicleCost.PerVehicle(5500, 8, 10000, 4));
         public static readonly ServiceType Clinic = new ServiceType("clinic", ServiceKind.Healthcare, "", "MedicalClinic02", 5, 5,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Healthcare", ServiceVehicleClass.Van);
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Healthcare", ServiceVehicleClass.Van,
+            maxFloors: 10, extraVehicle: ExtraVehicleCost.PerVehicle(3500, 8, 25000, 5));
         public static readonly ServiceType Solar = new ServiceType("power-solar", ServiceKind.Power, "solar", "SolarPowerStation01", 36, 69,
-            ZoneKind.Industrial, Density.Low, ServiceScaleBasis.LotArea, true, "Electricity");
+            ZoneKind.Industrial, Density.Low, ServiceScaleBasis.LotArea, true, "Electricity", maxFloors: 2);
         public static readonly ServiceType Gas = new ServiceType("power-gas", ServiceKind.Power, "gas", "GasPowerPlant01", 27, 38,
-            ZoneKind.Industrial, Density.Low, ServiceScaleBasis.LotArea, false, "Electricity");
+            ZoneKind.Industrial, Density.Low, ServiceScaleBasis.LotArea, false, "Electricity", maxFloors: 3);
 
         // Schools: the smallest base-game school of each level (dump of game 1.7.0f1: ElementarySchool02 400 students,
         // HighSchool02 400, College01 10 000, University01 15 000). Capacity follows our floor area with a low floor of
@@ -86,13 +113,13 @@ namespace Architecte.Core.Generation
         // 200-201, university 300-410): each level's tile goes right after its vanilla schools.
         public const float EducationMinRatio = 0.1f;
         public static readonly ServiceType Elementary = new ServiceType("school-elementary", ServiceKind.Education, "elementary", "ElementarySchool02", 9, 6,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 99, 1);
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 99, 1, maxFloors: 6);
         public static readonly ServiceType HighSchool = new ServiceType("school-high", ServiceKind.Education, "high", "HighSchool02", 12, 8,
-            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 199, 2);
+            ZoneKind.Office, Density.Low, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 199, 2, maxFloors: 8);
         public static readonly ServiceType College = new ServiceType("school-college", ServiceKind.Education, "college", "College01", 22, 16,
-            ZoneKind.Office, Density.Medium, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 299, 3);
+            ZoneKind.Office, Density.Medium, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, 299, 3, maxFloors: 12);
         public static readonly ServiceType University = new ServiceType("school-university", ServiceKind.Education, "university", "University01", 40, 28,
-            ZoneKind.Office, Density.Medium, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, null, 4);
+            ZoneKind.Office, Density.Medium, ServiceScaleBasis.FloorArea, false, "Education", ServiceVehicleClass.None, EducationMinRatio, null, 4, maxFloors: 12);
 
         /// <summary>In UI order.</summary>
         public static readonly IReadOnlyList<ServiceType> All = new[] { Police, Fire, Clinic, Solar, Gas, Elementary, HighSchool, College, University };

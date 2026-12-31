@@ -500,6 +500,7 @@ namespace Architecte.Mod.Systems.UI
                     Category = tpl?.Group != null ? tpl.Group.name : t.ToolbarCategory,
                     Vehicles = t.HasVehicles,
                     EducationLevel = t.EducationLevel,
+                    MaxFloors = t.MaxFloors,
                 };
             }).ToArray();
         }
@@ -711,9 +712,11 @@ namespace Architecte.Mod.Systems.UI
                 c.Zone = Enum.IsDefined(typeof(ZoneKind), (byte)Clamp(dto.Zone, 0, 255)) ? (ZoneKind)dto.Zone : ZoneKind.Residential;
             }
 
-            // Floor range (growables; 0 / 0 = automatic), fitted to the final zone/density (a density change can lower the cap).
-            c.MinFloors = c.IsService ? 0 : System.Math.Max(0, dto.MinFloors);
-            c.MaxFloors = c.IsService ? 0 : System.Math.Max(0, dto.MaxFloors);
+            // Floor range (growables; 0 / 0 = automatic), fitted to the final zone/density (a density change can lower the
+            // cap). Service designs: one floor count (min = max), fitted to the service type's cap (FloorRange.ServiceFloors).
+            c.MinFloors = System.Math.Max(0, dto.MinFloors);
+            c.MaxFloors = System.Math.Max(0, dto.MaxFloors);
+            if (c.IsService && c.MinFloors != c.MaxFloors) c.MinFloors = c.MaxFloors = 0; // a growable's range carried over: automatic
             Architecte.Core.Generation.FloorRange.Clamp(c);
             return c;
         }
