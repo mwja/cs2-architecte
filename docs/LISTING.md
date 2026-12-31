@@ -128,16 +128,16 @@ read). Lines starting with `#` are skipped. The script stops if a file is missin
 may be renamed or retaken, so check this list after a screenshot update. Paradox Mods shows them in this order, and accepts at most 10.
 
 <!-- BEGIN:Screenshots -->
-docs/screenshots/10_hero_courtyard_blocks_day.jpg
 docs/screenshots/02_how_it_works.jpg
+docs/screenshots/20_editor_haussmann_decorate_sides.jpg
+docs/screenshots/10_hero_courtyard_blocks_day.jpg
+docs/screenshots/21_altbau_row.jpg
+docs/screenshots/22_haussmann_corner_decorated.jpg
+docs/screenshots/23_georgian_corner_decorated.jpg
+docs/screenshots/30_clinic_service_bays_ambulances.jpg
 docs/screenshots/41_city_mixed_use_corner_block_tram.png
-docs/screenshots/01_zones_tab_size_picker_16x12.jpg
-docs/screenshots/03_editor_preview_drawing_rear_parking.png
-docs/screenshots/44_city_rear_access_car_park_oak_alley.png
-docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
 docs/screenshots/16_podium_towers_L5.jpg
-docs/screenshots/18_terrace_court_mixed_use_EU.jpg
-docs/screenshots/40_city_office_block_with_parking.png
+docs/screenshots/12_hero_courtyard_blocks_dusk.jpg
 <!-- END:Screenshots -->
 
 ## Forum link
