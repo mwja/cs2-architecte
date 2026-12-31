@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Architecte.Core.Placement;
 using Game.Prefabs;
 using Unity.Entities;
 
@@ -38,8 +39,13 @@ namespace Architecte.Mod.Prefabs
     public static class PrefabRegistry
     {
         private static readonly Dictionary<string, RegisteredDesign> s_Designs = new Dictionary<string, RegisteredDesign>();
-        private static readonly Dictionary<Entity, (RegisteredDesign design, int level)> s_ByEntity = new Dictionary<Entity, (RegisteredDesign, int)>();
-        private static bool s_MapDirty = true;
+        /// <summary>Prefab entity → (design, level), robust against PrefabSystem.UpdatePrefab giving a prefab a new
+        /// entity (Core Placement/PrefabEntityIndex: a stale miss falls back to the prefab object).</summary>
+        private static readonly PrefabEntityIndex<Entity, PrefabBase, (RegisteredDesign design, int level)> s_Index =
+            new PrefabEntityIndex<Entity, PrefabBase, (RegisteredDesign, int)>();
+        private static PrefabSystem s_PrefabSystem;
+        private static PrefabEntityIndex<Entity, PrefabBase, (RegisteredDesign design, int level)>.PrefabOf s_PrefabOf;
+        private static PrefabEntityIndex<Entity, PrefabBase, (RegisteredDesign design, int level)>.EntityOf s_EntityOf;
 
         public static IEnumerable<RegisteredDesign> Designs => s_Designs.Values;
         /// <summary>Growable variants only (what the zone spawner, level-up and growable tests deal with).</summary>
@@ -57,8 +63,15 @@ namespace Architecte.Mod.Prefabs
         public static void Add(RegisteredDesign d)
         {
             s_Designs[d.DesignId] = d;
-            s_MapDirty = true;
+            s_Index.Invalidate();
         }
+
+        /// <summary>Call after PrefabSystem.UpdatePrefab was requested for one of our prefabs (its entity changes when
+        /// the PrefabSystem processes it, the next PrefabSystem update).</summary>
+        public static void PrefabEntityChanging() => s_Index.Invalidate();
+
+        /// <summary>Lookups the prefab fallback answered because the entity map was stale (diagnostics, autotest).</summary>
+        public static int StaleRepairs => s_Index.Repairs;
 
         public static bool TryGet(string designId, out RegisteredDesign d) => s_Designs.TryGetValue(designId, out d);
 
@@ -78,22 +91,35 @@ namespace Architecte.Mod.Prefabs
             return list;
         }
 
-        public static void InvalidateEntityMap() => s_MapDirty = true;
+        public static void InvalidateEntityMap() => s_Index.Invalidate();
 
         public static void EnsureEntityMap(PrefabSystem prefabSystem)
         {
-            if (!s_MapDirty) return;
-            s_ByEntity.Clear();
-            foreach (var d in s_Designs.Values)
-                for (var i = 0; i < 5; i++)
-                    if (d.Levels[i] != null && prefabSystem.TryGetEntity(d.Levels[i], out var e))
-                        s_ByEntity[e] = (d, i + 1);
-            s_MapDirty = false;
+            if (prefabSystem != null && prefabSystem != s_PrefabSystem)
+            {
+                s_PrefabSystem = prefabSystem;
+                s_PrefabOf = (Entity e, out PrefabBase p) => { p = null; return e != Entity.Null && prefabSystem.TryGetPrefab(e, out p); };
+                s_EntityOf = (PrefabBase p, out Entity e) => prefabSystem.TryGetEntity(p, out e);
+                s_Index.Invalidate();
+            }
+            if (!s_Index.IsDirty) return;
+            s_Index.Rebuild(Entries(), s_EntityOf);
         }
 
+        private static IEnumerable<KeyValuePair<PrefabBase, (RegisteredDesign, int)>> Entries()
+        {
+            foreach (var d in s_Designs.Values)
+                for (var i = 0; i < 5; i++)
+                    if (d.Levels[i] != null) yield return new KeyValuePair<PrefabBase, (RegisteredDesign, int)>(d.Levels[i], (d, i + 1));
+        }
+
+        /// <summary>The design and level of a prefab entity. A miss in the entity map falls back to the prefab object
+        /// behind the entity and repairs the map (see <see cref="PrefabEntityIndex{TEntity,TPrefab,TValue}"/>): after
+        /// PrefabSystem.UpdatePrefab the prefab has a new entity, and nothing guarantees the map was rebuilt after that
+        /// happened (the "Edit design" button vanished after editing a placed service building).</summary>
         public static bool TryGetByEntity(Entity prefabEntity, out RegisteredDesign design, out int level)
         {
-            if (s_ByEntity.TryGetValue(prefabEntity, out var v)) { design = v.design; level = v.level; return true; }
+            if (s_Index.TryGet(prefabEntity, s_PrefabOf, s_EntityOf, out var v)) { design = v.design; level = v.level; return true; }
             design = null; level = 0; return false;
         }
 
