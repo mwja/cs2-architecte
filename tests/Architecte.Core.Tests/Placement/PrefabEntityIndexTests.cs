@@ -114,6 +114,26 @@ namespace Architecte.Core.Tests.Placement
         }
 
         [Fact]
+        public void Vanilla_misses_are_cached_until_the_next_rebuild()
+        {
+            var ps = new FakePrefabSystem();
+            var ours = new Prefab("ours");
+            var vanilla = new Prefab("PoliceStation02");
+            ps.Add(ours);
+            var v = ps.Add(vanilla);
+            var index = new PrefabEntityIndex<Ent, Prefab, string>();
+            index.Rebuild(Entries(ours), ps.EntityOf);
+            var calls = 0;
+            bool Counting(Ent e, out Prefab? p) { calls++; return ps.PrefabOf(e, out p); }
+            Assert.False(index.TryGet(v, Counting, ps.EntityOf, out _));
+            Assert.False(index.TryGet(v, Counting, ps.EntityOf, out _));
+            Assert.Equal(1, calls);
+            // Ours after an update is a new entity: not affected by the cache.
+            var e = ps.Replace(ours);
+            Assert.True(index.TryGet(e, Counting, ps.EntityOf, out _));
+        }
+
+        [Fact]
         public void Prefabs_without_an_entity_yet_resolve_once_they_get_one()
         {
             var ps = new FakePrefabSystem();

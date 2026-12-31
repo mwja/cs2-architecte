@@ -23,6 +23,9 @@ namespace Architecte.Core.Placement
 
         private readonly Dictionary<TEntity, TValue> _byEntity = new Dictionary<TEntity, TValue>();
         private readonly Dictionary<TPrefab, TValue> _byPrefab = new Dictionary<TPrefab, TValue>(ReferenceComparer.Instance);
+        /// <summary>Entities whose prefab is known not to be ours (vanilla buildings: most lookups). An entity's prefab
+        /// never changes, so this only needs clearing on <see cref="Rebuild"/>.</summary>
+        private readonly HashSet<TEntity> _notOurs = new HashSet<TEntity>();
 
         /// <summary>True until the next <see cref="Rebuild"/> after <see cref="Invalidate"/>.</summary>
         public bool IsDirty { get; private set; } = true;
@@ -39,6 +42,7 @@ namespace Architecte.Core.Placement
             if (entries == null) throw new ArgumentNullException(nameof(entries));
             _byEntity.Clear();
             _byPrefab.Clear();
+            _notOurs.Clear();
             foreach (var kv in entries)
             {
                 if (kv.Key == null) continue;
@@ -55,8 +59,14 @@ namespace Architecte.Core.Placement
         public bool TryGet(TEntity entity, PrefabOf? prefabOf, EntityOf? entityOf, out TValue value)
         {
             if (_byEntity.TryGetValue(entity, out value)) return true;
-            if (prefabOf == null || entityOf == null || _byPrefab.Count == 0) return false;
-            if (!prefabOf(entity, out var prefab) || prefab == null || !_byPrefab.TryGetValue(prefab, out value)) { value = default!; return false; }
+            if (prefabOf == null || entityOf == null || _byPrefab.Count == 0 || _notOurs.Contains(entity)) return false;
+            if (!prefabOf(entity, out var prefab) || prefab == null) { value = default!; return false; }
+            if (!_byPrefab.TryGetValue(prefab, out value))
+            {
+                _notOurs.Add(entity); // a live prefab entity of someone else's prefab: never ours
+                value = default!;
+                return false;
+            }
             if (!entityOf(prefab, out var current) || !current.Equals(entity)) { value = default!; return false; }
             _byEntity[entity] = value;
             Repairs++;
