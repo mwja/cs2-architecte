@@ -113,7 +113,8 @@ export interface DraftDto {
   Kind?: number;
   /** Service designs: core ServiceType id ("police", "fire", "clinic", "power-solar", "power-gas", "school-elementary", ...), "" otherwise. */
   ServiceType?: string;
-  /** Growables: floors at L1 / L5 (core BuildingConfig.MinFloors / MaxFloors); 0 / 0 or absent = automatic. */
+  /** Growables: floors at L1 / L5 (core BuildingConfig.MinFloors / MaxFloors); 0 / 0 or absent = automatic.
+   * Service designs: their single floor count in both (min = max). */
   MinFloors?: number;
   MaxFloors?: number;
   /** Colour variety between the design's buildings: "off" (default), "subtle", "varied" (StyleOptions color.variety). */
@@ -152,6 +153,8 @@ export interface ServiceTypeDto {
   Vehicles?: boolean;
   /** Schools: 1 elementary, 2 high school, 3 college, 4 university; 0 otherwise. */
   EducationLevel?: number;
+  /** Most floors the editor offers for this type (core ServiceType.MaxFloors). */
+  MaxFloors?: number;
 }
 
 export interface LevelPreviewDto {

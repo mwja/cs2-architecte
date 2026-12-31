@@ -550,11 +550,46 @@ template (PoliceStation02) and FireHouse01 have no such lanes, so their vehicles
   next to a Road cell holds `floor(8 m / slot width)` slots (max 2) facing the road; vehicles longer than 8 m use two
   cells in depth (the cell behind must also be a bay). Bays without a road neighbour are a validator warning and
   unused. Core: `Layout/ServiceBays.cs`, `SitePlan.BayFacing`, `ServiceScaling.BayVehicleCount`.
-* **Count**: with bays the vehicle capacity is the slot count, clamped to [1, 2 × template]. Without bay cells the
-  old rule (template × r, vehicles hidden) is kept, so existing designs don't change.
+* **Count** (1.3.1): with bays the vehicle capacity is the slot count, clamped to [1, 4 × template]
+  (`ServiceScaling.Fleet`, `MaxBayFleetRatio`: police 24, fire 16, clinic 12). Vehicles beyond the size-scaled fleet
+  (template × r) cost what vanilla's garage extensions charge per vehicle (`ServiceType.ExtraVehicle`,
+  `ServiceScaling.FleetExtras`): police ¢1 500/month, 1.33 workers, ¢3 000 (PoliceStation01 Garage Extension: +6 cars
+  ¢9 000, 8 workers, ¢18 000); fire ¢1 375, 2 workers, ¢2 500 (FireHouse01 Garage Extension); clinic ¢700, 1.6
+  workers, ¢5 000 (MedicalClinic01 Ambulance Depot). Fewer bays than the size-scaled fleet give fewer vehicles and
+  save nothing. The editor's stats card shows the cap ("Most vehicles from bays"); bays past the cap, or fewer bays
+  than the size would give, add a line to the warning list (`BayFleet.Hint`). Without bay cells the old rule
+  (template × r, vehicles hidden) is kept, so existing designs don't change. 1.3.0 clamped at 2 × template, the same
+  as r's own maximum, so on a big station (r = 2) adding bays changed nothing (Jacob's 13×7 police station: 24 slots,
+  still 12 cars).
+* **Editing a placed building** (1.3.1, decompile): Save → `PrefabSystem.UpdatePrefab` → the prefab gets a NEW
+  entity in the next PrefabSystem update; `ReplacePrefabSystem` re-points every placed building's PrefabRef, adds/
+  removes archetype components that differ between the old and new prefab (`CheckInstanceComponents`) and marks it
+  `Updated`; its `Finalize` deletes and re-creates the building's sub-nets when the prefab's SubNet buffer changed
+  (`UpdateNets`, game mode too), and `Game.Net.LaneSystem` rebuilds the sub-lanes of every Updated owner from the new
+  prefab's SubLane buffer (bay lanes included); `Buildings.ReferencesSystem` adds the new parking lanes to the
+  building's `SpawnLocationElement`. So bays appear on edited buildings without re-placing. What does NOT happen:
+  `ParkedVehiclesSystem` fills the bays only for Created buildings, so an edited station shows its cars as they
+  return from duty (and new ones are created on dispatch up to the new capacity), not instantly.
+  The info panel's Architecte section broke on such edits: `PrefabRegistry`'s entity map could be rebuilt between
+  the save and the entity swap and then held the deleted entity (growables were re-mapped by the spawn gate, services
+  never). Fixed with Core `PrefabEntityIndex` (a miss falls back to the prefab object behind the entity).
+  AutoTest: `servicesEdit` (default true) edits each vehicle service after it is built (more bays, 4 floors) and checks
+  `services.<id>.edit.prefabReplaced`, `.edit.infoSection` (building selected, section visible with its design id),
+  `.edit.fleet`, `.edit.lanes` (special parking lanes on the building = bay slots), `.edit.floors` (taller).
 * **Lanes** (`Mod/Prefabs/ServiceVehicleCatalog.cs`): at WorldReady the largest vehicle of each class is measured
   (PoliceCarData / FireEngineData / AmbulanceData + ObjectGeometryData) and the smallest vanilla
   "Invisible SpecialParking Lane - Perpendicular …" that fits is picked; one ObjectSubLane per slot on the prefab.
+
+## 12b. Height (1.3.1)
+
+Service designs pin one floor count, stored as `minFloors` = `maxFloors` (`FloorRange.ServiceFloors`, 1..the type's
+`ServiceType.MaxFloors`: police 8, fire 6, clinic 10, elementary 6, high school 8, college and university 12, solar 2,
+gas 3). 0 / 0 (every design saved before) stays automatic: the appearance zone's level-1 envelope, e.g. 2 floors for
+police. Anything but min = max (a growable range left in hand-made JSON) also stays automatic, and service floors are
+never a validation error (values above the cap are clamped). The generator pins the level-1 envelope; styles skip
+their own height rules then (`FloorRange.IsPinned`: Haussmann's historic cap, Swiss minimum). Floor area follows, so
+capacity, workers, upkeep and cost follow through r (still clamped to [min, 2] for civic types); power plants scale by
+lot area and don't change. Editor: one "Floors" stepper with Auto for services.
 
 ## 13. Education
 

@@ -45,6 +45,10 @@ namespace Architecte.Mod.Systems.AutoTest
             /// <summary>Lot cells zoned before the build (0 on the test road; a city lot may already be zoned).</summary>
             public int ZonedBefore;
             public bool Ok;
+            /// <summary>servicesEdit: prefab entity and height before the edit, floors asked for.</summary>
+            public Entity EditOldPrefab;
+            public float EditOldHeight;
+            public int EditFloors;
         }
 
         /// <summary>A vanilla control building (electricity diagnostics), see <see cref="StartControls"/>.</summary>
@@ -310,10 +314,151 @@ namespace Architecte.Mod.Systems.AutoTest
                     var wantParked = design?.Figures != null ? design.Figures.Bays.Count : 0;
                     if (wantParked > 0 && ParkedOnOwnLanes(s.Building, out _, out _) < math.min(wantParked, design.Figures.BayVehicles) && m_ServiceFrames < 300) return;
                     VerifyService(s, design);
+                    if (m_Options.ServicesEdit && s.Type.HasVehicles && Alive(s.Building)) { StartServiceEdit(s); return; }
                     NextService();
                     return;
                 }
+                case 5: // servicesEdit: the saved design re-registered, the placed building moved to the updated prefab
+                    TickServiceEditApplied(s);
+                    return;
+                case 6: // servicesEdit: building selected; the info section, fleet, bay lanes, height
+                    TickServiceEditChecks(s);
+                    return;
             }
+        }
+
+        // ------------------------------------------------------------------ servicesEdit
+
+        /// <summary>What Edit design → Save does for a placed service building: the library copy of the design gets
+        /// more Service bay cells (<see cref="EditedBayLayout"/>) and a pinned floor count, then DesignLibrary.Save →
+        /// runtime registration → PrefabSystem.UpdatePrefab (new prefab entity, placed buildings re-pointed and marked
+        /// Updated by the game's ReplacePrefabSystem).</summary>
+        private void StartServiceEdit(ServiceRun s)
+        {
+            var id = s.Type.Id;
+            var lib = Library.DesignLibrary.Instance;
+            var cfg = lib?.Get(s.ConfigId);
+            if (cfg == null) { m_Result.Step($"services.{id}.edit", false, $"design '{s.ConfigId}' not in the library"); NextService(); return; }
+            s.EditOldPrefab = EntityManager.GetComponentData<PrefabRef>(s.Building).m_Prefab;
+            s.EditOldHeight = EntityManager.HasComponent<ObjectGeometryData>(s.EditOldPrefab) ? EntityManager.GetComponentData<ObjectGeometryData>(s.EditOldPrefab).m_Size.y : 0f;
+            cfg.LayoutMode = LayoutMode.Manual;
+            cfg.Cells = EditedBayLayout(s.W, s.D, s.Type).ToArray();
+            s.EditFloors = Math.Min(s.Type.MaxFloors, 4);
+            FloorRange.SetServiceFloors(cfg, s.EditFloors);
+            lib.Save(cfg);
+            AutoTestResult.Info($"services.{id}.edit: saved '{s.ConfigId}' with {cfg.Cells.Count(c => c == CellFunction.ServiceBay)} bay cells and {s.EditFloors} floors " +
+                                $"(prefab entity {s.EditOldPrefab.Index}:{s.EditOldPrefab.Version}, height {s.EditOldHeight:0.#} m)");
+            m_ServiceStage = 5;
+            m_ServiceFrames = 0;
+        }
+
+        private void TickServiceEditApplied(ServiceRun s)
+        {
+            var id = s.Type.Id;
+            if (m_ServiceFrames < 10 || ArchitectePrefabSystem.IsQueued(s.ConfigId)) return;
+            var design = PrefabRegistry.ServiceFor(s.ConfigId);
+            var current = design != null ? PrefabRegistry.GetLevelEntity(m_PrefabSystem, design, 1) : Entity.Null;
+            var onBuilding = Alive(s.Building) ? EntityManager.GetComponentData<PrefabRef>(s.Building).m_Prefab : Entity.Null;
+            var replaced = current != Entity.Null && current != s.EditOldPrefab && onBuilding == current;
+            if (!replaced && m_ServiceFrames < 900) return;
+            m_Result.Step($"services.{id}.edit.prefabReplaced", replaced,
+                $"after {m_ServiceFrames} frames: prefab entity {s.EditOldPrefab.Index}:{s.EditOldPrefab.Version} -> {current.Index}:{current.Version}, building {s.Building.Index} points at {onBuilding.Index}:{onBuilding.Version}; " +
+                $"outcome '{(ArchitectePrefabSystem.TryGetOutcome(s.ConfigId, out var o) ? o ?? "ok" : "-")}'");
+            if (!replaced) { NextService(); return; }
+            s.Prefab = current;
+            ProtectedUiOn(s.Building); // select it in the default tool, as a click does: the inspector opens
+            m_ServiceStage = 6;
+            m_ServiceFrames = 0;
+        }
+
+        private void TickServiceEditChecks(ServiceRun s)
+        {
+            var id = s.Type.Id;
+            var design = PrefabRegistry.ServiceFor(s.ConfigId);
+            var f = design?.Figures;
+            var info = World.GetOrCreateSystemManaged<ArchitecteInfoSection>();
+            var ts = World.GetOrCreateSystemManaged<ToolSystem>();
+            if (ts.selected != s.Building) ts.selected = s.Building;
+            var sectionOk = info.visible && info.ConfigId == s.ConfigId;
+            var lanes = SpecialParkingLanes(s.Building, out var laneDetail);
+            var wantLanes = f != null && f.BayLane != null && SiteLaneBuilder.Enabled ? f.Bays.Count : -1;
+            if ((!sectionOk || (wantLanes >= 0 && lanes != wantLanes)) && m_ServiceFrames < 300) return;
+
+            var registry = PrefabRegistry.TryGetByEntity(s.Prefab, out var reg, out _) && reg.ConfigId == s.ConfigId;
+            m_Result.Step($"services.{id}.edit.infoSection", sectionOk && registry,
+                $"inspector section visible={info.visible} designId='{info.ConfigId}' name='{info.DesignName}' (want '{s.ConfigId}'); registry lookup of the new prefab entity={registry}; " +
+                $"stale-map repairs so far {PrefabRegistry.StaleRepairs}");
+
+            if (f != null)
+            {
+                var cap = VehicleCapacity(s.Prefab, s.Type);
+                var upkeep = EntityManager.HasComponent<ConsumptionData>(s.Prefab) ? EntityManager.GetComponentData<ConsumptionData>(s.Prefab).m_Upkeep : 0;
+                var workers = EntityManager.HasComponent<WorkplaceData>(s.Prefab) ? EntityManager.GetComponentData<WorkplaceData>(s.Prefab).m_MaxWorkers : 0;
+                var fleetOk = f.Bays.Count > 0 && cap == f.BayVehicles && f.BayVehicles == Math.Min(f.Bays.Count, f.Fleet.Cap)
+                              && Math.Abs(upkeep - f.Get("Upkeep")) < 0.5 && Math.Abs(workers - f.Get("Workers")) < 0.5;
+                m_Result.Step($"services.{id}.edit.fleet", fleetOk,
+                    $"ECS capacity {cap}, upkeep {upkeep}, workers {workers}; figures: {f.Bays.Count} slots, fleet {f.Fleet}, +¢{f.ExtraUpkeep}/month +{f.ExtraWorkers} workers +¢{f.ExtraCost}");
+                m_Result.Step($"services.{id}.edit.lanes", wantLanes < 0 || lanes == wantLanes,
+                    wantLanes < 0 ? $"site lanes off or no bay lane prefab: {lanes} special parking lane(s)" : $"{lanes} special parking lane(s) on the building (want {wantLanes} = bay slots); {laneDetail}");
+                // Vehicles parked so far (the station spawns new cars on dispatch; returning ones park in the bays).
+                var own = ParkedOnOwnLanes(s.Building, out var parked, out var owned);
+                AutoTestResult.Info($"services.{id}.edit: owned vehicles {owned}, parked {parked}, on our bays {own} (parked cars appear as vehicles return; ParkedVehiclesSystem only fills a building's bays when it is Created)");
+            }
+            var height = EntityManager.HasComponent<ObjectGeometryData>(s.Prefab) ? EntityManager.GetComponentData<ObjectGeometryData>(s.Prefab).m_Size.y : 0f;
+            m_Result.Step($"services.{id}.edit.floors", height > s.EditOldHeight + 1f,
+                $"{s.EditFloors} floors: height {s.EditOldHeight:0.#} m -> {height:0.#} m");
+            ProtectedUiOff();
+            NextService();
+        }
+
+        /// <summary>Ground vehicle capacity of a service prefab (ECS data).</summary>
+        private int VehicleCapacity(Entity prefab, ServiceType type)
+        {
+            switch (type.Vehicles)
+            {
+                case ServiceVehicleClass.Car: return EntityManager.HasComponent<PoliceStationData>(prefab) ? EntityManager.GetComponentData<PoliceStationData>(prefab).m_PatrolCarCapacity : -1;
+                case ServiceVehicleClass.Truck: return EntityManager.HasComponent<FireStationData>(prefab) ? EntityManager.GetComponentData<FireStationData>(prefab).m_FireEngineCapacity : -1;
+                case ServiceVehicleClass.Van: return EntityManager.HasComponent<HospitalData>(prefab) ? EntityManager.GetComponentData<HospitalData>(prefab).m_AmbulanceCapacity : -1;
+                default: return 0;
+            }
+        }
+
+        /// <summary>Special-vehicle parking lanes the building owns (its Game.Net.SubLane buffer): the bays' lanes, what
+        /// vanilla parks a station's fleet on.</summary>
+        private int SpecialParkingLanes(Entity building, out string detail)
+        {
+            detail = "";
+            if (!Alive(building) || !EntityManager.HasBuffer<Game.Net.SubLane>(building)) { detail = "no SubLane buffer"; return 0; }
+            int special = 0, parking = 0, all = 0;
+            foreach (var sl in EntityManager.GetBuffer<Game.Net.SubLane>(building, true).AsNativeArray().ToArray())
+            {
+                all++;
+                if (!EntityManager.HasComponent<Game.Net.ParkingLane>(sl.m_SubLane)) continue;
+                parking++;
+                if ((EntityManager.GetComponentData<Game.Net.ParkingLane>(sl.m_SubLane).m_Flags & Game.Net.ParkingLaneFlags.SpecialVehicles) != 0) special++;
+            }
+            detail = $"{all} sub-lanes, {parking} parking, {special} special";
+            return special;
+        }
+
+        /// <summary>servicesEdit layout: a Road column at x = 0 with Service bay cells beside it on EVERY row (two
+        /// columns for fire engines), plus the same mirrored on the right when the lot is wide enough; Building elsewhere.
+        /// Always more bay slots than <see cref="BayLayout"/> on lots deeper than its rows.</summary>
+        public static LotLayout EditedBayLayout(int w, int d, ServiceType type)
+        {
+            var l = new LotLayout(w, d);
+            var deep = type.Vehicles == ServiceVehicleClass.Truck ? 2 : 1;
+            var right = w >= 2 * deep + 3;
+            for (var z = 0; z < d; z++)
+                for (var x = 0; x < w; x++)
+                {
+                    CellFunction c;
+                    if (x == 0 || (right && x == w - 1)) c = CellFunction.Road;
+                    else if (x <= deep || (right && x >= w - 1 - deep)) c = CellFunction.ServiceBay;
+                    else c = CellFunction.Building;
+                    l[x, z] = c;
+                }
+            return l;
         }
 
         private int CityMoney()

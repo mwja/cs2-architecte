@@ -52,8 +52,14 @@ namespace Architecte.Mod.Prefabs
         public int BayVehicles = -1;
         /// <summary>Vehicle capacity component + field the bays drive ("PoliceStation", "m_PatrolCarCapacity"), or null.</summary>
         public string VehicleComponent, VehicleField;
+        /// <summary>The bay fleet (slots, size-scaled fleet, cap, vehicles); default without bay cells.</summary>
+        public BayFleet Fleet;
+        /// <summary>Added for the bay vehicles beyond the size-scaled fleet (vanilla garage extension prices per
+        /// vehicle, core ServiceScaling.FleetExtras): upkeep per month, workplaces, construction cost.</summary>
+        public int ExtraUpkeep, ExtraWorkers, ExtraCost;
         public readonly List<ServiceStat> Stats = new List<ServiceStat>();
-        public string Describe() => $"template '{Template?.Name}' r={Ratio:0.###} (raw {RawRatio:0.###}): {string.Join(", ", Stats)}";
+        public string Describe() => $"template '{Template?.Name}' r={Ratio:0.###} (raw {RawRatio:0.###}): {string.Join(", ", Stats)}" +
+            (Fleet.Cap > 0 ? $"; fleet {Fleet} (+¢{ExtraUpkeep}/month, +{ExtraWorkers} workers, +¢{ExtraCost})" : "");
         public double Get(string key) => Stats.FirstOrDefault(s => s.Key == key)?.Value ?? 0;
     }
 
@@ -168,10 +174,19 @@ namespace Architecte.Mod.Prefabs
                 var entry = ServiceVehicleCatalog.For(gen.Service.Vehicles);
                 f.BayLane = entry?.Lane;
                 f.Bays = gen.BaysFor(ServiceVehicleCatalog.FootprintFor(gen.Service.Vehicles));
-                if (f.Bays.HasBays) f.BayVehicles = ServiceScaling.BayVehicleCount(f.Bays.Count, ReadInt(t.Prefab, f.VehicleComponent, f.VehicleField));
+                if (f.Bays.HasBays)
+                {
+                    f.Fleet = ServiceScaling.Fleet(f.Bays.Count, ReadInt(t.Prefab, f.VehicleComponent, f.VehicleField), r);
+                    f.BayVehicles = f.Fleet.Vehicles;
+                    (f.ExtraUpkeep, f.ExtraWorkers, f.ExtraCost) = ServiceScaling.FleetExtras(gen.Service, f.Fleet);
+                }
             }
-            int I(string comp, string field) => f.BayVehicles >= 0 && comp == f.VehicleComponent && field == f.VehicleField
-                ? f.BayVehicles : ServiceScaling.Scale(ReadInt(t.Prefab, comp, field), r);
+            int I(string comp, string field)
+            {
+                if (f.BayVehicles >= 0 && comp == f.VehicleComponent && field == f.VehicleField) return f.BayVehicles;
+                var v = ServiceScaling.Scale(ReadInt(t.Prefab, comp, field), r);
+                return v + Extra(f, comp, field);
+            }
             void Add(string key, double v, string text) { if (v > 0) f.Stats.Add(new ServiceStat { Key = key, Value = v, Text = text }); }
             string N(double v) => v.ToString("#,0", CultureInfo.InvariantCulture);
             string Power(double v) => v < 10000 ? $"{(v / 10).ToString("0.#", CultureInfo.InvariantCulture)} kW" : $"{(v / 10000).ToString("0.##", CultureInfo.InvariantCulture)} MW";
@@ -182,7 +197,11 @@ namespace Architecte.Mod.Prefabs
             Add("Ambulances", I("Hospital", "m_AmbulanceCapacity"), N(I("Hospital", "m_AmbulanceCapacity")));
             Add("Patients", I("Hospital", "m_PatientCapacity"), N(I("Hospital", "m_PatientCapacity")));
             if (f.Bays.HasBays)
+            {
                 Add("Bays", Math.Max(0.001, f.Bays.Count), f.Bays.UnusedCells > 0 ? $"{N(f.Bays.Count)} ({N(f.Bays.UnusedCells)} cells unused)" : N(f.Bays.Count));
+                // The cap, so "more bays, same fleet" is visible (Jacob's 24 slots gave 12 cars under the 1.3.0 2× cap).
+                if (f.Fleet.Cap > 0) Add("FleetCap", f.Fleet.Cap, f.Fleet.Capped ? $"{N(f.Fleet.Cap)} ({N(f.Fleet.EmptySlots)} slots empty)" : N(f.Fleet.Cap));
+            }
             Add("Students", I("School", "m_StudentCapacity"), N(I("School", "m_StudentCapacity")));
             var power = (double)I("PowerPlant", "m_ElectricityProduction") + I("SolarPowered", "m_Production") + I("WindPowered", "m_Production") + I("GroundWaterPowered", "m_Production");
             Add("Power", power, Power(power));
@@ -190,11 +209,21 @@ namespace Architecte.Mod.Prefabs
             Add("Battery", battery, Power(battery) + "h");
             Add("Workers", I("Workplace", "m_Workplaces"), N(I("Workplace", "m_Workplaces")));
             Add("Upkeep", I("ServiceConsumption", "m_Upkeep"), "¢" + N(I("ServiceConsumption", "m_Upkeep")));
-            f.ConstructionCost = (uint)Math.Max(0, ServiceScaling.Scale(ReadInt(t.Prefab, "PlaceableObject", "m_ConstructionCost"), r));
+            f.ConstructionCost = (uint)Math.Max(0, I("PlaceableObject", "m_ConstructionCost"));
             Add("Cost", f.ConstructionCost, "¢" + N(f.ConstructionCost));
             Add("Electricity", I("ServiceConsumption", "m_ElectricityConsumption"), Power(I("ServiceConsumption", "m_ElectricityConsumption")));
             Add("Water", I("ServiceConsumption", "m_WaterConsumption"), N(I("ServiceConsumption", "m_WaterConsumption")) + " m³");
             return f;
+        }
+
+        /// <summary>The fleet extras on top of a scaled field (upkeep, workplaces, construction cost), else 0.</summary>
+        private static int Extra(ServiceFigures f, string comp, string field)
+        {
+            if (f == null) return 0;
+            if (comp == "ServiceConsumption" && field == "m_Upkeep") return f.ExtraUpkeep;
+            if (comp == "Workplace" && field == "m_Workplaces") return f.ExtraWorkers;
+            if (comp == "PlaceableObject" && field == "m_ConstructionCost") return f.ExtraCost;
+            return 0;
         }
 
         private static int ReadInt(PrefabBase prefab, string comp, string field)
@@ -242,6 +271,7 @@ namespace Architecte.Mod.Prefabs
                 if (c == null || !Copied.Contains(c.GetType().Name)) continue;
                 var mine = prefab.AddComponentFrom(c); // AddOrGet + JsonUtility overwrite: also refreshes on update
                 ScaleComponent(mine, r);
+                if (figures != null) AddExtras(mine, figures);
                 if (figures != null && figures.BayVehicles >= 0 && mine.GetType().Name == figures.VehicleComponent)
                 {
                     var fi = mine.GetType().GetField(figures.VehicleField, BindingFlags.Public | BindingFlags.Instance);
@@ -256,6 +286,24 @@ namespace Architecte.Mod.Prefabs
                 csb.m_Upkeeps = ups;
             }
             return $"copied [{string.Join(", ", copied)}] scaled by {r:0.###}{vehicles}";
+        }
+
+        /// <summary>Adds the bay fleet's extra upkeep / workplaces / construction cost (same numbers as
+        /// <see cref="Figures"/>) to a copied, scaled component.</summary>
+        private static void AddExtras(ComponentBase c, ServiceFigures f)
+        {
+            foreach (var field in new[] { "m_Upkeep", "m_Workplaces", "m_ConstructionCost" })
+            {
+                var extra = Extra(f, c.GetType().Name, field);
+                if (extra == 0) continue;
+                var fi = c.GetType().GetField(field, BindingFlags.Public | BindingFlags.Instance);
+                if (fi == null) continue;
+                switch (fi.GetValue(c))
+                {
+                    case int i: fi.SetValue(c, i + extra); break;
+                    case uint u: fi.SetValue(c, (uint)Math.Max(0L, u + (long)extra)); break;
+                }
+            }
         }
 
         private static void ScaleComponent(ComponentBase c, float r)

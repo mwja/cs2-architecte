@@ -42,7 +42,7 @@ namespace Architecte.Core.Styles
             var rects = Footprints(layout, LotEdgeInset + front, LotEdgeInset + 1.0f, side);
             var zp = ZoneProfile.For(config.Zone, floorH);
             var floors = HaussmannStyle.CapFloors(config, ChooseFloors(envelope, frac), 6);
-            if (!FloorRange.IsSet(config)) floors = System.Math.Max(2, floors);
+            if (!FloorRange.IsPinned(config)) floors = System.Math.Max(2, floors);
             var m = new BuildingMassing();
             var facade = new FacadeSpec(zp.Facade == FacadeKind.Residential ? FacadeKind.Residential : zp.Facade, pattern);
             var attika = roof == "attika" && floors >= 3;

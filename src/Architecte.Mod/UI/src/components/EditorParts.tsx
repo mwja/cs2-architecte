@@ -65,7 +65,8 @@ export function useEditorModel() {
   const setZoneDensity = (patch: { Zone?: number; Density?: number }) =>
     update((d) => {
       // Picking a zone turns a service draft back into a growable (C# restores zone/density defaults).
-      const next = { ...d, ...patch, ...(isService(d) ? { Kind: BuildingKind.Growable, ServiceType: "" } : {}) };
+      // A service's single floor count is not a growable range: back to automatic floors.
+      const next = { ...d, ...patch, ...(isService(d) ? { Kind: BuildingKind.Growable, ServiceType: "", MinFloors: 0, MaxFloors: 0 } : {}) };
       if (isService(d)) return next;
       if (parkingTouched.current.touched || d.Id) return next;
       const mode = defaultParkingMode(next.Zone, next.Density);
@@ -77,7 +78,20 @@ export function useEditorModel() {
 
   // Service designs: one level, surface parking, appearance zone/density all set by C# (core BuildingProfile).
   const setServiceType = (id: string) =>
-    update((d) => (isService(d) && d.ServiceType === id ? d : { ...d, Kind: BuildingKind.Service, ServiceType: id, ParkingMode: ParkingMode.Surface, BasementParking: 0, GeometryLevels: [1] }));
+    update((d) =>
+      isService(d) && d.ServiceType === id
+        ? d
+        : {
+            ...d,
+            Kind: BuildingKind.Service,
+            ServiceType: id,
+            ParkingMode: ParkingMode.Surface,
+            BasementParking: 0,
+            GeometryLevels: [1],
+            // A growable's floor range doesn't carry over (another service type keeps its floors; C# fits them to the cap).
+            ...(isService(d) ? {} : { MinFloors: 0, MaxFloors: 0 }),
+          },
+    );
 
   const previewMatches = !!(draft && preview && preview.Width === draft.Width && preview.Depth === draft.Depth);
   return { t, draft, update, flush, preview, previewMatches, styleList, styleName, set, resize, paint, toggleGeometry, setParking, setBasementLevels, setZoneDensity, setServiceType };

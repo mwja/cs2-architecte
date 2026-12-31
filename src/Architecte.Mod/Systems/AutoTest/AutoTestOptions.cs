@@ -156,6 +156,11 @@ namespace Architecte.Mod.Systems.AutoTest
         /// <summary>"servicesBays": vehicle services (police, fire, clinic) get a manual layout with a Road column
         /// and Service bay cells beside it, so their vehicles park visibly on the plot (count = bay slots).</summary>
         public bool ServicesBays;
+        /// <summary>"servicesEdit" (default true): after each vehicle service is checked, edit its saved design the way
+        /// Edit design → Save does (DesignLibrary.Save: more Service bay cells, 4 floors) and check the PLACED building:
+        /// prefab replaced in place, the info panel's Architecte section still resolves (the 1.3.0 "Edit design button
+        /// gone" bug), fleet = bay slots, bay parking lanes rebuilt, taller (AutoTestSystem.Services.cs).</summary>
+        public bool ServicesEdit = true;
         /// <summary>servicesWidth/servicesDepth were given: in the city, use them instead of the template's lot.</summary>
         public bool ServicesLotExplicit;
 
@@ -333,6 +338,7 @@ namespace Architecte.Mod.Systems.AutoTest
                 o.ServicesCityControls = Bool(root, "servicesCityControls", o.ServicesCityControls);
                 o.ServicesIgnite = Bool(root, "servicesIgnite", o.ServicesIgnite);
                 o.ServicesBays = Bool(root, "servicesBays", o.ServicesBays);
+                o.ServicesEdit = Bool(root, "servicesEdit", o.ServicesEdit);
                 o.Plot = Bool(root, "plot", o.Plot);
                 o.PlotWidth = Math.Max(1, Math.Min(16, (int)(Num(root, "plotWidth", o.PlotWidth) ?? o.PlotWidth)));
                 o.PlotDepth = Math.Max(1, Math.Min(12, (int)(Num(root, "plotDepth", o.PlotDepth) ?? o.PlotDepth)));
@@ -389,7 +395,7 @@ namespace Architecte.Mod.Systems.AutoTest
             $"nightHour={(NightHour?.ToString() ?? "-")} runOnce={RunOnce} siteLanes={SiteLanes} colorTest={ColorTest} colorPanel={ColorPanel} vanilla={VanillaComparison} closeUps={CloseUps} shotFrames={ShotMinFrames}..{ShotMaxFrames} " +
             $"roads={AnyRoads} roadPrefab={RoadPrefab} placeOnRoad={PlaceOnRoad} lotTest={LotTest} lotTestDesign={LotTestDesign ?? "<auto>"} " +
             $"buildDesign={BuildDesign ?? "<auto>"} zoneSpawns={ZoneSpawns} serviceStyle={BuildNewStyle} " +
-            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}, bays={ServicesBays}) " +
+            $"services={Services} ([{string.Join(",", ServiceTypes)}] {ServicesWidth}x{ServicesDepth}, power {ServicesPowerWidth}x{ServicesPowerDepth}, sim {ServicesSimFrames}f, controls={ServicesControls} '{ServicesControlPrefab}'; city: {ServicesMinutes} min at speed {ServicesSpeed}, sample {ServicesSampleSeconds}s, vanilla controls={ServicesCityControls}, ignite={ServicesIgnite}, bays={ServicesBays}, edit={ServicesEdit}) " +
             $"protected={Protected} (design {ProtectedDesign ?? "<auto>"}, to L{ProtectedLevel}, hold {ProtectedHoldSeconds}s) " +
             $"stills={Stills} (zoom x{StillsZoom}, service gap {ServicesGapCells}) " +
             $"plot={Plot} ({PlotWidth}x{PlotDepth} + {PlotSmallWidth}x{PlotSmallDepth}, ui hold {PlotUiHoldSeconds}s, {PlotMinutes} min at speed {PlotSpeed}, checkOnly={PlotCheckOnly}) " +

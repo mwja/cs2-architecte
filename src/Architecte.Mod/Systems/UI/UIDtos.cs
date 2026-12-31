@@ -69,6 +69,8 @@ namespace Architecte.Mod.Systems.UI
         public bool Vehicles { get; set; }
         /// <summary>Schools: vanilla SchoolLevel 1..4; 0 otherwise.</summary>
         public int EducationLevel { get; set; }
+        /// <summary>Most floors the editor offers for the type (core ServiceType.MaxFloors).</summary>
+        public int MaxFloors { get; set; }
     }
 
     public sealed class LevelPreviewDto

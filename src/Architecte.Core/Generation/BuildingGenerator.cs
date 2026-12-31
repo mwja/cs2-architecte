@@ -127,6 +127,7 @@ namespace Architecte.Core.Generation
             var style = _styles.GetOrDefault(config.StyleId);
             var envelopes = LevelProgression.GetAllEnvelopes(config.Zone, config.Density, config.GeometryLevels);
             if (service == null && FloorRange.IsSet(config)) FloorRange.Apply(envelopes, config.MinFloors, config.MaxFloors);
+            else if (service != null && FloorRange.ServiceFloors(config) is var sf && sf > 0) FloorRange.Apply(envelopes, sf, sf);
             var atlas = new StandardAtlasLayout(opts.AtlasTileSize);
 
             var geometries = new SortedDictionary<int, GeneratedGeometry>();

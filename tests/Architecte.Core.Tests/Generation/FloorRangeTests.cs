@@ -257,11 +257,12 @@ namespace Architecte.Core.Tests.Generation
         }
 
         [Fact]
-        public void ServiceDesigns_IgnoreTheRange()
+        public void ServiceDesigns_IgnoreAGrowableRange()
         {
+            // Services pin ONE floor count (min = max, ServiceFloorsAndFleetTests); a leftover range stays automatic.
             var c = Cfg("vanilla", ZoneKind.Residential, Density.High, 4, 4, 1, 10, 30);
             BuildingProfile.SetServiceType(c, ServiceTypes.ById("police")!);
-            c.MinFloors = 10; c.MaxFloors = 30; // out of range for the appearance zone: ignored, not an error
+            c.MinFloors = 10; c.MaxFloors = 30; // a range, out of range for the appearance zone: ignored, not an error
             Assert.Empty(BuildingConfigSerializer.Validate(c));
             var b = new BuildingGenerator().Generate(c, new GenerationOptions { IncludeMeshes = false });
             Assert.All(b.Envelopes, e => Assert.False(e.FloorsPinned));

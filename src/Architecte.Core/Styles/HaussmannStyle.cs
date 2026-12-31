@@ -30,7 +30,7 @@ namespace Architecte.Core.Styles
         /// between levels (high density: about 4 / 5 / 7). A design's own floor range is used as it is.</summary>
         internal static int CapFloors(BuildingConfig config, int floors, int max)
         {
-            if (FloorRange.IsSet(config)) return floors;
+            if (FloorRange.IsPinned(config)) return floors;
             int lo = LevelProgression.GetEnvelope(config.Zone, config.Density, 1).MinFloors;
             int hi = LevelProgression.GetEnvelope(config.Zone, config.Density, 5).MaxFloors;
             if (hi <= max) return floors;

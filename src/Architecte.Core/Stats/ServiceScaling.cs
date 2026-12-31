@@ -65,18 +65,82 @@ namespace Architecte.Core.Stats
             return s > int.MaxValue ? int.MaxValue : (int)s;
         }
 
+        /// <summary>Most vehicles service bays can give, as a multiple of the template's fleet: police 24 (template 6),
+        /// fire 16 (4), clinic 12 (3). A vanilla station plus its garage extension doubles its fleet (PoliceStation01
+        /// 6 + 6, FireHouse01 4 + 4, MedicalClinic01 5 + 5); our size ratio r already reaches 2×, so bays may double that
+        /// again, paid for vehicle by vehicle (<see cref="FleetExtras"/>). Police HQ has 20 + 10.</summary>
+        public const float MaxBayFleetRatio = 4f;
+
         /// <summary>Vehicle capacity of a service design with service bays: one vehicle per usable bay slot, at least 1
         /// (a station without a vehicle is useless; the validator flags bays without a road) and at most
-        /// <see cref="MaxRatio"/> × the template's capacity (bays are cheap to paint; workers, upkeep and cost still
-        /// follow the floor area). <paramref name="templateCapacity"/> ≤ 0 (no such vehicles) → 0.</summary>
+        /// <see cref="MaxBayFleetRatio"/> × the template's capacity. <paramref name="templateCapacity"/> ≤ 0 (no such
+        /// vehicles) → 0.</summary>
         public static int BayVehicleCount(int slots, int templateCapacity)
         {
             if (templateCapacity <= 0) return 0;
-            var cap = Scale(templateCapacity, MaxRatio);
+            var cap = BayFleetCap(templateCapacity);
             return slots < 1 ? 1 : slots > cap ? cap : slots;
+        }
+
+        /// <summary>The bay fleet cap for a template capacity (<see cref="MaxBayFleetRatio"/> × it; 0 without vehicles).</summary>
+        public static int BayFleetCap(int templateCapacity) => templateCapacity <= 0 ? 0 : Scale(templateCapacity, MaxBayFleetRatio);
+
+        /// <summary>The fleet of a service design with <paramref name="slots"/> bay slots: the size-scaled fleet
+        /// (template × r, what the design gets without bays), the bay count, the cap, and the extra vehicles beyond the
+        /// size-scaled fleet that the bays add (these cost upkeep, workers and construction like a garage extension).</summary>
+        public static BayFleet Fleet(int slots, int templateCapacity, float r)
+        {
+            if (templateCapacity <= 0) return new BayFleet(slots, 0, 0, 0);
+            var baseFleet = Scale(templateCapacity, r);
+            return new BayFleet(slots, baseFleet, BayFleetCap(templateCapacity), BayVehicleCount(slots, templateCapacity));
+        }
+
+        /// <summary>Upkeep per month, workplaces and construction cost added for the fleet's extra vehicles (vanilla
+        /// garage extension prices per vehicle, <see cref="ServiceType.ExtraVehicle"/>). A fleet at or below the
+        /// size-scaled one adds nothing (and saves nothing: the building's size sets its budget).</summary>
+        public static (int upkeep, int workers, int cost) FleetExtras(ServiceType type, BayFleet fleet)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            var n = fleet.Extra;
+            if (n <= 0) return (0, 0, 0);
+            var c = type.ExtraVehicle;
+            return (c.Upkeep * n, (int)System.Math.Round(c.Workers * n, MidpointRounding.AwayFromZero), c.Cost * n);
         }
 
         /// <summary>Float values (pollution, efficiencies that are amounts): v × r, unchanged when ≤ 0.</summary>
         public static float Scale(float v, float r) => v <= 0f ? v : v * r;
+    }
+
+    /// <summary>A service bay fleet (<see cref="ServiceScaling.Fleet"/>).</summary>
+    public readonly struct BayFleet
+    {
+        /// <summary>Usable bay slots.</summary>
+        public readonly int Slots;
+        /// <summary>The size-scaled fleet, template × r (the fleet without bays).</summary>
+        public readonly int Base;
+        /// <summary>Most vehicles bays can give (<see cref="ServiceScaling.MaxBayFleetRatio"/> × template).</summary>
+        public readonly int Cap;
+        /// <summary>The fleet: slots clamped to [1, cap].</summary>
+        public readonly int Vehicles;
+
+        public BayFleet(int slots, int baseFleet, int cap, int vehicles) { Slots = slots; Base = baseFleet; Cap = cap; Vehicles = vehicles; }
+
+        /// <summary>Vehicles beyond the size-scaled fleet (paid like a garage extension).</summary>
+        public int Extra => System.Math.Max(0, Vehicles - Base);
+        /// <summary>Bay slots that stay empty because the fleet is capped.</summary>
+        public int EmptySlots => System.Math.Max(0, Slots - Vehicles);
+        public bool Capped => Cap > 0 && Slots > Cap;
+
+        /// <summary>A line for the editor's warning list, or null: bays beyond the cap, or fewer bays than the
+        /// building's size would give it vehicles.</summary>
+        public string? Hint()
+        {
+            if (Cap <= 0 || Slots <= 0) return null;
+            if (Capped) return $"Warning: {Slots} bay slots, but the fleet is capped at {Cap} vehicles; {EmptySlots} slots stay empty.";
+            if (Vehicles < Base) return $"Info: {Slots} bay slot{(Slots == 1 ? "" : "s")} give {Vehicles} vehicle{(Vehicles == 1 ? "" : "s")}; without bays this building would get {Base}. Add bays (up to {Cap} vehicles).";
+            return null;
+        }
+
+        public override string ToString() => $"{Vehicles} vehicles ({Slots} slots, size-scaled {Base}, cap {Cap}, extra {Extra})";
     }
 }

@@ -28,7 +28,7 @@ namespace Architecte.Core.Config
     ///   "cells": "1111/1441/1111",      // omitted when null
     ///   "geometryLevels": [1, 3, 5],
     ///   "styleOptions": { "podium": "true" },  // keys written sorted (ordinal) for stable output
-    ///   "minFloors": 3, "maxFloors": 8, // growables: floor range L1..L5; omitted when automatic (0/0)
+    ///   "minFloors": 3, "maxFloors": 8, // growables: floor range L1..L5; services: min = max = their floors; omitted when automatic (0/0)
     ///   "kind": "Service", "service": "Power", "serviceVariant": "solar", "template": "SolarPowerStation01"
     ///                                   // service designs only; growables omit all four (old files unchanged)
     /// }

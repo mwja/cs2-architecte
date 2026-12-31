@@ -37,7 +37,7 @@ namespace Architecte.Mod.Library
                 p.RearParkingSpots = gen.Site.RearAccessSpotCount;
                 p.FloorsMin = gen.TargetFloors[0];
                 p.FloorsMax = gen.TargetFloors[4];
-                p.FloorsCap = Architecte.Core.Generation.FloorRange.Cap(cfg.Zone, cfg.Density);
+                p.FloorsCap = service != null ? Architecte.Core.Generation.FloorRange.ServiceCap(cfg) : Architecte.Core.Generation.FloorRange.Cap(cfg.Zone, cfg.Density);
                 var per = new int[5];
                 for (var i = 0; i < 5; i++) per[i] = Architecte.Core.Layout.BasementParking.PerMarker(BasementParkingBuilder.SpaceMultiplierFor(zone, gen.Stats[i]));
                 var basement = Architecte.Core.Layout.BasementParking.Plan(cfg, gen.Layout, SiteLaneBuilder.Enabled ? gen.Site : Architecte.Core.Layout.SitePlan.Empty, gen.Stats, per);
@@ -70,6 +70,8 @@ namespace Architecte.Mod.Library
                         p.ServiceTemplate = template.Name;
                         p.ServiceRatio = f.Ratio;
                         foreach (var st in f.Stats) p.ServiceStats.Add(new KeyValuePair<string, string>(st.Key, st.Text));
+                        var fleetHint = f.Fleet.Hint(); // bays beyond the cap, or fewer bays than the size would give
+                        if (fleetHint != null) p.Warnings.Add(fleetHint);
                     }
                 }
                 foreach (var issue in gen.LayoutIssues) p.Warnings.Add($"{issue.Severity}: {issue.Message}");

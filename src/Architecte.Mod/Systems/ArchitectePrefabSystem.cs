@@ -35,6 +35,8 @@ namespace Architecte.Mod.Systems
         // their new RenderPrefabs were added: same-frame use crashes, research §9.3).
         private static readonly List<BuildingConfig> s_Queue = new List<BuildingConfig>();
         private readonly List<(BuildingPrefab prefab, int frames)> m_PendingUpdates = new List<(BuildingPrefab, int)>();
+        /// <summary>Frames left in which the registry's entity map is invalidated after an UpdatePrefab.</summary>
+        private int m_RemapFrames;
 
         public static SurfaceTemplate MainTemplate { get; private set; }
         public static bool Done { get; private set; }
@@ -115,6 +117,9 @@ namespace Architecte.Mod.Systems
         private void ProcessQueues()
         {
             PlotPrefabFactory.ProcessRequests(m_PrefabSystem); // plot sizes requested at runtime (Prefabs/PlotPrefabFactory)
+            // UpdatePrefab replaces the prefab's entity in the PrefabSystem's NEXT update (we run inside its update,
+            // after it processed this frame's requests): drop the entity map then too.
+            if (m_RemapFrames > 0) { m_RemapFrames--; PrefabRegistry.InvalidateEntityMap(); }
             for (var i = m_PendingUpdates.Count - 1; i >= 0; i--)
             {
                 var (prefab, frames) = m_PendingUpdates[i];
@@ -123,6 +128,8 @@ namespace Architecte.Mod.Systems
                 try
                 {
                     m_PrefabSystem.UpdatePrefab(prefab);
+                    PrefabRegistry.PrefabEntityChanging();
+                    m_RemapFrames = 2;
                     Mod.LogVerbose($"[Architecte] UpdatePrefab {prefab.name}");
                 }
                 catch (Exception e) { Mod.Log.Error(e, $"[Architecte] UpdatePrefab {prefab.name} failed"); }

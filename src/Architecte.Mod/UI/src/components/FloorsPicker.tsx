@@ -1,7 +1,9 @@
-// Floor range of a growable design (core BuildingConfig.MinFloors / MaxFloors, Generation/FloorRange): L1 gets the
+// Floors. Growables: a floor range (core BuildingConfig.MinFloors / MaxFloors, Generation/FloorRange): L1 gets the
 // minimum, L5 the maximum, levels in between are interpolated by the generator. 0 / 0 = automatic (zone table + seed);
 // the steppers then show the automatic floors, and the first click turns them into an explicit range.
+import { useValue } from "cs2/api";
 import { Button, Tooltip } from "cs2/ui";
+import { serviceTypes$ } from "bindings";
 import { Density, LEVELS, PreviewDto, ZoneKind, isService } from "domain";
 import { EditorModel } from "./EditorParts";
 import { Stepper } from "./Stepper";
@@ -27,8 +29,46 @@ function geometryLevel(level: number, levels: number[]): number {
 }
 
 export const FloorsPicker = ({ m }: { m: EditorModel }) => {
+  if (!m.draft) return null;
+  return isService(m.draft) ? <ServiceFloorsPicker m={m} /> : <GrowableFloorsPicker m={m} />;
+};
+
+/** Service designs (one level): a single floor count, stored as MinFloors = MaxFloors (core FloorRange.ServiceFloors),
+ * 1..the type's cap. 0 / 0 = automatic (the height service designs had before the setting existed). More floors =
+ * more floor area = higher capacity, workers and upkeep (core ServiceScaling, within its size-ratio clamp). */
+const ServiceFloorsPicker = ({ m }: { m: EditorModel }) => {
   const { t, draft, preview, previewMatches, update } = m;
-  if (!draft || isService(draft)) return null;
+  const types = useValue(serviceTypes$);
+  if (!draft) return null;
+  const type = types.find((s) => s.Id === draft.ServiceType);
+  const p: PreviewDto | null = previewMatches ? preview : null;
+  const cap = Math.max(1, type?.MaxFloors || p?.FloorsCap || 6);
+  const set = (draft.MinFloors ?? 0) > 0 && (draft.MaxFloors ?? 0) > 0;
+  const auto = Math.min(cap, Math.max(1, p?.Levels?.find((l) => l.Level === 1)?.Floors ?? p?.FloorsMin ?? 1));
+  const value = set ? Math.max(1, Math.min(cap, draft.MaxFloors!)) : auto;
+  const setFloors = (v: number) => update((d) => ({ ...d, MinFloors: v, MaxFloors: v }));
+  return (
+    <div className={styles.floors}>
+      <div className={styles.line}>
+        <Tooltip tooltip={t("Floors.ServiceTooltip", cap)}>
+          <div className={base.fieldLabel}>{t("Floors")}</div>
+        </Tooltip>
+        <Stepper label="" value={value} min={1} max={cap} onChange={setFloors} />
+        {set ? (
+          <Button variant="flat" className={base.smallButton} onSelect={() => setFloors(0)}>
+            {t("Floors.Auto")}
+          </Button>
+        ) : (
+          <div className={styles.auto}>{t("Floors.IsAuto")}</div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const GrowableFloorsPicker = ({ m }: { m: EditorModel }) => {
+  const { t, draft, preview, previewMatches, update } = m;
+  if (!draft) return null;
   const cap = floorCap(draft.Zone, draft.Density);
   const set = (draft.MinFloors ?? 0) > 0 && (draft.MaxFloors ?? 0) > 0;
   const p: PreviewDto | null = previewMatches ? preview : null;
