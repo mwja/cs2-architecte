@@ -82,6 +82,10 @@ You can plop a zone and come back to it later, if you want a work-in-progress
 look. Any designs you make on the construction site stay auto-saved, and will only
 appear once you click build.
 
+# Compatibility
+Works alongside the major QoL mods: Find It, Move It, Anarchy and Time and Weather Anarchy. Also plays nicely with
+other building and road mods like Platter and Road Builder.
+
 # Experimental
 This mod is still early in development, and may break at any time. Backup your saves frequently.
 
