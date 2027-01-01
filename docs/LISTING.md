@@ -25,7 +25,7 @@ put that number here before running "NewVersion" or "Update".
 The name shown on Paradox Mods and in the in-game mod browser.
 
 <!-- BEGIN:DisplayName -->
-Architecte [BETA]
+Architecte - Design your own buildings
 <!-- END:DisplayName -->
 
 ## Short description
